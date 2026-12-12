@@ -1576,6 +1576,49 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mcRoleOpenRepeater => 'Настройки ретранслятора';
 
   @override
+  String get mcRptEnable =>
+      'Также работать как ретранслятор (отдельное устройство)';
+
+  @override
+  String get mcRptHint =>
+      'Тогда узел виден в приложениях MeshCore как два устройства: клиент (чаты, личные сообщения) и ретранслятор со своим именем и ID. Ретранслированные пакеты несут ID ретранслятора, поэтому в путях и трассировках видно его имя. Сама ретрансляция включается в Настройки → Ретранслятор.';
+
+  @override
+  String get mcRptName => 'Имя ретранслятора';
+
+  @override
+  String get mcRptNameInvalid => 'Введите имя длиной от 1 до 31 байта';
+
+  @override
+  String get mcRptId => 'ID ретранслятора (hex, 1 байт)';
+
+  @override
+  String get mcRptIdHelper =>
+      'Две hex-цифры, например a7. Пусто = автоматически.';
+
+  @override
+  String get mcRptIdInvalid =>
+      'Введите две hex-цифры (00–ff) или оставьте пустым';
+
+  @override
+  String mcRptIdSameAsClient(String id) {
+    return 'Должен отличаться от ID клиента ($id)';
+  }
+
+  @override
+  String mcRptClientId(String id) {
+    return 'ID клиента: $id';
+  }
+
+  @override
+  String get mcRptNodeKey => 'Публичный ключ ретранслятора (от узла)';
+
+  @override
+  String mcRptNodeId(String id) {
+    return 'ID ретранслятора: $id';
+  }
+
+  @override
   String mcChannelsMax(String max) {
     return 'Не больше $max каналов';
   }

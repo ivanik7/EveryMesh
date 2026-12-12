@@ -373,7 +373,9 @@ const mcRoleChat = 1, mcRoleRepeater = 2, mcRoleRoom = 3, mcRoleSensor = 4;
 
 /// MeshCore radio settings.
 class MeshCoreRadio {
-  MeshCoreRadio({required this.freqKhz, required this.bandwidthHz, required this.spreadingFactor, required this.codingRate, required this.txPowerDbm, List<MeshCoreChannel>? channels, this.role = mcRoleChat}) : channels = channels ?? [MeshCoreChannel.public()];
+  MeshCoreRadio({required this.freqKhz, required this.bandwidthHz, required this.spreadingFactor, required this.codingRate, required this.txPowerDbm, List<MeshCoreChannel>? channels, this.role = mcRoleChat, this.repeater = false, this.repeaterName = '', this.repeaterId, List<int>? repeaterPublicKey})
+      : channels = channels ?? [MeshCoreChannel.public()],
+        repeaterPublicKey = Uint8List.fromList(repeaterPublicKey ?? const []);
   int freqKhz, bandwidthHz, spreadingFactor;
   /// 5..8 = 4/5..4/8.
   int codingRate;
@@ -384,20 +386,28 @@ class MeshCoreRadio {
   /// MeshCore nodes see in our adverts; relaying is the REPEAT setting
   /// (trailing field on the wire).
   int role;
+  /// Also act as a separate MeshCore repeater "device" with its own key and
+  /// name (second identity); relayed packets carry its hash.
+  bool repeater;
+  String repeaterName;
+  /// Wanted first public-key byte (path hash) of the repeater; null = derived.
+  int? repeaterId;
+  /// The repeater's public key (node-computed; ignored in SET_RADIO).
+  Uint8List repeaterPublicKey;
 
-  MeshCoreRadio copy() => MeshCoreRadio(freqKhz: freqKhz, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, txPowerDbm: txPowerDbm, channels: [for (final c in channels) c.copy()], role: role);
+  MeshCoreRadio copy() => MeshCoreRadio(freqKhz: freqKhz, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, txPowerDbm: txPowerDbm, channels: [for (final c in channels) c.copy()], role: role, repeater: repeater, repeaterName: repeaterName, repeaterId: repeaterId, repeaterPublicKey: repeaterPublicKey);
 
   @override
   bool operator ==(Object other) {
     final o = other;
-    if (o is! MeshCoreRadio || o.freqKhz != freqKhz || o.bandwidthHz != bandwidthHz || o.spreadingFactor != spreadingFactor || o.codingRate != codingRate || o.txPowerDbm != txPowerDbm || o.role != role || o.channels.length != channels.length) return false;
+    if (o is! MeshCoreRadio || o.freqKhz != freqKhz || o.bandwidthHz != bandwidthHz || o.spreadingFactor != spreadingFactor || o.codingRate != codingRate || o.txPowerDbm != txPowerDbm || o.role != role || o.repeater != repeater || o.repeaterName != repeaterName || o.repeaterId != repeaterId || !_bytesEq(o.repeaterPublicKey, repeaterPublicKey) || o.channels.length != channels.length) return false;
     for (var i = 0; i < channels.length; i++) {
       if (o.channels[i] != channels[i]) return false;
     }
     return true;
   }
   @override
-  int get hashCode => Object.hash(freqKhz, bandwidthHz, spreadingFactor, codingRate, txPowerDbm, role, Object.hashAll(channels));
+  int get hashCode => Object.hash(freqKhz, bandwidthHz, spreadingFactor, codingRate, txPowerDbm, role, Object.hashAll(channels), repeater, repeaterName, repeaterId, Object.hashAll(repeaterPublicKey));
 }
 
 /// Radio settings of both networks (GET_RADIO / SET_RADIO / RADIO). The
@@ -488,6 +498,11 @@ class _W {
     // Trailing, optional on decode (older frames end above).
     u8(m.okToMqtt ? 1 : 0);
     u8(k.role);
+    u8(k.repeater ? 1 : 0);
+    str(k.repeaterName);
+    u8(k.repeaterId != null ? 1 : 0);
+    u8(k.repeaterId ?? 0);
+    bytes(k.repeaterPublicKey);
   }
   Uint8List finish() {
     final len = _b.length - headerLen;
@@ -558,6 +573,14 @@ class _R {
     // Trailing fields, absent in frames from older firmware.
     if (more) m.okToMqtt = u8() != 0;
     if (more) k.role = u8();
+    if (more) {
+      k.repeater = u8() != 0;
+      k.repeaterName = str();
+      final has = u8() != 0;
+      final id = u8();
+      k.repeaterId = has ? id : null;
+      k.repeaterPublicKey = Uint8List.fromList(bytes());
+    }
     return c;
   }
   PositionConfig positionCfg() {
