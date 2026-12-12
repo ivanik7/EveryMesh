@@ -1,0 +1,88 @@
+app/lib/l10n/app_en.arb
+  s_ad24b51d8cefa8::t_1f48489f43cb2e 773-859
+  s_ad24b51d8cefa8::t_ec9ae648b6c5f8 449
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_06fed6ce5887d1 216,220,257-290,453-457,563-566,753-767,867-868,968-971
+app/lib/ui/position_section.dart
+  s_ad24b51d8cefa8::t_c743aa8923c6f5 1-314
+app/lib/state/store.dart
+  s_ad24b51d8cefa8::t_8dabbcca36ae80 94-97,100-102,238,275-276,280-312,541-542,544-551
+app/lib/l10n/app_localizations.dart
+  s_ad24b51d8cefa8::t_704af1bc695cc5 1829-1996
+  s_ad24b51d8cefa8::t_ec9ae648b6c5f8 1124
+app/lib/l10n/app_localizations_ru.dart
+  s_ad24b51d8cefa8::t_ec9ae648b6c5f8 660
+  s_ad24b51d8cefa8::t_704af1bc695cc5 1093-1195
+app/test/companion_position_test.dart
+  s_ad24b51d8cefa8::t_c276a4f2d7cc2c 1-62,67-68
+  s_ad24b51d8cefa8::t_09c1ae0d4d541b 63-66
+app/lib/ui/settings_page.dart
+  s_ad24b51d8cefa8::t_704af1bc695cc5 9,116
+app/test/l10n_test.dart
+  s_ad24b51d8cefa8::t_06782f9a3045eb 82-95
+app/test/position_section_test.dart
+  s_ad24b51d8cefa8::t_baad5d1bd9a716 1-109
+app/lib/l10n/app_ru.arb
+  s_ad24b51d8cefa8::t_1f48489f43cb2e 290-317
+  s_ad24b51d8cefa8::t_ec9ae648b6c5f8 172
+app/lib/l10n/app_localizations_en.dart
+  s_ad24b51d8cefa8::t_ec9ae648b6c5f8 642
+  s_ad24b51d8cefa8::t_704af1bc695cc5 1074-1175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "2cf0d6671090ea7110f672429518d97d41b461ee",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 72,
+          "output_tokens": 46254,
+          "cache_read_tokens": 6477928,
+          "cache_write_5m_tokens": 57826,
+          "cache_write_1h_tokens": 7406,
+          "assistant_messages": 36,
+          "turns": 0,
+          "ai_wall_ms": 181316,
+          "first_ts": "2026-12-12T18:37:58.567Z",
+          "last_ts": "2026-12-12T18:41:17.798Z",
+          "session_total_output_tokens": 2672186
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 16,
+          "result_chars": 19728,
+          "result_input_tokens": 34,
+          "result_cache_write_5m_tokens": 20788,
+          "result_cache_write_1h_tokens": 3512,
+          "call_output_tokens": 13155
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 3,
+          "result_chars": 719,
+          "result_input_tokens": 6,
+          "result_cache_write_5m_tokens": 10114,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 9775
+        }
+      ],
+      "accepted_lines": 1119,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
