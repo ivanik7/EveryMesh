@@ -405,7 +405,7 @@ fn main() -> ! {
 
     // OLED (SSD1306 over I2C): Vext (GPIO36, active low) powers the display on
     // the Heltec V3; reset it, then init.
-    let _vext = Output::new(peripherals.GPIO36, Level::Low);
+    let mut vext = Output::new(peripherals.GPIO36, Level::Low);
     delay.delay_millis(20);
     let mut oled_rst = Output::new(peripherals.GPIO21, Level::Low);
     delay.delay_millis(10);
@@ -483,6 +483,9 @@ fn main() -> ! {
     // MT_LISTEN_MS after the return, and from then on no probe interrupts the
     // frame (preamble seen or header valid = busy until the frame ends).
     const MT_LISTEN_MS: u64 = 50;
+    const VEXT_OFF_DURING_TX: bool = false;
+    // Periodic AGC reset while idle (Meshtastic does it too).
+    const AGC_RESET_INTERVAL_MS: u64 = 60_000;
     const MC_CAD_SYMBOLS: u8 = 4;
     let mt_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic);
     let mc_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::MeshCore);
@@ -511,6 +514,9 @@ fn main() -> ! {
     let mut home_since = 0u64;
     // Start of the frame being received on the home profile (0 = none).
     let mut home_busy_since = 0u64;
+    let mut last_agc_reset = 0u64;
+    let mut rx_rearm_at = 0u64;
+    let mut rx_rearm_ms: u64 = 100;
     // Locked on MeshCore after a CAD hit: (since, preamble seen).
     let mut mc_lock: Option<(u64, bool)> = None;
     let mut scan_probes = 0u32;
@@ -626,7 +632,7 @@ fn main() -> ! {
                 let mut r = [0u8; 32];
                 lbt_rng.fill_bytes(&mut r);
                 let res = compat.receive(on, &rx_buf[..n], &meta, now, r);
-                println!("[{} {}] rx {} B rssi {} snr {:.1}{}: {}", if scan { "scan" } else { "compat" }, on, n, meta.rssi_dbm, meta.snr_db, if res.duplicate { " dup" } else { "" }, res.line);
+                println!("[{} {}] rx at {} ms fei {} {} B rssi {} snr {:.1}{}: {}", if scan { "scan" } else { "compat" }, on, now, radio.last_fei, n, meta.rssi_dbm, meta.snr_db, if res.duplicate { " dup" } else { "" }, res.line);
                 if let Some(key) = res.cancel {
                     let before = txq.len();
                     txq.retain(|t| !(t.relay && t.key == Some(key)));
@@ -641,6 +647,7 @@ fn main() -> ! {
                         println!("[{}] relay dropped: queue full", o.proto);
                         continue;
                     }
+                    println!("[{}] {} queued at {} ms, due in {} ms", o.proto, if o.relay { "relay" } else { "answer" }, now, o.delay_ms);
                     txq.push(TxItem { proto: o.proto, frame: o.frame, due: now + o.delay_ms as u64, relay: o.relay, key: o.key, handle: None, what: if o.relay { "relay" } else { "ack" } });
                 }
                 if let Some(m) = res.msg {
@@ -675,7 +682,15 @@ fn main() -> ! {
                 }
             }
             Ok(None) => {}
-            Err(e) => log::debug!("rx error {:?}", e),
+            Err(e) => {
+                let (irqs, len, _ps) = radio.last_err;
+                println!("[radio] rx error {:?} at {} ms (lock {}) irq {:#06x} len {} fei {}", e, now, mc_lock.is_some(), irqs, len, radio.last_fei);
+                if len > 0 {
+                    let fr: alloc::vec::Vec<u8> = radio.last_err_payload[..len as usize].to_vec();
+                    let (line, _) = compat.on_rx(&fr, &meshstar_core::radio::RxMeta::new(0, 0.0, now), now, [0u8; 32]);
+                    println!("[radio]   crc-failed frame decodes as: {} | head {:02x?}", line, &fr[..fr.len().min(16)]);
+                }
+            }
         }
         if frame_done {
             // The frame (or its CRC error) is over: forget its preamble, and
@@ -728,13 +743,40 @@ fn main() -> ! {
                     false
                 } else {
                     led.set_high();
+                    // Heltec V3: Vext also powers the antenna boost circuit; left
+                    // powered through a 20 dBm transmission it ends up in a state
+                    // where every following reception fails CRC until Vext is
+                    // power-cycled (measured). Keep it off while transmitting.
+                    if VEXT_OFF_DURING_TX {
+                        vext.set_high();
+                    }
                     let res = transmit_on(&mut radio, &fp, &home, &t.frame, &delay, &mut lbt_rng);
+                    if VEXT_OFF_DURING_TX {
+                        vext.set_low();
+                        delay.delay_millis(50);
+                        let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                        // The panel lost power: init again (it is repainted by the
+                        // next render), and keep it dark if the screen is asleep.
+                        if have_oled {
+                            let _ = oled.init();
+                            if !model.screen_on {
+                                let _ = oled.power(false);
+                            }
+                        }
+                    }
                     led.set_low();
+                    // Right after a transmission the receiver comes back in a
+                    // state where every frame fails CRC (valid header, right
+                    // length, systematically corrupted payload) and stays so
+                    // until RX is configured again some time later; re-arming
+                    // immediately (even after warm sleep + Calibrate) does not
+                    // help (measured on two Heltec V3). Re-arm after a delay.
+                    rx_rearm_at = now_ms() + rx_rearm_ms;
                     duty.add(now, air);
                     if t.relay && res.is_ok() {
                         relays_sent += 1;
                     }
-                    println!("[{}] {} sent ({} B, {} ms): {:?}", t.proto, t.what, t.frame.len(), air, res);
+                    println!("[{}] {} sent at {} ms ({} B, {} ms): {:?}", t.proto, t.what, now, t.frame.len(), air, res);
                     res.is_ok()
                 };
                 if let Some(h) = t.handle {
@@ -742,6 +784,21 @@ fn main() -> ! {
                 }
                 home_since = now_ms();
             }
+        }
+        // Delayed receiver re-arm after a transmission (see the TX queue).
+        if rx_rearm_at != 0 && now_ms() >= rx_rearm_at && mc_lock.is_none() && !home_busy {
+            rx_rearm_at = 0;
+            let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+            home_since = now_ms();
+        }
+        // Periodic AGC reset, never in the middle of a reception.
+        if mc_lock.is_none() && !home_busy && now_ms().saturating_sub(last_agc_reset) >= AGC_RESET_INTERVAL_MS {
+            last_agc_reset = now_ms();
+            if let Err(e) = radio.reset_agc() {
+                println!("[radio] periodic AGC reset failed: {:?}", e);
+                let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+            }
+            home_since = now_ms();
         }
         // Scan: MeshCore lock-on, or a CAD probe on MeshCore.
         if scan {
@@ -899,6 +956,29 @@ fn main() -> ! {
                                     Err(e) => println!("radio error {:?}", e),
                                 }
                                 home_since = now_ms();
+                            } else if let Some(v) = text.strip_prefix("rearm ") {
+                                rx_rearm_ms = v.trim().parse().unwrap_or(rx_rearm_ms);
+                                println!("rearm: {} ms after tx", rx_rearm_ms);
+                            } else if text == "rxrestart" {
+                                let r = radio.configure(&home).and_then(|_| radio.start_receive());
+                                println!("rxrestart: {:?}", r);
+                            } else if text == "oledinit" {
+                                let r = if have_oled { oled.init().is_ok() } else { false };
+                                println!("oledinit: {}", r);
+                            } else if text == "vext" {
+                                // Diagnostic: power-cycle Vext (OLED + antenna boost on Heltec V3).
+                                vext.set_high();
+                                delay.delay_millis(200);
+                                vext.set_low();
+                                delay.delay_millis(50);
+                                if have_oled {
+                                    let _ = oled.init();
+                                }
+                                let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                                println!("vext: power-cycled");
+                            } else if text == "regs" {
+                                let r = radio.dump_regs();
+                                println!("regs {:04x?}", r);
                             } else if let Some(arg) = text.strip_prefix("dm ") {
                                 // `dm mt <!hex8|num> <text>` / `dm mc <hex pubkey or prefix> <text>`:
                                 // a direct message through the same path as the app's SEND_TEXT.
