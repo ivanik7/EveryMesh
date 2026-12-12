@@ -1,0 +1,1946 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_ru.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('ru'),
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshStar'**
+  String get appTitle;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @ok.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get ok;
+
+  /// No description provided for @add.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get add;
+
+  /// No description provided for @copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get copy;
+
+  /// No description provided for @share.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get share;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @refresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get refresh;
+
+  /// No description provided for @linkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Link copied'**
+  String get linkCopied;
+
+  /// No description provided for @noName.
+  ///
+  /// In en, this message translates to:
+  /// **'(no name)'**
+  String get noName;
+
+  /// No description provided for @failedWithError.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {error}'**
+  String failedWithError(String error);
+
+  /// No description provided for @notConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected to the node.'**
+  String get notConnected;
+
+  /// The user themself, e.g. in a route "me > relay > node"
+  ///
+  /// In en, this message translates to:
+  /// **'me'**
+  String get me;
+
+  /// No description provided for @tabChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get tabChats;
+
+  /// No description provided for @tabNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes'**
+  String get tabNodes;
+
+  /// No description provided for @tabMap.
+  ///
+  /// In en, this message translates to:
+  /// **'Map'**
+  String get tabMap;
+
+  /// No description provided for @tabNetworks.
+  ///
+  /// In en, this message translates to:
+  /// **'Networks'**
+  String get tabNetworks;
+
+  /// No description provided for @tabDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get tabDevice;
+
+  /// No description provided for @linkStateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'off'**
+  String get linkStateOff;
+
+  /// No description provided for @linkStateScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'scanning'**
+  String get linkStateScanning;
+
+  /// No description provided for @linkStateConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'connecting'**
+  String get linkStateConnecting;
+
+  /// No description provided for @linkStateConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'connected'**
+  String get linkStateConnected;
+
+  /// No description provided for @linkStateReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'reconnecting'**
+  String get linkStateReconnecting;
+
+  /// No description provided for @linkErrUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth is not supported on this phone.'**
+  String get linkErrUnsupported;
+
+  /// No description provided for @linkErrLocationOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Location: Android requires it to scan for Bluetooth devices (the app does not use your location).'**
+  String get linkErrLocationOff;
+
+  /// No description provided for @linkErrBluetoothOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Bluetooth to find your node.'**
+  String get linkErrBluetoothOff;
+
+  /// No description provided for @linkErrScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not scan: {detail}'**
+  String linkErrScan(String detail);
+
+  /// No description provided for @linkErrConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the node. Is it powered and in range?'**
+  String get linkErrConnect;
+
+  /// No description provided for @connectTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'One mesh client. Three networks.'**
+  String get connectTagline;
+
+  /// No description provided for @connectScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning…'**
+  String get connectScanning;
+
+  /// No description provided for @connectScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan for nodes'**
+  String get connectScan;
+
+  /// No description provided for @openSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get openSettings;
+
+  /// No description provided for @tryAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get tryAgain;
+
+  /// No description provided for @connectReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting to your node…'**
+  String get connectReconnecting;
+
+  /// No description provided for @connectConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get connectConnecting;
+
+  /// No description provided for @connectStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get connectStop;
+
+  /// No description provided for @connectEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No MeshStar nodes yet'**
+  String get connectEmptyTitle;
+
+  /// No description provided for @connectEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Power the node: it advertises as MS-xxxx.\nMake sure Bluetooth and location are on.'**
+  String get connectEmptyBody;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @languageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
+  /// No description provided for @languageRussian.
+  ///
+  /// In en, this message translates to:
+  /// **'Русский'**
+  String get languageRussian;
+
+  /// No description provided for @languageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEnglish;
+
+  /// No description provided for @chatsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations yet'**
+  String get chatsEmptyTitle;
+
+  /// No description provided for @chatsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages from MeshCore and Meshtastic land here. Start one from a node or a contact, or open a channel with +.'**
+  String get chatsEmptyBody;
+
+  /// No description provided for @newChatTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get newChatTooltip;
+
+  /// No description provided for @chatsLongFastSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meshtastic default channel (shared key)'**
+  String get chatsLongFastSubtitle;
+
+  /// No description provided for @chatsPublicSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore public channel (shared key)'**
+  String get chatsPublicSubtitle;
+
+  /// No description provided for @contacts.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacts'**
+  String get contacts;
+
+  /// No description provided for @chatsContactsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} saved · scan a QR or paste a link'**
+  String chatsContactsSubtitle(String count);
+
+  /// No description provided for @myQrCode.
+  ///
+  /// In en, this message translates to:
+  /// **'My QR code'**
+  String get myQrCode;
+
+  /// No description provided for @chatsMyQrSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this node with MeshCore / Meshtastic apps'**
+  String get chatsMyQrSubtitle;
+
+  /// Chat list preview of my own last message
+  ///
+  /// In en, this message translates to:
+  /// **'you: {text}'**
+  String previewYou(String text);
+
+  /// No description provided for @previewImage.
+  ///
+  /// In en, this message translates to:
+  /// **'📷 image'**
+  String get previewImage;
+
+  /// No description provided for @threadGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This conversation no longer exists.'**
+  String get threadGone;
+
+  /// No description provided for @threadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Message {title}…'**
+  String threadHint(String title);
+
+  /// No description provided for @attachImageTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Send an image'**
+  String get attachImageTooltip;
+
+  /// No description provided for @sendTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get sendTooltip;
+
+  /// No description provided for @threadImagesMeshStarOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Images work on MeshStar only (E2E). Meshtastic and MeshCore channels carry text.'**
+  String get threadImagesMeshStarOnly;
+
+  /// No description provided for @threadSendingThumb.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending {size} B thumbnail…'**
+  String threadSendingThumb(String size);
+
+  /// No description provided for @threadPickImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick an image to send as a ~40×40 thumbnail'**
+  String get threadPickImage;
+
+  /// No description provided for @threadGalleryNote.
+  ///
+  /// In en, this message translates to:
+  /// **'(Picking from the gallery needs an online build, see app/README)'**
+  String get threadGalleryNote;
+
+  /// No description provided for @sampleSunset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunset'**
+  String get sampleSunset;
+
+  /// No description provided for @sampleMountain.
+  ///
+  /// In en, this message translates to:
+  /// **'Mountain'**
+  String get sampleMountain;
+
+  /// No description provided for @sampleHeart.
+  ///
+  /// In en, this message translates to:
+  /// **'Heart'**
+  String get sampleHeart;
+
+  /// No description provided for @sampleRobot.
+  ///
+  /// In en, this message translates to:
+  /// **'Robot'**
+  String get sampleRobot;
+
+  /// No description provided for @detailsFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get detailsFrom;
+
+  /// No description provided for @detailsPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Path'**
+  String get detailsPath;
+
+  /// No description provided for @pathDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct (heard from the sender)'**
+  String get pathDirect;
+
+  /// No description provided for @pathRelayUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'{hops}, relay unknown'**
+  String pathRelayUnknown(String hops);
+
+  /// No description provided for @pathVia.
+  ///
+  /// In en, this message translates to:
+  /// **'{hops} · via {via}'**
+  String pathVia(String hops, String via);
+
+  /// No description provided for @detailsSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'Signal'**
+  String get detailsSignal;
+
+  /// No description provided for @signalAtLastHop.
+  ///
+  /// In en, this message translates to:
+  /// **'{rssi} dBm at the last hop'**
+  String signalAtLastHop(String rssi);
+
+  /// No description provided for @detailsSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get detailsSecurity;
+
+  /// No description provided for @detailsTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get detailsTime;
+
+  /// No description provided for @detailsDelivery.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivery'**
+  String get detailsDelivery;
+
+  /// No description provided for @detailsSenderPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Sender position'**
+  String get detailsSenderPosition;
+
+  /// No description provided for @traceToSender.
+  ///
+  /// In en, this message translates to:
+  /// **'Trace route to sender'**
+  String get traceToSender;
+
+  /// No description provided for @deliveryQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'queued'**
+  String get deliveryQueued;
+
+  /// No description provided for @deliverySent.
+  ///
+  /// In en, this message translates to:
+  /// **'sent'**
+  String get deliverySent;
+
+  /// No description provided for @deliveryHopAcked.
+  ///
+  /// In en, this message translates to:
+  /// **'accepted by a relay'**
+  String get deliveryHopAcked;
+
+  /// No description provided for @deliveryDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'delivered'**
+  String get deliveryDelivered;
+
+  /// No description provided for @deliveryStored.
+  ///
+  /// In en, this message translates to:
+  /// **'stored for later delivery'**
+  String get deliveryStored;
+
+  /// No description provided for @deliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'failed'**
+  String get deliveryFailed;
+
+  /// No description provided for @errBadFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'bad frame'**
+  String get errBadFrame;
+
+  /// No description provided for @errUnknownRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown request'**
+  String get errUnknownRequest;
+
+  /// No description provided for @errNoRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'no route'**
+  String get errNoRoute;
+
+  /// No description provided for @errQueueFull.
+  ///
+  /// In en, this message translates to:
+  /// **'queue full'**
+  String get errQueueFull;
+
+  /// No description provided for @errUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'unsupported'**
+  String get errUnsupported;
+
+  /// No description provided for @errBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'busy'**
+  String get errBusy;
+
+  /// No description provided for @errNoAck.
+  ///
+  /// In en, this message translates to:
+  /// **'no ack'**
+  String get errNoAck;
+
+  /// No description provided for @errNoSession.
+  ///
+  /// In en, this message translates to:
+  /// **'no session'**
+  String get errNoSession;
+
+  /// No description provided for @errNoKey.
+  ///
+  /// In en, this message translates to:
+  /// **'no key'**
+  String get errNoKey;
+
+  /// No description provided for @errTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'too large'**
+  String get errTooLarge;
+
+  /// No description provided for @errRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'rejected'**
+  String get errRejected;
+
+  /// No description provided for @errCode.
+  ///
+  /// In en, this message translates to:
+  /// **'error {code}'**
+  String errCode(String code);
+
+  /// No description provided for @secShortNone.
+  ///
+  /// In en, this message translates to:
+  /// **'--'**
+  String get secShortNone;
+
+  /// No description provided for @secShortE2e.
+  ///
+  /// In en, this message translates to:
+  /// **'E2E'**
+  String get secShortE2e;
+
+  /// Short badge: sealed envelope
+  ///
+  /// In en, this message translates to:
+  /// **'ENV'**
+  String get secShortEnvelope;
+
+  /// Short badge: group key
+  ///
+  /// In en, this message translates to:
+  /// **'GRP'**
+  String get secShortGroup;
+
+  /// Short badge: shared channel key
+  ///
+  /// In en, this message translates to:
+  /// **'CH'**
+  String get secShortChannel;
+
+  /// Short badge: direct (private) message
+  ///
+  /// In en, this message translates to:
+  /// **'DM'**
+  String get secShortDirect;
+
+  /// Short badge: crossed a gateway
+  ///
+  /// In en, this message translates to:
+  /// **'BR'**
+  String get secShortBridged;
+
+  /// Short badge: plaintext
+  ///
+  /// In en, this message translates to:
+  /// **'TXT'**
+  String get secShortPlain;
+
+  /// No description provided for @secShortOpaque.
+  ///
+  /// In en, this message translates to:
+  /// **'?'**
+  String get secShortOpaque;
+
+  /// No description provided for @secNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No session yet'**
+  String get secNone;
+
+  /// No description provided for @secE2e.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshStar E2E · Noise XX, forward secrecy'**
+  String get secE2e;
+
+  /// No description provided for @secEnvelope.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshStar sealed envelope (Noise X)'**
+  String get secEnvelope;
+
+  /// No description provided for @secGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshStar network group key'**
+  String get secGroup;
+
+  /// No description provided for @secChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared channel key only (anyone with the key reads it)'**
+  String get secChannel;
+
+  /// No description provided for @secDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct message, per-node keys'**
+  String get secDirect;
+
+  /// No description provided for @secBridged.
+  ///
+  /// In en, this message translates to:
+  /// **'Crossed a compatibility gateway'**
+  String get secBridged;
+
+  /// No description provided for @secPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'PLAINTEXT on the air'**
+  String get secPlain;
+
+  /// No description provided for @secOpaque.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted, we have no key'**
+  String get secOpaque;
+
+  /// No description provided for @modeScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan (both)'**
+  String get modeScan;
+
+  /// No description provided for @modeMeshCore.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore only'**
+  String get modeMeshCore;
+
+  /// No description provided for @modeMeshtastic.
+  ///
+  /// In en, this message translates to:
+  /// **'Meshtastic only'**
+  String get modeMeshtastic;
+
+  /// No description provided for @modeScanDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore + Meshtastic, time-shared on one radio'**
+  String get modeScanDesc;
+
+  /// No description provided for @modeMeshCoreDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'869.618 MHz · BW62.5 · SF8 · CR4/6 · Public (Regional)'**
+  String get modeMeshCoreDesc;
+
+  /// No description provided for @modeMeshtasticDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'869.075 MHz · LongFast (SF11) · default key (Regional)'**
+  String get modeMeshtasticDesc;
+
+  /// No description provided for @wifiStateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get wifiStateOff;
+
+  /// No description provided for @wifiStateConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get wifiStateConnecting;
+
+  /// No description provided for @wifiStateConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get wifiStateConnected;
+
+  /// No description provided for @wifiStateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get wifiStateFailed;
+
+  /// No description provided for @roleNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'NORMAL'**
+  String get roleNormal;
+
+  /// No description provided for @roleLeaf.
+  ///
+  /// In en, this message translates to:
+  /// **'LEAF'**
+  String get roleLeaf;
+
+  /// No description provided for @roleAnchor.
+  ///
+  /// In en, this message translates to:
+  /// **'ANCHOR'**
+  String get roleAnchor;
+
+  /// No description provided for @roleUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'role {n}'**
+  String roleUnknown(String n);
+
+  /// No description provided for @roleDescNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'NORMAL: sends, receives and relays.'**
+  String get roleDescNormal;
+
+  /// No description provided for @roleDescLeaf.
+  ///
+  /// In en, this message translates to:
+  /// **'LEAF: battery node; sleeps and attaches to a host, never relays.'**
+  String get roleDescLeaf;
+
+  /// No description provided for @roleDescAnchor.
+  ///
+  /// In en, this message translates to:
+  /// **'ANCHOR: always on; relays, hosts leaves, keeps a store-and-forward mailbox.'**
+  String get roleDescAnchor;
+
+  /// No description provided for @profileEu868.
+  ///
+  /// In en, this message translates to:
+  /// **'EU868 (SF8, 125 kHz)'**
+  String get profileEu868;
+
+  /// No description provided for @profileEu868Long.
+  ///
+  /// In en, this message translates to:
+  /// **'EU868 long range (SF10)'**
+  String get profileEu868Long;
+
+  /// No description provided for @profileEu868Fast.
+  ///
+  /// In en, this message translates to:
+  /// **'EU868 fast (SF7, 250 kHz)'**
+  String get profileEu868Fast;
+
+  /// No description provided for @profileUs915.
+  ///
+  /// In en, this message translates to:
+  /// **'US915 (SF8, 125 kHz)'**
+  String get profileUs915;
+
+  /// No description provided for @protoUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown'**
+  String get protoUnknown;
+
+  /// No description provided for @dbm.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} dBm'**
+  String dbm(String value);
+
+  /// No description provided for @signalWithSnr.
+  ///
+  /// In en, this message translates to:
+  /// **'{rssi} dBm, SNR {snr} dB'**
+  String signalWithSnr(String rssi, String snr);
+
+  /// No description provided for @radioSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{freq} MHz · BW{bw} · SF{sf} · CR4/{cr} · {power} dBm'**
+  String radioSummary(
+    String freq,
+    String bw,
+    String sf,
+    String cr,
+    String power,
+  );
+
+  /// No description provided for @volts.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} V'**
+  String volts(String value);
+
+  /// No description provided for @seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} s'**
+  String seconds(String value);
+
+  /// No description provided for @uptimeValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{h}h {m}m {s}s'**
+  String uptimeValue(String h, String m, String s);
+
+  /// No description provided for @hopsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} hop} other{{count} hops}}'**
+  String hopsCount(int count);
+
+  /// No description provided for @nodesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} node} other{{count} nodes}}'**
+  String nodesCount(int count);
+
+  /// No description provided for @framesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} frame} other{{count} frames}}'**
+  String framesCount(int count);
+
+  /// No description provided for @agoSecondsShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}s'**
+  String agoSecondsShort(String n);
+
+  /// No description provided for @agoMinutesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}m'**
+  String agoMinutesShort(String n);
+
+  /// No description provided for @agoHoursShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}h'**
+  String agoHoursShort(String n);
+
+  /// No description provided for @agoDaysShort.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}d'**
+  String agoDaysShort(String n);
+
+  /// Compact "time ago", e.g. "5m ago"
+  ///
+  /// In en, this message translates to:
+  /// **'{ago} ago'**
+  String agoShortSuffix(String ago);
+
+  /// No description provided for @timeNever.
+  ///
+  /// In en, this message translates to:
+  /// **'never'**
+  String get timeNever;
+
+  /// No description provided for @agoJustNow.
+  ///
+  /// In en, this message translates to:
+  /// **'just now'**
+  String get agoJustNow;
+
+  /// No description provided for @agoSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} second ago} other{{count} seconds ago}}'**
+  String agoSeconds(int count);
+
+  /// No description provided for @agoMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} minute ago} other{{count} minutes ago}}'**
+  String agoMinutes(int count);
+
+  /// No description provided for @agoHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} hour ago} other{{count} hours ago}}'**
+  String agoHours(int count);
+
+  /// No description provided for @agoDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} day ago} other{{count} days ago}}'**
+  String agoDays(int count);
+
+  /// No description provided for @nodesEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening…'**
+  String get nodesEmptyTitle;
+
+  /// No description provided for @nodesEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Every node heard on Meshtastic and MeshCore will show here, with its network badge and how well it is protected.'**
+  String get nodesEmptyBody;
+
+  /// No description provided for @rowNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get rowNetwork;
+
+  /// No description provided for @rowIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get rowIdentity;
+
+  /// No description provided for @rowSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'Signal'**
+  String get rowSignal;
+
+  /// No description provided for @rowHops.
+  ///
+  /// In en, this message translates to:
+  /// **'Hops'**
+  String get rowHops;
+
+  /// No description provided for @rowRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get rowRole;
+
+  /// No description provided for @rowSecurity.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get rowSecurity;
+
+  /// No description provided for @rowLastHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Last heard'**
+  String get rowLastHeard;
+
+  /// No description provided for @rowPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get rowPosition;
+
+  /// No description provided for @nodeRoleAnchor.
+  ///
+  /// In en, this message translates to:
+  /// **'Anchor (always on, store-and-forward mailbox)'**
+  String get nodeRoleAnchor;
+
+  /// No description provided for @nodeRoleLeafAsleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaf, asleep now'**
+  String get nodeRoleLeafAsleep;
+
+  /// No description provided for @nodeRoleNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Node'**
+  String get nodeRoleNode;
+
+  /// No description provided for @noMessageYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No message exchanged yet'**
+  String get noMessageYet;
+
+  /// No description provided for @messageE2e.
+  ///
+  /// In en, this message translates to:
+  /// **'Message (E2E)'**
+  String get messageE2e;
+
+  /// No description provided for @messageOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Message on {network}'**
+  String messageOn(String network);
+
+  /// No description provided for @traceRoute.
+  ///
+  /// In en, this message translates to:
+  /// **'Trace route'**
+  String get traceRoute;
+
+  /// No description provided for @traceDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct, {ms} ms round trip'**
+  String traceDirect(String ms);
+
+  /// No description provided for @traceVia.
+  ///
+  /// In en, this message translates to:
+  /// **'{path}  ·  {ms} ms round trip'**
+  String traceVia(String path, String ms);
+
+  /// No description provided for @traceNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer (no route or the node is asleep)'**
+  String get traceNoAnswer;
+
+  /// No description provided for @repliesGoOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Replies go out on {network} with its own security ({security}), never re-encrypted as MeshStar.'**
+  String repliesGoOut(String network, String security);
+
+  /// No description provided for @mapSharePosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Share my position'**
+  String get mapSharePosition;
+
+  /// No description provided for @mapWaitingGps.
+  ///
+  /// In en, this message translates to:
+  /// **'waiting for GPS…'**
+  String get mapWaitingGps;
+
+  /// No description provided for @mapBroadcasting.
+  ///
+  /// In en, this message translates to:
+  /// **'broadcast on MeshStar every 5 min'**
+  String get mapBroadcasting;
+
+  /// No description provided for @mapNodesWithPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{{count} node with a position} other{{count} nodes with a position}}'**
+  String mapNodesWithPosition(int count);
+
+  /// No description provided for @mapNoPositions.
+  ///
+  /// In en, this message translates to:
+  /// **'No positions yet. Turn on \"Share my position\" (needs GPS + internet for tiles), or a node appears here when it announces a position.'**
+  String get mapNoPositions;
+
+  /// No description provided for @zoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get zoomIn;
+
+  /// No description provided for @zoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get zoomOut;
+
+  /// No description provided for @fitAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Show all nodes'**
+  String get fitAll;
+
+  /// No description provided for @latNorth.
+  ///
+  /// In en, this message translates to:
+  /// **'{deg}° N'**
+  String latNorth(String deg);
+
+  /// No description provided for @latSouth.
+  ///
+  /// In en, this message translates to:
+  /// **'{deg}° S'**
+  String latSouth(String deg);
+
+  /// No description provided for @networksHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Networks heard'**
+  String get networksHeard;
+
+  /// No description provided for @networksNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing heard yet. In \"{scan}\" the node listens to MeshCore and Meshtastic in turn.'**
+  String networksNothing(String scan);
+
+  /// No description provided for @networkSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{nodes} · {frames} · last {ago}'**
+  String networkSubtitle(String nodes, String frames, String ago);
+
+  /// No description provided for @radioMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio mode'**
+  String get radioMode;
+
+  /// No description provided for @radioModeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One radio, two networks: in \"{scan}\" the node time-shares MeshCore and Meshtastic.'**
+  String radioModeHint(String scan);
+
+  /// No description provided for @announceNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Announce now'**
+  String get announceNow;
+
+  /// No description provided for @securityBoundary.
+  ///
+  /// In en, this message translates to:
+  /// **'Security boundary'**
+  String get securityBoundary;
+
+  /// No description provided for @securityBoundaryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Meshtastic LongFast and MeshCore Public channel traffic is protected only by a shared key that every member of the channel has. MeshCore direct messages use per-node keys. Each message is labelled accordingly.'**
+  String get securityBoundaryBody;
+
+  /// No description provided for @rowName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get rowName;
+
+  /// No description provided for @rowAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get rowAddress;
+
+  /// No description provided for @rowPublicKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Public key'**
+  String get rowPublicKey;
+
+  /// No description provided for @rowFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Firmware'**
+  String get rowFirmware;
+
+  /// No description provided for @rowRadio.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio'**
+  String get rowRadio;
+
+  /// No description provided for @rowMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get rowMode;
+
+  /// No description provided for @rowBattery.
+  ///
+  /// In en, this message translates to:
+  /// **'Battery'**
+  String get rowBattery;
+
+  /// No description provided for @batteryNoGauge.
+  ///
+  /// In en, this message translates to:
+  /// **'no gauge / USB'**
+  String get batteryNoGauge;
+
+  /// No description provided for @rowUptime.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime'**
+  String get rowUptime;
+
+  /// No description provided for @rowNeighbours.
+  ///
+  /// In en, this message translates to:
+  /// **'Neighbours'**
+  String get rowNeighbours;
+
+  /// No description provided for @rowFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Frames'**
+  String get rowFrames;
+
+  /// No description provided for @framesRxTx.
+  ///
+  /// In en, this message translates to:
+  /// **'rx {rx} · tx {tx}'**
+  String framesRxTx(String rx, String tx);
+
+  /// No description provided for @rowDutyCycle.
+  ///
+  /// In en, this message translates to:
+  /// **'Duty cycle'**
+  String get rowDutyCycle;
+
+  /// No description provided for @rowLastSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'Last signal'**
+  String get rowLastSignal;
+
+  /// No description provided for @rowLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Link'**
+  String get rowLink;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @myQr.
+  ///
+  /// In en, this message translates to:
+  /// **'My QR'**
+  String get myQr;
+
+  /// No description provided for @wifi.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi'**
+  String get wifi;
+
+  /// No description provided for @rename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get rename;
+
+  /// No description provided for @disconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get disconnect;
+
+  /// No description provided for @events.
+  ///
+  /// In en, this message translates to:
+  /// **'Events'**
+  String get events;
+
+  /// No description provided for @nodeNameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Node name'**
+  String get nodeNameTitle;
+
+  /// No description provided for @nodeNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown on the screen and to other networks'**
+  String get nodeNameHint;
+
+  /// No description provided for @settingsApp.
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get settingsApp;
+
+  /// No description provided for @settingsNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Node'**
+  String get settingsNode;
+
+  /// No description provided for @settingsNodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on the node, which restarts to apply them.'**
+  String get settingsNodeHint;
+
+  /// No description provided for @nameHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown on the screen, in beacons and to Meshtastic/MeshCore users'**
+  String get nameHelper;
+
+  /// No description provided for @regionProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Region / radio profile'**
+  String get regionProfile;
+
+  /// No description provided for @txPower.
+  ///
+  /// In en, this message translates to:
+  /// **'TX power: {value} dBm'**
+  String txPower(String value);
+
+  /// No description provided for @beaconInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Beacon interval: {value} s'**
+  String beaconInterval(String value);
+
+  /// No description provided for @bootMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Radio mode at boot'**
+  String get bootMode;
+
+  /// No description provided for @settingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. The node restarts and reconnects in a few seconds.'**
+  String get settingsSaved;
+
+  /// No description provided for @saveAndRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and restart node'**
+  String get saveAndRestart;
+
+  /// No description provided for @identityNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity (address and keys) never changes here: it lives in the node.'**
+  String get identityNote;
+
+  /// No description provided for @myQrTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'My QR'**
+  String get myQrTooltip;
+
+  /// No description provided for @pasteLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste link'**
+  String get pasteLink;
+
+  /// No description provided for @scanQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR'**
+  String get scanQr;
+
+  /// No description provided for @addFromLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Add contact from link'**
+  String get addFromLink;
+
+  /// No description provided for @notAContactLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a contact link: {reason}'**
+  String notAContactLink(String reason);
+
+  /// No description provided for @invalidMeshCoreKey.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore link without a valid 64-hex public_key'**
+  String get invalidMeshCoreKey;
+
+  /// No description provided for @invalidMeshCoreUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown MeshCore link'**
+  String get invalidMeshCoreUnknown;
+
+  /// No description provided for @invalidMeshtasticKind.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown Meshtastic link (/{kind}/)'**
+  String invalidMeshtasticKind(String kind);
+
+  /// No description provided for @invalidMeshtasticContact.
+  ///
+  /// In en, this message translates to:
+  /// **'bad Meshtastic contact: {detail}'**
+  String invalidMeshtasticContact(String detail);
+
+  /// No description provided for @invalidNotALink.
+  ///
+  /// In en, this message translates to:
+  /// **'not a MeshCore or Meshtastic link'**
+  String get invalidNotALink;
+
+  /// No description provided for @channelLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{network} channel link'**
+  String channelLinkTitle(String network);
+
+  /// No description provided for @channelLinksUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel links are not supported yet: this node uses the default channels (Meshtastic LongFast, MeshCore Public).'**
+  String get channelLinksUnsupported;
+
+  /// No description provided for @addContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {network} contact?'**
+  String addContactTitle(String network);
+
+  /// No description provided for @contactType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type: {type}'**
+  String contactType(String type);
+
+  /// No description provided for @mcTypeChat.
+  ///
+  /// In en, this message translates to:
+  /// **'chat'**
+  String get mcTypeChat;
+
+  /// No description provided for @mcTypeRepeater.
+  ///
+  /// In en, this message translates to:
+  /// **'repeater'**
+  String get mcTypeRepeater;
+
+  /// No description provided for @mcTypeRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'room server'**
+  String get mcTypeRoom;
+
+  /// No description provided for @mcTypeSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'sensor'**
+  String get mcTypeSensor;
+
+  /// No description provided for @mcTypeOther.
+  ///
+  /// In en, this message translates to:
+  /// **'type {n}'**
+  String mcTypeOther(String n);
+
+  /// No description provided for @contactSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact saved'**
+  String get contactSaved;
+
+  /// No description provided for @contactUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact updated'**
+  String get contactUpdated;
+
+  /// No description provided for @noContactsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No {network} contacts'**
+  String noContactsTitle(String network);
+
+  /// No description provided for @noContactsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan a contact QR from the {network} app, or paste a share link.'**
+  String noContactsBody(String network);
+
+  /// No description provided for @heardAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'heard {ago}'**
+  String heardAgo(String ago);
+
+  /// No description provided for @copyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get copyLink;
+
+  /// No description provided for @shareLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Share link'**
+  String get shareLink;
+
+  /// No description provided for @scanContactQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan contact QR'**
+  String get scanContactQr;
+
+  /// No description provided for @torch.
+  ///
+  /// In en, this message translates to:
+  /// **'Flashlight'**
+  String get torch;
+
+  /// No description provided for @cameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera unavailable: {code}\nAllow camera access in Android settings, or paste the link instead.'**
+  String cameraUnavailable(String code);
+
+  /// No description provided for @scanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore or Meshtastic contact QR'**
+  String get scanHint;
+
+  /// No description provided for @qrAsking.
+  ///
+  /// In en, this message translates to:
+  /// **'Asking the node for its identities…'**
+  String get qrAsking;
+
+  /// No description provided for @qrConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the node to show its QR code.'**
+  String get qrConnect;
+
+  /// No description provided for @qrNeedsFirmware.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs firmware with GET_IDENTITIES (0x14).'**
+  String get qrNeedsFirmware;
+
+  /// No description provided for @qrNoMeshCoreKey.
+  ///
+  /// In en, this message translates to:
+  /// **'The node reported no MeshCore key.'**
+  String get qrNoMeshCoreKey;
+
+  /// No description provided for @shareSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact {name}'**
+  String shareSubject(String name);
+
+  /// No description provided for @qrNoMeshtasticKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Note: the node does not publish a Meshtastic public key, and recent Meshtastic apps refuse to import a contact without one. The node is still reachable on LongFast and by DM to its !id.'**
+  String get qrNoMeshtasticKey;
+
+  /// No description provided for @qrScanMeshCore.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan with the MeshCore app (Contacts → Scan QR) to add this node as a chat contact.'**
+  String get qrScanMeshCore;
+
+  /// No description provided for @qrScanMeshtastic.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan with the Meshtastic app (Nodes → share/scan contact) to add this node.'**
+  String get qrScanMeshtastic;
+
+  /// No description provided for @wifiSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. The node is connecting to \"{ssid}\"…'**
+  String wifiSaved(String ssid);
+
+  /// No description provided for @wifiTurnedOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi turned off'**
+  String get wifiTurnedOff;
+
+  /// No description provided for @wifiAsking.
+  ///
+  /// In en, this message translates to:
+  /// **'Asking the node… (needs firmware with GET_WIFI 0x16)'**
+  String get wifiAsking;
+
+  /// No description provided for @ipAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'IP address'**
+  String get ipAddress;
+
+  /// No description provided for @urlCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'URL copied'**
+  String get urlCopied;
+
+  /// No description provided for @wifiEndpoints.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoints: {list}. The phone must be on the same network.'**
+  String wifiEndpoints(String list);
+
+  /// No description provided for @wifiConnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect the node to Wi-Fi'**
+  String get wifiConnectTitle;
+
+  /// No description provided for @wifiConnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'2.4 GHz networks only. Settings are saved on the node.'**
+  String get wifiConnectHint;
+
+  /// No description provided for @ssidLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Network name (SSID)'**
+  String get ssidLabel;
+
+  /// No description provided for @password.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get password;
+
+  /// No description provided for @showPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Show password'**
+  String get showPassword;
+
+  /// No description provided for @hidePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide password'**
+  String get hidePassword;
+
+  /// No description provided for @saveConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Save & connect'**
+  String get saveConnect;
+
+  /// No description provided for @turnOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get turnOff;
+
+  /// No description provided for @notifChannelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get notifChannelName;
+
+  /// No description provided for @notifChannelDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Incoming mesh messages'**
+  String get notifChannelDesc;
+
+  /// No description provided for @logPositionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'position: permission denied'**
+  String get logPositionDenied;
+
+  /// Technical failure in the event log; {what} is an internal operation id
+  ///
+  /// In en, this message translates to:
+  /// **'{what}: {error}'**
+  String logFailed(String what, String error);
+
+  /// No description provided for @logImagesMeshStarOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'images are a MeshStar feature'**
+  String get logImagesMeshStarOnly;
+
+  /// No description provided for @logSendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'send failed: {error}'**
+  String logSendFailed(String error);
+
+  /// No description provided for @logTraceStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'trace to {id} started'**
+  String logTraceStarted(String id);
+
+  /// No description provided for @logTraceResult.
+  ///
+  /// In en, this message translates to:
+  /// **'trace {id}: {path} ({ms} ms)'**
+  String logTraceResult(String id, String path, String ms);
+
+  /// No description provided for @logTraceDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'direct'**
+  String get logTraceDirect;
+
+  /// No description provided for @logTraceNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'trace {id}: no answer'**
+  String logTraceNoAnswer(String id);
+
+  /// No description provided for @logNodeError.
+  ///
+  /// In en, this message translates to:
+  /// **'error {code}: {text}'**
+  String logNodeError(String code, String text);
+
+  /// No description provided for @logSettingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'settings saved, node restarting'**
+  String get logSettingsSaved;
+
+  /// No description provided for @logWifiOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi: off'**
+  String get logWifiOff;
+
+  /// No description provided for @logWifiConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Wi-Fi: connecting to {ssid}'**
+  String logWifiConnecting(String ssid);
+
+  /// No description provided for @evNeighborUp.
+  ///
+  /// In en, this message translates to:
+  /// **'neighbour up {id}'**
+  String evNeighborUp(String id);
+
+  /// No description provided for @evNeighborDown.
+  ///
+  /// In en, this message translates to:
+  /// **'neighbour down {id}'**
+  String evNeighborDown(String id);
+
+  /// No description provided for @evSession.
+  ///
+  /// In en, this message translates to:
+  /// **'E2E session with {id}'**
+  String evSession(String id);
+
+  /// No description provided for @evRouteFound.
+  ///
+  /// In en, this message translates to:
+  /// **'route to {id}: {hops}'**
+  String evRouteFound(String id, String hops);
+
+  /// No description provided for @evRouteLost.
+  ///
+  /// In en, this message translates to:
+  /// **'route lost {id}'**
+  String evRouteLost(String id);
+
+  /// No description provided for @evMode.
+  ///
+  /// In en, this message translates to:
+  /// **'mode: {mode}'**
+  String evMode(String mode);
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'ru'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'ru':
+      return AppLocalizationsRu();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

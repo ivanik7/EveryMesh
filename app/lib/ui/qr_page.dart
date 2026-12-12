@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../ble/link.dart';
+import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/share_links.dart' as sl;
 import '../state/store.dart';
@@ -39,9 +40,10 @@ class _MyQrPageState extends State<MyQrPage> {
           : sl.SharedContact.meshtastic(nodeNum: id.meshtasticNum, name: id.meshtasticLong, shortName: id.meshtasticShort);
     }
     final link = contact?.toLink();
+    final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('My QR code'), actions: [
-        IconButton(tooltip: 'Refresh', onPressed: connected ? store.requestIdentities : null, icon: const Icon(Icons.refresh)),
+      appBar: AppBar(title: Text(l.myQrCode), actions: [
+        IconButton(tooltip: l.refresh, onPressed: connected ? store.requestIdentities : null, icon: const Icon(Icons.refresh)),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         SegmentedButton<p.Proto>(
@@ -59,13 +61,13 @@ class _MyQrPageState extends State<MyQrPage> {
             child: Column(children: [
               if (connected) const CircularProgressIndicator(),
               const SizedBox(height: 12),
-              Text(connected ? 'Asking the node for its identities…' : 'Connect to the node to show its QR code.', textAlign: TextAlign.center),
+              Text(connected ? l.qrAsking : l.qrConnect, textAlign: TextAlign.center),
               const SizedBox(height: 4),
-              Text('Needs firmware with GET_IDENTITIES (0x14).', style: Theme.of(context).textTheme.bodySmall),
+              Text(l.qrNeedsFirmware, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
             ]),
           )
         else if (link == null)
-          const Padding(padding: EdgeInsets.all(32), child: Text('The node reported no MeshCore key.'))
+          Padding(padding: const EdgeInsets.all(32), child: Text(l.qrNoMeshCoreKey, textAlign: TextAlign.center))
         else ...[
           Center(
             child: Container(
@@ -75,7 +77,7 @@ class _MyQrPageState extends State<MyQrPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Text(contact!.name.isNotEmpty ? contact.name : '(no name)', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+          Text(contact!.name.isNotEmpty ? contact.name : l.noName, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
           Text(_net == p.Proto.meshCore ? 'MeshCore · ${_short(contact.displayId)}' : 'Meshtastic · ${contact.displayId}${contact.shortName.isNotEmpty ? ' · ${contact.shortName}' : ''}', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 12),
           Card(child: Padding(padding: const EdgeInsets.all(12), child: SelectableText(link, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)))),
@@ -84,29 +86,26 @@ class _MyQrPageState extends State<MyQrPage> {
             OutlinedButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: link));
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied')));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.linkCopied)));
               },
               icon: const Icon(Icons.copy),
-              label: const Text('Copy'),
+              label: Text(l.copy),
             ),
-            FilledButton.icon(onPressed: () => SharePlus.instance.share(ShareParams(text: link, subject: 'Contact ${contact!.name}')), icon: const Icon(Icons.share), label: const Text('Share')),
+            FilledButton.icon(onPressed: () => SharePlus.instance.share(ShareParams(text: link, subject: l.shareSubject(contact!.name))), icon: const Icon(Icons.share), label: Text(l.share)),
           ]),
           if (_net == p.Proto.meshtastic && contact.key.isEmpty) ...[
             const SizedBox(height: 12),
             Card(
               color: Colors.orange.withValues(alpha: 0.12),
-              child: const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('Note: the node does not publish a Meshtastic public key, and recent Meshtastic apps refuse to import a contact without one. The node is still reachable on LongFast and by DM to its !id.\n'
-                    'Внимание: свежие версии приложения Meshtastic не импортируют контакт без публичного ключа.', style: TextStyle(fontSize: 12)),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(l.qrNoMeshtasticKey, style: const TextStyle(fontSize: 12)),
               ),
             ),
           ],
           const SizedBox(height: 12),
           Text(
-            _net == p.Proto.meshCore
-                ? 'Scan with the MeshCore app (Contacts → Scan QR) to add this node as a chat contact. Сканируйте в приложении MeshCore.'
-                : 'Scan with the Meshtastic app (Nodes → share/scan contact) to add this node. Сканируйте в приложении Meshtastic.',
+            _net == p.Proto.meshCore ? l.qrScanMeshCore : l.qrScanMeshtastic,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),

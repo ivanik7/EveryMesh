@@ -4,6 +4,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/share_links.dart' as sl;
 import '../state/store.dart';
@@ -20,24 +21,25 @@ class ContactsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
+    final l = context.l10n;
     return DefaultTabController(
       length: _nets.length,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Contacts'),
+          title: Text(l.contacts),
           actions: [
-            IconButton(tooltip: 'My QR', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())), icon: const Icon(Icons.qr_code_2)),
-            IconButton(tooltip: 'Paste link', onPressed: () => _paste(context), icon: const Icon(Icons.content_paste_go)),
+            IconButton(tooltip: l.myQrTooltip, onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())), icon: const Icon(Icons.qr_code_2)),
+            IconButton(tooltip: l.pasteLink, onPressed: () => _paste(context), icon: const Icon(Icons.content_paste_go)),
           ],
           bottom: TabBar(tabs: [
-            for (final n in _nets) Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [ProtoBadge(n, size: 18), const SizedBox(width: 6), Text('${n.label} (${store.contactsOf(n).length})')])),
+            for (final n in _nets) Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [ProtoBadge(n, size: 18), const SizedBox(width: 6), Flexible(child: Text('${n.localized(l)} (${store.contactsOf(n).length})', overflow: TextOverflow.ellipsis))])),
           ]),
         ),
         body: TabBarView(children: [for (final n in _nets) _ContactList(n)]),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => _scan(context),
           icon: const Icon(Icons.qr_code_scanner),
-          label: const Text('Scan QR'),
+          label: Text(l.scanQr),
         ),
       ),
     );
@@ -52,10 +54,11 @@ class ContactsPage extends StatelessWidget {
     final clip = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
     if (!context.mounted) return;
     final ctl = TextEditingController(text: sl.parseShareLink(clip) is sl.InvalidLink ? '' : clip.trim());
+    final l = context.l10n;
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Add contact from link'),
+        title: Text(l.addFromLink),
         content: TextField(
           controller: ctl,
           autofocus: true,
@@ -64,8 +67,8 @@ class ContactsPage extends StatelessWidget {
           decoration: const InputDecoration(hintText: 'meshcore://contact/add?…\nhttps://meshtastic.org/v/#…'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text), child: const Text('Add')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text), child: Text(l.add)),
         ],
       ),
     );
@@ -77,43 +80,42 @@ class ContactsPage extends StatelessWidget {
 Future<void> importLink(BuildContext context, String text) async {
   final store = context.read<Store>();
   final messenger = ScaffoldMessenger.of(context);
+  final l = context.l10n;
   switch (sl.parseShareLink(text)) {
-    case sl.InvalidLink(:final reason):
-      messenger.showSnackBar(SnackBar(content: Text('Not a contact link: $reason')));
-    case sl.UnsupportedLink(:final what):
+    case final sl.InvalidLink invalid:
+      messenger.showSnackBar(SnackBar(content: Text(l.notAContactLink(invalidLinkReason(l, invalid)))));
+    case sl.UnsupportedLink(:final proto):
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(what),
-          content: const Text('Channel links are not supported yet: this node uses the default channels (Meshtastic LongFast, MeshCore Public).\n\nСсылки на каналы пока не поддерживаются.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+          title: Text(l.channelLinkTitle(proto.localized(l))),
+          content: Text(l.channelLinksUnsupported),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.ok))],
         ),
       );
     case sl.ContactLink(:final contact):
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text('Add ${contact.proto.label} contact?'),
+          title: Text(l.addContactTitle(contact.proto.localized(l))),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(contact.name.isNotEmpty ? contact.name : '(no name)', style: Theme.of(ctx).textTheme.titleMedium),
+            Text(contact.name.isNotEmpty ? contact.name : l.noName, style: Theme.of(ctx).textTheme.titleMedium),
             if (contact.shortName.isNotEmpty) Text(contact.shortName),
             const SizedBox(height: 6),
             SelectableText(contact.displayId, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-            if (contact.proto == p.Proto.meshCore && contact.type != 1) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Type: ${_mcType(contact.type)}')),
+            if (contact.proto == p.Proto.meshCore && contact.type != 1) Padding(padding: const EdgeInsets.only(top: 6), child: Text(l.contactType(meshCoreType(l, contact.type)))),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.save)),
           ],
         ),
       );
       if (ok != true) return;
       final isNew = await store.saveContact(contact);
-      messenger.showSnackBar(SnackBar(content: Text(isNew ? 'Contact saved' : 'Contact updated')));
+      messenger.showSnackBar(SnackBar(content: Text(isNew ? l.contactSaved : l.contactUpdated)));
   }
 }
-
-String _mcType(int t) => const {1: 'chat', 2: 'repeater', 3: 'room server', 4: 'sensor'}[t] ?? 'type $t';
 
 class _ContactList extends StatelessWidget {
   const _ContactList(this.proto);
@@ -123,8 +125,9 @@ class _ContactList extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
     final list = store.contactsOf(proto);
+    final l = context.l10n;
     if (list.isEmpty) {
-      return EmptyHint(Icons.contacts_outlined, 'No ${proto.label} contacts', 'Scan a contact QR from the ${proto.label} app, or paste a share link.');
+      return EmptyHint(Icons.contacts_outlined, l.noContactsTitle(proto.localized(l)), l.noContactsBody(proto.localized(l)));
     }
     return ListView.separated(
       padding: const EdgeInsets.only(bottom: 88),
@@ -135,28 +138,28 @@ class _ContactList extends StatelessWidget {
         final heard = store.nodes[c.nodeId];
         return ListTile(
           leading: ProtoBadge(c.proto),
-          title: Text(c.name.isNotEmpty ? c.name : c.displayId),
+          title: Text(c.name.isNotEmpty ? c.name : c.displayId, overflow: TextOverflow.ellipsis),
           subtitle: Text([
             if (c.proto == p.Proto.meshtastic) c.meshtasticId else '${c.displayId.substring(0, 12)}…',
-            if (c.proto == p.Proto.meshCore && c.type != 1) _mcType(c.type),
-            if (heard != null) 'heard ${agoS(heard.lastSeenS)} ago',
+            if (c.proto == p.Proto.meshCore && c.type != 1) meshCoreType(l, c.type),
+            if (heard != null) l.heardAgo(agoLong(l, heard.lastSeenS)),
           ].join(' · ')),
           trailing: PopupMenuButton<String>(
             onSelected: (v) async {
               switch (v) {
                 case 'copy':
                   await Clipboard.setData(ClipboardData(text: c.toLink()));
-                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied')));
+                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.linkCopied)));
                 case 'share':
                   await SharePlus.instance.share(ShareParams(text: c.toLink()));
                 case 'delete':
                   await store.deleteContact(c);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'copy', child: Text('Copy link')),
-              PopupMenuItem(value: 'share', child: Text('Share link')),
-              PopupMenuItem(value: 'delete', child: Text('Delete')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'copy', child: Text(l.copyLink)),
+              PopupMenuItem(value: 'share', child: Text(l.shareLink)),
+              PopupMenuItem(value: 'delete', child: Text(l.delete)),
             ],
           ),
           onTap: () {
@@ -188,9 +191,10 @@ class _ScanPageState extends State<ScanPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('Scan contact QR'), actions: [
-        IconButton(onPressed: _controller.toggleTorch, icon: const Icon(Icons.flashlight_on_outlined)),
+      appBar: AppBar(title: Text(l.scanContactQr), actions: [
+        IconButton(tooltip: l.torch, onPressed: _controller.toggleTorch, icon: const Icon(Icons.flashlight_on_outlined)),
       ]),
       body: Stack(children: [
         MobileScanner(
@@ -209,15 +213,15 @@ class _ScanPageState extends State<ScanPage> {
           errorBuilder: (context, error) => Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text('Camera unavailable: ${error.errorCode.name}\nAllow camera access in Android settings, or paste the link instead.', textAlign: TextAlign.center),
+              child: Text(l.cameraUnavailable(error.errorCode.name), textAlign: TextAlign.center),
             ),
           ),
         ),
-        const Align(
+        Align(
           alignment: Alignment.bottomCenter,
           child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text('MeshCore or Meshtastic contact QR', style: TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4)])),
+            padding: const EdgeInsets.all(24),
+            child: Text(l.scanHint, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, shadows: [Shadow(blurRadius: 4)])),
           ),
         ),
       ]),

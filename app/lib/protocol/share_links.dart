@@ -78,16 +78,20 @@ class ContactLink extends ParsedLink {
   final SharedContact contact;
 }
 
-/// Recognised but not supported (channel links). [what] is human text.
+/// Recognised but not supported (channel links of [proto]).
 class UnsupportedLink extends ParsedLink {
-  UnsupportedLink(this.proto, this.what);
+  UnsupportedLink(this.proto);
   final Proto proto;
-  final String what;
 }
 
+enum InvalidLinkKind { meshCoreBadKey, meshCoreUnknown, meshtasticUnknownKind, meshtasticBadContact, notALink }
+
+/// Not a usable link. [kind] is localized by the UI; [detail] is raw
+/// technical text (a path segment or a decoder message).
 class InvalidLink extends ParsedLink {
-  InvalidLink(this.reason);
-  final String reason;
+  InvalidLink(this.kind, [this.detail = '']);
+  final InvalidLinkKind kind;
+  final String detail;
 }
 
 // ------------------------------------------------------------ MeshCore
@@ -102,17 +106,17 @@ ParsedLink _parseMeshCore(String s) {
   if (rest.startsWith('contact/add')) {
     final q = rest.contains('?') ? Uri.splitQueryString(rest.substring(rest.indexOf('?') + 1)) : const <String, String>{};
     final key = _unhex(q['public_key'] ?? '');
-    if (key == null || key.length != 32) return InvalidLink('MeshCore link without a valid 64-hex public_key');
+    if (key == null || key.length != 32) return InvalidLink(InvalidLinkKind.meshCoreBadKey);
     return ContactLink(SharedContact.meshCore(name: q['name'] ?? '', publicKey: key, type: int.tryParse(q['type'] ?? '') ?? 1));
   }
-  if (rest.startsWith('channel/add')) return UnsupportedLink(Proto.meshCore, 'MeshCore channel link');
+  if (rest.startsWith('channel/add')) return UnsupportedLink(Proto.meshCore);
   // Biz card: hex of a self-advert packet.
   final bytes = _unhex(rest.trim());
   if (bytes != null && bytes.isNotEmpty) {
     final c = parseMeshCoreAdvert(bytes);
     if (c != null) return ContactLink(c);
   }
-  return InvalidLink('Unknown MeshCore link');
+  return InvalidLink(InvalidLinkKind.meshCoreUnknown);
 }
 
 /// Parse a MeshCore advert packet (header, [transport codes], path_len, path,
@@ -134,7 +138,7 @@ SharedContact? parseMeshCoreAdvert(Uint8List b) {
     if (flags & 0x10 != 0) i += 8;
     if (flags & 0x20 != 0) i += 2;
     if (flags & 0x40 != 0) i += 2;
-    final name = (flags & 0x80 != 0 && i < b.length) ? utf8.decode(b.sublist(i), allowMalformed: true).replaceAll('\u0000', '') : '';
+    final name = (flags & 0x80 != 0 && i < b.length) ? utf8.decode(b.sublist(i), allowMalformed: true).replaceAll('\u0000', '').replaceAll(RegExp('\uFFFD+\$'), '') : '';
     return SharedContact.meshCore(name: name, publicKey: key, type: flags & 0x0F == 0 ? 1 : flags & 0x0F);
   } on RangeError {
     return null;
@@ -282,13 +286,13 @@ ParsedLink parseShareLink(String input) {
   final m = RegExp(r'^(?:https?://)?(?:www\.)?meshtastic\.org/([a-z])/?(?:\?[^#]*)?#(.*)$', caseSensitive: false).firstMatch(s);
   if (m != null) {
     final kind = m.group(1)!.toLowerCase();
-    if (kind == 'e') return UnsupportedLink(Proto.meshtastic, 'Meshtastic channel link');
-    if (kind != 'v') return InvalidLink('Unknown Meshtastic link (/$kind/)');
+    if (kind == 'e') return UnsupportedLink(Proto.meshtastic);
+    if (kind != 'v') return InvalidLink(InvalidLinkKind.meshtasticUnknownKind, kind);
     try {
       return ContactLink(decodeMeshtasticSharedContact(_b64urlLoose(m.group(2)!)));
     } on FormatException catch (e) {
-      return InvalidLink('Bad Meshtastic contact: ${e.message}');
+      return InvalidLink(InvalidLinkKind.meshtasticBadContact, e.message);
     }
   }
-  return InvalidLink('Not a MeshCore or Meshtastic link');
+  return InvalidLink(InvalidLinkKind.notALink);
 }
