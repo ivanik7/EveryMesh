@@ -538,6 +538,7 @@ fn main() -> ! {
     let mut rearms = 0u32;
     let mut scan_skips = 0u32;
     let mut probe_mode = 0u8;
+    let mut light_restore = true;
     let mut rx_rearm_ms: u64 = 0; // 0 = off (not needed with power-saving RX gain)
     // Locked on MeshCore after a CAD hit: (since, preamble seen).
     let mut mc_lock: Option<(u64, bool)> = None;
@@ -905,7 +906,7 @@ fn main() -> ! {
                     Err(e) => log::warn!("scan probe error {:?}", e),
                 }
                 if mc_lock.is_none() {
-                    let back = if SLEEP_AFTER_CAD { radio.sleep_restart_rx(&home) } else { radio.retune(&home) };
+                    let back = if SLEEP_AFTER_CAD { radio.sleep_restart_rx(&home) } else if light_restore { radio.restore_rx(&home) } else { radio.retune(&home) };
                     if let Err(e) = back {
                         log::warn!("retune error {:?}", e);
                         let _ = radio.configure(&home).and_then(|_| radio.start_receive());
@@ -1064,6 +1065,9 @@ fn main() -> ! {
                                 radio.rx_gain = if v.trim() == "boost" { 0x96 } else { 0x94 };
                                 let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                                 println!("rxgain: {:#04x}", radio.rx_gain);
+                            } else if let Some(v) = text.strip_prefix("restore ") {
+                                light_restore = v.trim() != "full";
+                                println!("restore after probe: {}", if light_restore { "light" } else { "full configure" });
                             } else if let Some(v) = text.strip_prefix("probemode ") {
                                 probe_mode = v.trim().parse().unwrap_or(0);
                                 println!("probemode: {}", probe_mode);

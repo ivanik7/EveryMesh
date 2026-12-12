@@ -300,6 +300,24 @@ where
         <Self as Radio>::start_receive(self)
     }
 
+    /// Undo what a CAD probe changed (frequency, modulation, sync word) and
+    /// resume continuous RX on `profile`, without a full configure.
+    pub fn restore_rx(&mut self, profile: &LoRaProfile) -> Result<(), RadioError> {
+        self.cmd(op::SET_STANDBY, &[0x00])?;
+        self.receiving = false;
+        if profile.frequency_hz != self.rf_hz {
+            self.set_frequency(profile.frequency_hz)?;
+        }
+        let bw = Self::bandwidth_code(profile.bandwidth_hz)?;
+        let ldro = if profile.low_data_rate_optimize() { 0x01 } else { 0x00 };
+        self.cmd(op::SET_MODULATION_PARAMS, &[profile.spreading_factor, bw, profile.coding_rate - 4, ldro])?;
+        let sw = profile.sync_word_sx126x();
+        self.write_register(reg::LORA_SYNC_WORD_MSB, (sw >> 8) as u8)?;
+        self.write_register(reg::LORA_SYNC_WORD_LSB, sw as u8)?;
+        self.profile = *profile;
+        <Self as Radio>::start_receive(self)
+    }
+
     /// Back to continuous RX on the current profile the way Meshtastic
     /// (RadioLib startReceive) does after a transmission: standby, packet
     /// params, clear IRQs, SetRx, without reprogramming frequency /
