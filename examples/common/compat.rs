@@ -4,6 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use meshstar_companion::{MeshCoreChannel, MeshCoreRadio, MeshtasticRadio, RadioConfig};
 use meshstar_core::radio::{LoRaProfile, RxMeta};
 use meshstar_protocols::adapter::ProtocolContext;
 use meshstar_protocols::detector::Detector;
@@ -94,6 +95,137 @@ pub struct Compat {
     mc_traces: Vec<(u32, u64)>,
     /// Our pending Meshtastic traceroutes: (request id, target, sent at ms).
     mt_traces: Vec<(u32, u32, u64)>,
+    /// Radio / network settings (app-configurable, persisted by the firmware).
+    radio: RadioConfig,
+    /// Profiles derived from `radio` (index 0 Meshtastic, 1 MeshCore).
+    profiles: [LoRaProfile; 2],
+    /// Meshtastic region duty-cycle limit, percent.
+    mt_duty_percent: u8,
+    /// Effective Meshtastic primary channel name.
+    mt_channel: String,
+    /// MeshCore channel names (decode: all; our channel texts: the first).
+    mc_channels: Vec<String>,
+}
+
+/// Stock defaults when nothing is configured: Meshtastic EU_868 LongFast
+/// (coding_rate 0 = the preset's; 5..8 would override it, like stock),
+/// slot from the channel name hash, region power limit, hop limit 3, the
+/// default channel (name "" = preset name, psk [1] = well-known key);
+/// MeshCore's repo-wide build default (869.618 MHz, BW 62.5, SF8, CR 4/5,
+/// 20 dBm) with the "Public" channel.
+pub fn default_radio() -> RadioConfig {
+    let mc = meshcore::profiles::build_default();
+    let public = meshcore::public_channel();
+    let mut c = RadioConfig {
+        meshtastic: MeshtasticRadio { region: 3, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 0, channel_num: 0, override_freq_khz: 0, tx_power_dbm: 0, hop_limit: 3, channel_name: String::new(), psk: alloc::vec![1] },
+        meshcore: MeshCoreRadio { freq_khz: mc.frequency_hz / 1000, bandwidth_hz: mc.bandwidth_hz, spreading_factor: mc.spreading_factor, coding_rate: mc.coding_rate, tx_power_dbm: mc.tx_power_dbm, channels: alloc::vec![MeshCoreChannel { name: public.name, secret: public.key }] },
+        mt_effective_freq_khz: 0,
+        mt_effective_bandwidth_hz: 0,
+        mt_effective_sf: 0,
+        mt_effective_cr: 0,
+    };
+    fill_effective(&mut c);
+    c
+}
+
+fn modem_config(m: &MeshtasticRadio) -> meshtastic::profiles::ModemConfig {
+    meshtastic::profiles::ModemConfig { region: m.region, use_preset: m.use_preset, preset: m.preset, bandwidth_hz: m.bandwidth_hz, spreading_factor: m.spreading_factor, coding_rate: m.coding_rate, channel_num: m.channel_num, override_freq_khz: m.override_freq_khz, tx_power_dbm: m.tx_power_dbm }
+}
+
+/// Effective primary channel name: the configured one, else the preset
+/// display name (`Channels::getName`).
+pub fn mt_channel_name(m: &MeshtasticRadio) -> String {
+    if m.channel_name.is_empty() {
+        String::from(meshtastic::profiles::preset_display_name(m.preset, m.use_preset))
+    } else {
+        m.channel_name.clone()
+    }
+}
+
+/// Effective Meshtastic modem (`applyModemConfig`).
+pub fn mt_effective(m: &MeshtasticRadio) -> Option<meshtastic::profiles::Effective> {
+    meshtastic::profiles::apply_modem_config(&modem_config(m), &mt_channel_name(m))
+}
+
+/// Fill the `mt_effective_*` fields.
+pub fn fill_effective(c: &mut RadioConfig) {
+    if let Some(e) = mt_effective(&c.meshtastic) {
+        c.mt_effective_freq_khz = e.frequency_hz / 1000;
+        c.mt_effective_bandwidth_hz = e.bandwidth_hz;
+        c.mt_effective_sf = e.spreading_factor;
+        c.mt_effective_cr = e.coding_rate;
+    }
+}
+
+fn freq_ok(khz: u32) -> bool {
+    (150_000..=960_000).contains(&khz)
+}
+
+/// Check SET_RADIO values; the error text goes back to the app.
+pub fn validate_radio(c: &RadioConfig) -> Result<(), String> {
+    use meshtastic::profiles::SX1262_BANDWIDTHS_HZ;
+    let m = &c.meshtastic;
+    if meshtastic::profiles::region_by_code(m.region).is_none() {
+        return Err(alloc::format!("Meshtastic region {} not supported (sub-GHz regions only)", m.region));
+    }
+    if m.use_preset {
+        if meshtastic::profiles::preset_by_value(m.preset).is_none() {
+            return Err(alloc::format!("Meshtastic preset {} unknown", m.preset));
+        }
+        if m.coding_rate != 0 && !(5..=8).contains(&m.coding_rate) {
+            return Err("Meshtastic coding rate: 5..8 (or 0 = preset)".into());
+        }
+    } else {
+        if !SX1262_BANDWIDTHS_HZ.contains(&m.bandwidth_hz) {
+            return Err(alloc::format!("Meshtastic bandwidth {} Hz not supported by the SX1262", m.bandwidth_hz));
+        }
+        if !(5..=12).contains(&m.spreading_factor) || !(5..=8).contains(&m.coding_rate) {
+            return Err("Meshtastic SF 5..12, CR 5..8".into());
+        }
+    }
+    if m.override_freq_khz != 0 && !freq_ok(m.override_freq_khz) {
+        return Err("Meshtastic override frequency must be 150..960 MHz".into());
+    }
+    if m.hop_limit > 7 {
+        return Err("Meshtastic hop limit 0..7".into());
+    }
+    if m.channel_name.len() > 11 || m.channel_name.chars().any(|ch| ch.is_control()) {
+        return Err("Meshtastic channel name: at most 11 bytes".into());
+    }
+    match m.psk.len() {
+        0 | 16 | 32 => {}
+        1 if m.psk[0] <= 10 => {}
+        _ => return Err("Meshtastic PSK: empty, 1 byte index 0..10, 16 or 32 bytes".into()),
+    }
+    match mt_effective(m) {
+        Some(e) if freq_ok(e.frequency_hz / 1000) => {}
+        _ => return Err("Meshtastic frequency out of range".into()),
+    }
+    let mc = &c.meshcore;
+    if !freq_ok(mc.freq_khz) {
+        return Err("MeshCore frequency must be 150..960 MHz".into());
+    }
+    if !SX1262_BANDWIDTHS_HZ.contains(&mc.bandwidth_hz) {
+        return Err(alloc::format!("MeshCore bandwidth {} Hz not supported by the SX1262", mc.bandwidth_hz));
+    }
+    if !(5..=12).contains(&mc.spreading_factor) || !(5..=8).contains(&mc.coding_rate) {
+        return Err("MeshCore SF 5..12, CR 5..8".into());
+    }
+    if !(meshtastic::profiles::SX1262_MIN_DBM..=meshtastic::profiles::SX1262_MAX_DBM).contains(&mc.tx_power_dbm) {
+        return Err("MeshCore TX power -9..22 dBm".into());
+    }
+    if mc.channels.len() > 8 {
+        return Err("at most 8 MeshCore channels".into());
+    }
+    for ch in mc.channels.iter() {
+        if ch.secret.len() != 16 && ch.secret.len() != 32 {
+            return Err(alloc::format!("MeshCore channel '{}': secret must be 16 or 32 bytes", ch.name));
+        }
+        if ch.name.is_empty() || ch.name.len() > 31 || ch.name.chars().any(|c| c.is_control()) {
+            return Err("MeshCore channel name: 1..31 bytes".into());
+        }
+    }
+    Ok(())
 }
 
 /// Pending MeshCore traces remembered (oldest dropped) and their lifetime.
@@ -117,11 +249,7 @@ const MC_ADVERT_INTERVAL_MS: u64 = 12 * 3_600_000;
 impl Compat {
     pub fn new(seed: &[u8; 32], name: &str) -> Self {
         let mut ctx = ProtocolContext::new(0, 1_700_000_000, LoRaProfile::MESHSTAR_EU868);
-        // Meshtastic's default channel MUST come first: the Meshtastic adapter
-        // uses the first channel when none is named (NodeInfo, NAKs), and
-        // MeshCore looks its "Public" channel up by name. With MeshCore's
-        // Public first, our NodeInfo went out under a key stock Meshtastic
-        // nodes don't have, so they never learned our node / PKI key.
+        // Channels: see `apply_radio` (the Meshtastic primary channel first).
         ctx.channels.push(meshtastic::default_channel_key());
         ctx.channels.push(meshcore::public_channel());
         let meshcore_id = meshcore::local_identity_from_seed(seed, name);
@@ -143,7 +271,12 @@ impl Compat {
             IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
             _ => [0; 32],
         };
-        Self {
+        let mut c = Self {
+            radio: default_radio(),
+            profiles: [LoRaProfile::MESHSTAR_EU868; 2],
+            mt_duty_percent: 100,
+            mt_channel: String::new(),
+            mc_channels: Vec::new(),
             peers_dirty: false,
             mt_peers_dirty: false,
             nodeinfo_replied: Vec::new(),
@@ -163,7 +296,70 @@ impl Compat {
             relays_queued: 0,
             acks_queued: 0,
             duplicates: 0,
+        };
+        c.apply_radio(default_radio());
+        c
+    }
+
+    /// Current radio settings with the effective Meshtastic values.
+    pub fn radio(&self) -> RadioConfig {
+        self.radio.clone()
+    }
+
+    /// Take new radio settings (validated by the caller with
+    /// [`validate_radio`]): profiles, channels, hop limit. The firmware
+    /// retunes the radio afterwards.
+    pub fn apply_radio(&mut self, mut c: RadioConfig) {
+        fill_effective(&mut c);
+        let mt = mt_effective(&c.meshtastic).map(|e| (e.profile(), e.region.duty_cycle_percent));
+        let (mt_profile, duty) = mt.unwrap_or_else(|| (meshtastic::profiles::apply_modem_config(&modem_config(&default_radio().meshtastic), "LongFast").map(|e| e.profile()).unwrap_or(LoRaProfile::MESHSTAR_EU868), 10));
+        let mut mc = meshcore::profiles::build_default();
+        mc.frequency_hz = c.meshcore.freq_khz * 1000;
+        mc.bandwidth_hz = c.meshcore.bandwidth_hz;
+        mc.spreading_factor = c.meshcore.spreading_factor;
+        mc.coding_rate = c.meshcore.coding_rate;
+        mc.tx_power_dbm = c.meshcore.tx_power_dbm.clamp(meshtastic::profiles::SX1262_MIN_DBM, meshtastic::profiles::SX1262_MAX_DBM);
+        self.profiles = [mt_profile, mc];
+        self.mt_duty_percent = duty;
+        self.mt_channel = mt_channel_name(&c.meshtastic);
+        // Meshtastic's primary channel MUST come first: the Meshtastic adapter
+        // uses the first channel when none is named (NodeInfo, NAKs). With
+        // MeshCore's Public first, our NodeInfo went out under a key stock
+        // Meshtastic nodes don't have, so they never learned our PKI key.
+        // The name is stored resolved ("" -> preset name), the PSK raw (the
+        // adapter expands 1-byte indexes).
+        self.ctx.channels.clear();
+        self.ctx.channels.push(meshstar_protocols::adapter::ChannelKey { name: self.mt_channel.clone(), key: c.meshtastic.psk.clone() });
+        self.mc_channels.clear();
+        for ch in c.meshcore.channels.iter() {
+            self.ctx.channels.push(meshstar_protocols::adapter::ChannelKey { name: ch.name.clone(), key: ch.secret.clone() });
+            self.mc_channels.push(ch.name.clone());
         }
+        self.radio = c;
+    }
+
+    /// Meshtastic hop limit for our own packets (0 = stock default 3).
+    fn mt_hop_limit(&self) -> u8 {
+        match self.radio.meshtastic.hop_limit {
+            0 => 3,
+            h => h.min(7),
+        }
+    }
+
+    /// Effective Meshtastic primary channel name.
+    pub fn mt_channel_name(&self) -> &str {
+        &self.mt_channel
+    }
+
+    /// MeshCore channel our channel texts go to (the first configured one).
+    pub fn mc_default_channel(&self) -> Option<&str> {
+        self.mc_channels.first().map(|s| s.as_str())
+    }
+
+    /// Duty-cycle limit in percent: the Meshtastic region's when stricter
+    /// than our 10 % policy.
+    pub fn duty_percent(&self) -> u8 {
+        self.mt_duty_percent.clamp(1, 10)
     }
 
     /// Our MeshCore public key (Ed25519, derived from the identity seed).
@@ -199,8 +395,8 @@ impl Compat {
 
     /// Profile the receiver parks on: the single network of a compat mode,
     /// or Meshtastic in scan (MeshCore is CAD-probed from there).
-    pub fn home_profile(mode: Option<ProtocolId>) -> LoRaProfile {
-        Self::profile(mode.unwrap_or(ProtocolId::Meshtastic))
+    pub fn home_profile(&self, mode: Option<ProtocolId>) -> LoRaProfile {
+        self.profile(mode.unwrap_or(ProtocolId::Meshtastic))
     }
 
     /// Change the display name used on the foreign networks.
@@ -229,30 +425,11 @@ impl Compat {
         });
     }
 
-    /// Profile to tune the radio to for `mode`.
-    ///
-    /// Regional build:
-    /// - Meshtastic: RU region, LongFast (BW 250 kHz, SF11, CR 4/5), slot 2 -> 869.075 MHz
-    ///   (t.me/meshtastic_m).
-    /// - MeshCore: 869.618 MHz, BW 62.5 kHz, SF8, CR 4/6 (map.meshcore.io, local repeaters).
-    pub fn profile(mode: ProtocolId) -> LoRaProfile {
+    /// Profile to tune the radio to for `mode` (from the radio settings).
+    pub fn profile(&self, mode: ProtocolId) -> LoRaProfile {
         match mode {
-            ProtocolId::MeshCore => {
-                let mut p = meshcore::profiles::eu_uk_sf8();
-                p.frequency_hz = 869_618_000;
-                p.bandwidth_hz = 62_500;
-                p.spreading_factor = 8;
-                p.coding_rate = 6;
-                p.tx_power_dbm = 20;
-                p
-            }
-            ProtocolId::Meshtastic => {
-                let mut p = meshtastic::profiles::preset("LongFast", meshstar_protocols::profiles::Region::Eu868).unwrap_or(LoRaProfile::MESHSTAR_EU868);
-                p.frequency_hz = 869_075_000;
-                p.tx_power_dbm = 20;
-                p
-            }
-            _ => LoRaProfile::MESHSTAR_EU868,
+            ProtocolId::MeshCore => self.profiles[1],
+            _ => self.profiles[0],
         }
     }
 
@@ -349,12 +526,12 @@ impl Compat {
         let mut out = RxOutcome { line: String::new(), msg: None, duplicate: false, tx: Vec::new(), cancel: None, trace: None };
         // Decode with the identity of the network the frame came from.
         self.select_identity(on);
-        self.ctx.profile = Self::profile(on);
+        self.ctx.profile = self.profile(on);
         let (line, msg) = self.on_rx(frame, meta, now, random);
         out.line = line;
         match on {
             ProtocolId::MeshCore => {
-                let d = self.mc_router.on_receive_snr(frame, meta.snr_db, &Self::profile(on), r32);
+                let d = self.mc_router.on_receive_snr(frame, meta.snr_db, &self.profile(on), r32);
                 out.duplicate = d.duplicate;
                 if let Some(t) = &d.trace {
                     out.trace = self.meshcore_trace_report(t, meta.snr_db, now);
@@ -381,7 +558,7 @@ impl Compat {
                 }
             }
             _ => {
-                let d = self.mt_router.on_receive(frame, &Self::profile(on), meta.snr_db, r32, now);
+                let d = self.mt_router.on_receive(frame, &self.profile(on), meta.snr_db, r32, now);
                 out.duplicate = d.duplicate;
                 if d.cancel_relay {
                     out.cancel = Some(d.key);
@@ -409,7 +586,7 @@ impl Compat {
                     if let Some(f) = meshtastic::traceroute::reply(frame, me, meta.snr_db, &self.ctx) {
                         self.mt_router.remember_frame(&f.bytes, now);
                         replied = true;
-                        out.tx.push(OutFrame { proto: on, frame: f.bytes, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 12), relay: false, key: None });
+                        out.tx.push(OutFrame { proto: on, frame: f.bytes, delay_ms: meshtastic::router::answer_delay_ms(&self.profile(on), r32 >> 12), relay: false, key: None });
                     } else if let Some(t) = meshtastic::traceroute::parse_response(frame, me, meta.snr_db, &self.ctx) {
                         self.mt_traces.retain(|e| now.saturating_sub(e.2) < MT_TRACE_KEEP_MS);
                         if let Some(i) = self.mt_traces.iter().position(|e| e.0 == t.request_id) {
@@ -437,7 +614,7 @@ impl Compat {
                                 let mut r = random;
                                 r.rotate_left(8);
                                 if let Some(f) = self.meshtastic_nodeinfo_to(from, false, now, r) {
-                                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 4), relay: false, key: None });
+                                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&self.profile(on), r32 >> 4), relay: false, key: None });
                                 }
                             }
                         }
@@ -445,7 +622,7 @@ impl Compat {
                 }
                 if let Some(f) = self.meshtastic_answer(frame, msg.as_ref(), now, random).filter(|_| !replied) {
                     self.acks_queued += 1;
-                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 8), relay: false, key: None });
+                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&self.profile(on), r32 >> 8), relay: false, key: None });
                 }
             }
         }
@@ -506,12 +683,12 @@ impl Compat {
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
-        self.ctx.profile = Self::profile(mode);
+        self.ctx.profile = self.profile(mode);
         self.select_identity(mode);
     }
 
-    /// Start a Meshtastic traceroute to `to` (TRACEROUTE_APP request on
-    /// LongFast, want_response + want_ack, hop limit 3 like stock). Returns
+    /// Start a Meshtastic traceroute to `to` (TRACEROUTE_APP request on the
+    /// primary channel, want_response + want_ack, our hop limit). Returns
     /// the frame to transmit and its packet id; the answer arrives as
     /// `RxOutcome::trace` with `key` = that id. Stock destinations answer
     /// with the traceroute response instead of an ACK.
@@ -520,7 +697,7 @@ impl Compat {
             return None;
         }
         self.prepare_meshtastic_ctx(now, random);
-        let f = meshtastic::traceroute::request(to, meshtastic::traceroute::DEFAULT_HOP_LIMIT, Some("LongFast"), &self.ctx).ok()?.bytes;
+        let f = meshtastic::traceroute::request(to, self.mt_hop_limit(), Some(&self.mt_channel.clone()), &self.ctx).ok()?.bytes;
         let id = meshtastic::header::PacketHeader::parse_raw(&f).ok()?.id;
         self.remember_sent(ProtocolId::Meshtastic, &f, now);
         self.mt_traces.retain(|e| now.saturating_sub(e.2) < MT_TRACE_KEEP_MS && e.0 != id);
@@ -614,13 +791,14 @@ impl Compat {
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
-        self.ctx.profile = Self::profile(mode);
+        self.ctx.profile = self.profile(mode);
         self.select_identity(mode);
         let src = self.meshtastic_id.id.clone();
         let mut m = UnifiedMessage::text(src, IdentityRef::Meshtastic(to), mode, "");
         m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
         m.payload = Vec::new();
-        m.channel = Some("LongFast".into());
+        m.channel = Some(self.mt_channel.clone());
+        m.set_meta("hop_limit", alloc::format!("{}", self.mt_hop_limit()));
         if want_response {
             m.set_meta("want_response", "true");
         }
@@ -646,7 +824,7 @@ impl Compat {
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
-        self.ctx.profile = Self::profile(mode);
+        self.ctx.profile = self.profile(mode);
         self.select_identity(mode);
         let adapter = self.detector.adapter(mode).ok_or_else(|| String::from("no adapter"))?;
         let src = self.ctx.local.as_ref().map(|l| l.id.clone()).unwrap_or(IdentityRef::Broadcast(mode));
@@ -672,14 +850,14 @@ impl Compat {
         meshcore::ack_in_frame(frame, &self.ctx)
     }
 
-    /// Encode a text for `mode` to `to`: the public channel (LongFast /
-    /// Public) when `to` is a broadcast, otherwise a direct message
+    /// Encode a text for `mode` to `to`: the primary channel (Meshtastic) /
+    /// first configured channel (MeshCore) when `to` is a broadcast, otherwise a direct message
     /// (Meshtastic: unicast with want_ack; MeshCore: TXT_MSG to the peer key).
     pub fn encode_text_to(&mut self, mode: ProtocolId, to: &IdentityRef, text: &str, now: u64, random: [u8; 32]) -> Result<Vec<u8>, String> {
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
-        self.ctx.profile = Self::profile(mode);
+        self.ctx.profile = self.profile(mode);
         self.select_identity(mode);
         let adapter = self.detector.adapter(mode).ok_or_else(|| String::from("no adapter"))?;
         let src = self.ctx.local.as_ref().map(|l| l.id.clone()).unwrap_or(IdentityRef::Broadcast(mode));
@@ -688,12 +866,22 @@ impl Compat {
         m.channel = match (mode, direct) {
             // MeshCore DMs are encrypted with the peer's key, not a channel.
             (ProtocolId::MeshCore, true) => None,
-            (ProtocolId::MeshCore, false) => Some("Public".into()),
+            (ProtocolId::MeshCore, false) => Some(String::from(self.mc_default_channel().ok_or_else(|| String::from("no MeshCore channel configured"))?)),
             // Meshtastic DMs without PKI use the primary channel key.
-            _ => Some("LongFast".into()),
+            _ => Some(self.mt_channel.clone()),
         };
         m.wants_ack = direct;
-        let f = adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e))?;
+        if mode == ProtocolId::Meshtastic {
+            m.set_meta("hop_limit", alloc::format!("{}", self.mt_hop_limit()));
+        }
+        // MeshCore finds its channel by name: hide the Meshtastic primary
+        // channel meanwhile (it may carry the same name).
+        let hidden = if mode == ProtocolId::MeshCore && !self.ctx.channels.is_empty() { Some(self.ctx.channels.remove(0)) } else { None };
+        let r = adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e));
+        if let Some(h) = hidden {
+            self.ctx.channels.insert(0, h);
+        }
+        let f = r?;
         self.remember_sent(mode, &f, now);
         Ok(f)
     }
@@ -716,7 +904,7 @@ impl Compat {
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
-        self.ctx.profile = Self::profile(mode);
+        self.ctx.profile = self.profile(mode);
         self.select_identity(mode);
         let frame = match mode {
             ProtocolId::MeshCore => {
@@ -733,7 +921,8 @@ impl Compat {
                 let mut m = UnifiedMessage::text(src, IdentityRef::Broadcast(mode), mode, "");
                 m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
                 m.payload = Vec::new();
-                m.channel = Some("LongFast".into());
+                m.channel = Some(self.mt_channel.clone());
+                m.set_meta("hop_limit", alloc::format!("{}", self.mt_hop_limit()));
                 self.detector.adapter(mode).and_then(|a| a.encode(&m, &self.ctx).ok())
             }
             _ => None,

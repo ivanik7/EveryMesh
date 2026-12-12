@@ -39,6 +39,8 @@ pub enum CompanionAction {
     TracePath(Vec<u8>),
     /// Start a Meshtastic traceroute to this node.
     TraceMeshtastic(u32),
+    /// New (validated) radio settings: persist, apply, retune, answer RADIO.
+    SetRadio(meshstar_companion::RadioConfig),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -78,11 +80,15 @@ pub struct Companion {
     /// delivery do not duplicate.
     last_pushed_seq: u32,
     next_foreign_handle: u32,
+    /// Current radio settings (GET_RADIO), kept current by the firmware.
+    pub radio: meshstar_companion::RadioConfig,
+    /// Home profiles reported by GET_INFO: Meshtastic, MeshCore.
+    pub profiles: [meshstar_core::radio::LoRaProfile; 2],
 }
 
 impl Companion {
     pub fn new(firmware: &'static str) -> Self {
-        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000 }
+        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [meshstar_core::radio::LoRaProfile::MESHSTAR_EU868; 2] }
     }
 
     /// Refresh the identities GET_IDENTITIES reports (call at boot and
@@ -96,6 +102,18 @@ impl Companion {
             meshtastic_short: String::from(compat.meshtastic_short_name()),
             meshtastic_public_key: compat.meshtastic_public_key().to_vec(),
         });
+    }
+
+    /// Refresh what GET_RADIO / GET_INFO report (call at boot and after
+    /// the radio settings changed).
+    pub fn set_radio(&mut self, compat: &crate::compat::Compat) {
+        self.radio = compat.radio();
+        self.profiles = [compat.profile(ProtocolId::Meshtastic), compat.profile(ProtocolId::MeshCore)];
+    }
+
+    /// Answer with the current radio settings (RADIO).
+    pub fn radio_info(&mut self) {
+        self.push(Response::Radio(self.radio.clone()));
     }
 
     /// The identities GET_IDENTITIES reports (None before `set_identities`);
@@ -144,10 +162,10 @@ impl Companion {
         match r {
             Request::GetInfo => {
                 // The radio parks on the Meshtastic profile in scan.
-                let p = crate::compat::Compat::home_profile(match self.mode {
-                    Mode::MeshCore => Some(ProtocolId::MeshCore),
-                    _ => Some(ProtocolId::Meshtastic),
-                });
+                let p = match self.mode {
+                    Mode::MeshCore => self.profiles[1],
+                    _ => self.profiles[0],
+                };
                 self.push(Response::Info(NodeInfo {
                     name: String::from(model.name.as_str()),
                     id: NodeId::MeshStar(node.address().0),
@@ -270,7 +288,12 @@ impl Companion {
                 return (CompanionAction::SetRepeat(c), None);
             }
             Request::TracePath { path } => return (CompanionAction::TracePath(path), None),
-            Request::GetRadio | Request::SetRadio(_) => self.push(Response::Error { code: err::UNSUPPORTED, text: "radio settings: not wired yet".into() }),
+            Request::GetRadio => self.radio_info(),
+            // Answered with RADIO once applied (firmware), or ERROR here.
+            Request::SetRadio(c) => match crate::compat::validate_radio(&c) {
+                Ok(()) => return (CompanionAction::SetRadio(c), None),
+                Err(e) => self.push(Response::Error { code: err::BAD_FRAME, text: e }),
+            },
             // Images are not part of Meshtastic / MeshCore.
             Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
             Request::Trace { to: NodeId::Meshtastic(n) } => return (CompanionAction::TraceMeshtastic(n), None),
