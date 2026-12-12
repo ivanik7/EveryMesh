@@ -777,6 +777,42 @@ fn main() -> ! {
                                     Err(e) => println!("radio error {:?}", e),
                                 }
                                 home_since = now_ms();
+                            } else if let Some(arg) = text.strip_prefix("dm ") {
+                                // `dm mt <!hex8|num> <text>` / `dm mc <hex pubkey or prefix> <text>`:
+                                // a direct message through the same path as the app's SEND_TEXT.
+                                let mut it = arg.trim().splitn(3, ' ');
+                                let (net, dest, body) = (it.next().unwrap_or(""), it.next().unwrap_or(""), it.next().unwrap_or(""));
+                                let to = match net {
+                                    "mt" => {
+                                        let d = dest.trim_start_matches('!');
+                                        u32::from_str_radix(d, 16).ok().filter(|_| dest.starts_with('!')).or_else(|| d.parse::<u32>().ok()).map(meshstar_companion::NodeId::Meshtastic)
+                                    }
+                                    "mc" => {
+                                        let b: Vec<u8> = (0..dest.len() / 2).filter_map(|i| u8::from_str_radix(dest.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
+                                        if b.is_empty() { None } else { Some(meshstar_companion::NodeId::MeshCore(b)) }
+                                    }
+                                    _ => None,
+                                };
+                                match to {
+                                    None => println!("usage: dm mt <!hex8|num> <text> | dm mc <hex key> <text>"),
+                                    Some(to) => {
+                                        let req = meshstar_companion::Request::SendText { to, reliability: 1, text: alloc::string::String::from(body) };
+                                        let stats = radio.stats();
+                                        let (_, _, send) = companion.dispatch(req, &mut node, &model, &stats, model.battery_mv, (now_ms() - boot_ms) / 1000);
+                                        if let Some(fs) = send {
+                                            let mut r = [0u8; 32];
+                                            lbt_rng.fill_bytes(&mut r);
+                                            match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now_ms(), r) {
+                                                Ok(f) => {
+                                                    println!("dm {} to {}: {} B, head {:02x?}", fs.proto, fs.to, f.len(), &f[..f.len().min(16)]);
+                                                    if fs.text.starts_with("--dry") { continue; }
+                                                    txq.push(TxItem { proto: fs.proto, frame: f, due: now_ms(), relay: false, key: None, handle: None, what: "dm" });
+                                                }
+                                                Err(e) => println!("dm encode error {}", e),
+                                            }
+                                        }
+                                    }
+                                }
                             } else if let Some(msg) = text.strip_prefix("csend ") {
                                 // `csend [mt|mc] <text>`; without a network: the
                                 // current one, or both while scanning.
@@ -1142,7 +1178,7 @@ fn main() -> ! {
                 for fs in sends {
                     let mut r = [0u8; 32];
                     lbt_rng.fill_bytes(&mut r);
-                    match compat.encode_text(fs.proto, &fs.text, now, r) {
+                    match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now, r) {
                         // Reported to the app once it is on air.
                         Ok(f) => txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: Some(fs.handle), what: "text" }),
                         Err(e) => {
