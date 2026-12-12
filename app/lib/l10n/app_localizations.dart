@@ -1121,7 +1121,7 @@ abstract class AppLocalizations {
   /// No description provided for @mapBroadcasting.
   ///
   /// In en, this message translates to:
-  /// **'broadcast on MeshStar every 5 min'**
+  /// **'sent to the node every 5 min'**
   String get mapBroadcasting;
 
   /// No description provided for @mapNodesWithPosition.
@@ -1825,6 +1825,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Repeater settings saved'**
   String get repeatSaved;
+
+  /// No description provided for @posSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Position'**
+  String get posSection;
+
+  /// No description provided for @posSectionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Where the node gets its coordinates and how it shares them.'**
+  String get posSectionHint;
+
+  /// No description provided for @posPhoneSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Send phone coordinates to the node'**
+  String get posPhoneSwitch;
+
+  /// No description provided for @posPhoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The node has no GPS of its own: the phone is its only position source. While this is on, the app sends the phone location to the node every 5 minutes (stored on the phone, needs location permission).'**
+  String get posPhoneHint;
+
+  /// No description provided for @posLastSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sent to the node: {lat}, {lon} at {time}'**
+  String posLastSent(String lat, String lon, String time);
+
+  /// No description provided for @posNotSentYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing sent to the node yet (waiting for GPS or connection).'**
+  String get posNotSentYet;
+
+  /// No description provided for @posNeedsPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Broadcasting needs a position on the node: turn on \"{phone}\" first.'**
+  String posNeedsPhone(String phone);
+
+  /// No description provided for @posNodeSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved on the node:'**
+  String get posNodeSettings;
+
+  /// No description provided for @posMtBroadcast.
+  ///
+  /// In en, this message translates to:
+  /// **'Broadcast position on Meshtastic'**
+  String get posMtBroadcast;
+
+  /// No description provided for @posMtBroadcastHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends a position packet every interval and answers position requests, like a stock Meshtastic node.'**
+  String get posMtBroadcastHint;
+
+  /// No description provided for @posMtInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Broadcast interval'**
+  String get posMtInterval;
+
+  /// No description provided for @posMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} min'**
+  String posMinutes(String n);
+
+  /// No description provided for @posIntervalCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom…'**
+  String get posIntervalCustom;
+
+  /// No description provided for @posIntervalCustomTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interval in minutes'**
+  String get posIntervalCustomTitle;
+
+  /// No description provided for @posIntervalInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number of minutes, at least 1'**
+  String get posIntervalInvalid;
+
+  /// No description provided for @posPrecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Position precision'**
+  String get posPrecision;
+
+  /// No description provided for @posPrecisionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinates are rounded to an area of about this size before broadcasting, as the position precision setting of the Meshtastic app.'**
+  String get posPrecisionHint;
+
+  /// No description provided for @posPrecisionExact.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact'**
+  String get posPrecisionExact;
+
+  /// Position precision choice: approximate distance and the Meshtastic precision bit count
+  ///
+  /// In en, this message translates to:
+  /// **'{distance} ({bits} bits)'**
+  String posPrecisionItem(String distance, String bits);
+
+  /// No description provided for @posMeters.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {value} m'**
+  String posMeters(String value);
+
+  /// No description provided for @posKm.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {value} km'**
+  String posKm(String value);
+
+  /// No description provided for @posMcShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Add coordinates to MeshCore adverts'**
+  String get posMcShare;
+
+  /// No description provided for @posMcShareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore apps then show the node on their map.'**
+  String get posMcShareHint;
+
+  /// No description provided for @posLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading position settings…'**
+  String get posLoading;
+
+  /// No description provided for @posLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the position settings: {error}'**
+  String posLoadFailed(String error);
+
+  /// No description provided for @posSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save position settings'**
+  String get posSave;
+
+  /// No description provided for @posAnswerOk.
+  ///
+  /// In en, this message translates to:
+  /// **'The node saved the position settings.'**
+  String get posAnswerOk;
+
+  /// No description provided for @positionSavedLog.
+  ///
+  /// In en, this message translates to:
+  /// **'position sharing settings saved'**
+  String get positionSavedLog;
 
   /// No description provided for @radioMtTitle.
   ///

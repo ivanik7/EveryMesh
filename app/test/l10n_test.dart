@@ -79,6 +79,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('settings page has the position section in Russian (320 dp)', (tester) async {
+    tester.view.physicalSize = const Size(320 * 2, 3000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(const SettingsPage(), locale: const Locale('ru')));
+    await tester.pumpAndSettle();
+    expect(find.text('Местоположение'), findsOneWidget);
+    await tester.tap(find.text('Местоположение'));
+    await tester.pumpAndSettle();
+    expect(find.text('Передавать координаты телефона на ноду'), findsOneWidget);
+    expect(find.text('Нет подключения к узлу.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('trace result sheet: hops both ways, SNR, unknown SNR, RTT (ru, 320 dp)', (tester) async {
     tester.view.physicalSize = const Size(320 * 2, 640 * 2);
     tester.view.devicePixelRatio = 2;
