@@ -300,6 +300,41 @@ pub enum Request {
     /// list), so the node can decrypt and ACK its direct messages and send
     /// to it. Persisted on the node. Answered by `End`.
     AddPeer { public_key: Vec<u8> },
+    /// Repeater settings; answered by `Repeat`.
+    GetRepeat,
+    /// Change and persist the repeater settings; answered by `End`.
+    SetRepeat(RepeatConfig),
+    /// MeshCore trace along explicit repeater hashes (1 byte each, the full
+    /// round trip as in the stock CLI, e.g. [a, b, a]); answered by
+    /// `TraceResult` when it comes back (or reached=false on timeout).
+    /// Meshtastic traceroute uses `Trace { to: NodeId::Meshtastic(..) }`.
+    TracePath { path: Vec<u8> },
+}
+
+/// Repeater settings. Delay factors are x100 (MeshCore stock: txdelay 0.5
+/// -> 50, direct.txdelay 0.2 -> 20; Meshtastic: multiplier of the stock
+/// contention window, 100 = stock).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RepeatConfig {
+    pub meshtastic: bool,
+    pub meshcore: bool,
+    pub mc_tx_delay_x100: u16,
+    pub mc_direct_tx_delay_x100: u16,
+    pub mt_delay_x100: u16,
+}
+
+impl Default for RepeatConfig {
+    fn default() -> Self {
+        Self { meshtastic: true, meshcore: true, mc_tx_delay_x100: 50, mc_direct_tx_delay_x100: 20, mt_delay_x100: 100 }
+    }
+}
+
+/// One hop of a trace: who (Meshtastic node / MeshCore hash prefix) and the
+/// SNR it measured (quarter dB; i8::MIN = unknown).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TraceHop {
+    pub id: NodeId,
+    pub snr_q: i8,
 }
 
 /// Node -> app.
@@ -323,6 +358,10 @@ pub enum Response {
     Image { seq: u32, from: NodeId, from_name: String, kind: u8, data: Vec<u8>, rssi_dbm: i16, hops: u8, age_s: u32 },
     /// Result of a `Trace`: the relays between us and `to`, in order.
     Trace { to: NodeId, reached: bool, hops: Vec<NodeId>, rtt_ms: u32 },
+    /// Repeater settings and counters.
+    Repeat { config: RepeatConfig, relays_sent: u32, dropped: u32, airtime_permille: u16 },
+    /// Result of a Meshtastic traceroute or a MeshCore trace.
+    TraceResult { proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<TraceHop>, back: Vec<TraceHop> },
     /// Answer to `GetIdentities`.
     Identities(Identities),
     /// Answer to `GetWifi`.
@@ -377,6 +416,9 @@ pub mod req {
     pub const SET_WIFI: u8 = 0x15;
     pub const GET_WIFI: u8 = 0x16;
     pub const ADD_PEER: u8 = 0x17;
+    pub const GET_REPEAT: u8 = 0x18;
+    pub const SET_REPEAT: u8 = 0x19;
+    pub const TRACE_PATH: u8 = 0x1A;
 }
 
 pub mod resp {
@@ -395,6 +437,8 @@ pub mod resp {
     pub const IMAGE: u8 = 0x8B;
     pub const IDENTITIES: u8 = 0x90;
     pub const WIFI: u8 = 0x91;
+    pub const REPEAT: u8 = 0x92;
+    pub const TRACE_RESULT: u8 = 0x93;
     pub const ERROR: u8 = 0xFF;
 }
 
@@ -462,6 +506,13 @@ impl W {
         }
         self.bytes(&s.as_bytes()[..n]);
     }
+    fn repeat(&mut self, c: &RepeatConfig) {
+        self.u8(u8::from(c.meshtastic) | (u8::from(c.meshcore) << 1));
+        self.u16(c.mc_tx_delay_x100);
+        self.u16(c.mc_direct_tx_delay_x100);
+        self.u16(c.mt_delay_x100);
+    }
+
     fn id(&mut self, id: &NodeId) {
         match id {
             NodeId::MeshStar(a) => {
@@ -548,6 +599,11 @@ impl<'a> R<'a> {
         let n = self.u16()? as usize;
         self.take(n)
     }
+    fn repeat(&mut self) -> Result<RepeatConfig, DecodeError> {
+        let f = self.u8()?;
+        Ok(RepeatConfig { meshtastic: f & 1 != 0, meshcore: f & 2 != 0, mc_tx_delay_x100: self.u16()?, mc_direct_tx_delay_x100: self.u16()?, mt_delay_x100: self.u16()? })
+    }
+
     fn id(&mut self) -> Result<NodeId, DecodeError> {
         let p = Proto::from_u8(self.u8()?);
         let b = self.bytes()?;
@@ -658,6 +714,17 @@ impl Request {
                 w.bytes(public_key);
                 w.finish()
             }
+            Self::GetRepeat => W::new(req::GET_REPEAT).finish(),
+            Self::SetRepeat(c) => {
+                let mut w = W::new(req::SET_REPEAT);
+                w.repeat(c);
+                w.finish()
+            }
+            Self::TracePath { path } => {
+                let mut w = W::new(req::TRACE_PATH);
+                w.bytes(path);
+                w.finish()
+            }
         }
     }
 
@@ -694,6 +761,9 @@ impl Request {
             req::SET_WIFI => Self::SetWifi { ssid: r.str()?, password: r.str()? },
             req::GET_WIFI => Self::GetWifi,
             req::ADD_PEER => Self::AddPeer { public_key: r.bytes()?.to_vec() },
+            req::GET_REPEAT => Self::GetRepeat,
+            req::SET_REPEAT => Self::SetRepeat(r.repeat()?),
+            req::TRACE_PATH => Self::TracePath { path: r.bytes()?.to_vec() },
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -868,6 +938,29 @@ impl Response {
                 }
                 w.finish()
             }
+            Self::Repeat { config, relays_sent, dropped, airtime_permille } => {
+                let mut w = W::new(resp::REPEAT);
+                w.repeat(config);
+                w.u32(*relays_sent);
+                w.u32(*dropped);
+                w.u16(*airtime_permille);
+                w.finish()
+            }
+            Self::TraceResult { proto, target, reached, rtt_ms, towards, back } => {
+                let mut w = W::new(resp::TRACE_RESULT);
+                w.u8(*proto as u8);
+                w.id(target);
+                w.u8(u8::from(*reached));
+                w.u32(*rtt_ms);
+                for list in [towards, back] {
+                    w.u8(list.len().min(64) as u8);
+                    for h in list.iter().take(64) {
+                        w.id(&h.id);
+                        w.i8(h.snr_q);
+                    }
+                }
+                w.finish()
+            }
             Self::Identities(i) => {
                 let mut w = W::new(resp::IDENTITIES);
                 w.bytes(&i.meshcore_public_key);
@@ -960,6 +1053,23 @@ impl Response {
                     hops.push(r.id()?);
                 }
                 Self::Trace { to, reached, hops, rtt_ms }
+            }
+            resp::REPEAT => Self::Repeat { config: r.repeat()?, relays_sent: r.u32()?, dropped: r.u32()?, airtime_permille: r.u16()? },
+            resp::TRACE_RESULT => {
+                let proto = Proto::from_u8(r.u8()?);
+                let target = r.id()?;
+                let reached = r.u8()? != 0;
+                let rtt_ms = r.u32()?;
+                let mut lists: [Vec<TraceHop>; 2] = [Vec::new(), Vec::new()];
+                for l in lists.iter_mut() {
+                    let n = r.u8()? as usize;
+                    for _ in 0..n {
+                        let id = r.id()?;
+                        l.push(TraceHop { id, snr_q: r.i8()? });
+                    }
+                }
+                let [towards, back] = lists;
+                Self::TraceResult { proto, target, reached, rtt_ms, towards, back }
             }
             resp::IDENTITIES => {
                 let pk = r.bytes()?;
@@ -1102,6 +1212,12 @@ mod tests {
         roundtrip_req(Request::SetWifi { ssid: String::new(), password: String::new() });
         roundtrip_req(Request::GetWifi);
         roundtrip_req(Request::AddPeer { public_key: vec![0x42; 32] });
+        roundtrip_req(Request::GetRepeat);
+        roundtrip_req(Request::SetRepeat(RepeatConfig { meshtastic: false, meshcore: true, mc_tx_delay_x100: 70, mc_direct_tx_delay_x100: 30, mt_delay_x100: 150 }));
+        roundtrip_req(Request::TracePath { path: vec![0xab, 0x12, 0xab] });
+        roundtrip_resp(Response::Repeat { config: RepeatConfig::default(), relays_sent: 7, dropped: 1, airtime_permille: 12 });
+        roundtrip_resp(Response::TraceResult { proto: Proto::Meshtastic, target: NodeId::Meshtastic(0x296f45ab), reached: true, rtt_ms: 4100, towards: vec![TraceHop { id: NodeId::Meshtastic(0x11223344), snr_q: 24 }], back: vec![TraceHop { id: NodeId::Meshtastic(0x55667788), snr_q: -8 }] });
+        roundtrip_resp(Response::TraceResult { proto: Proto::MeshCore, target: NodeId::MeshCore(vec![0xab]), reached: false, rtt_ms: 0, towards: vec![], back: vec![] });
         roundtrip_req(Request::SetSettings(Settings { name: "Relay".into(), role: 2, profile: 1, tx_power_dbm: 20, mode: Mode::Scan, beacon_interval_s: 120 }));
     }
 
