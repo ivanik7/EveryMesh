@@ -1029,6 +1029,128 @@ class AppLocalizationsRu extends AppLocalizations {
   String get turnOff => 'Выключить';
 
   @override
+  String get repeaterSection => 'Ретранслятор';
+
+  @override
+  String get repeaterHint =>
+      'Пересылка чужих пакетов. Настройки сохраняются на узле.';
+
+  @override
+  String get repeatMeshtastic => 'Ретрансляция Meshtastic';
+
+  @override
+  String get repeatMeshCore => 'Ретрансляция MeshCore';
+
+  @override
+  String repeatMcTxDelay(String value) {
+    return 'txdelay (flood): $value';
+  }
+
+  @override
+  String get repeatMcTxDelayHint =>
+      'Случайная пауза перед пересылкой flood-пакета, в долях его времени в эфире. Стандартно: 0,5.';
+
+  @override
+  String repeatMcDirectTxDelay(String value) {
+    return 'direct.txdelay: $value';
+  }
+
+  @override
+  String get repeatMcDirectTxDelayHint =>
+      'То же для пакетов с известным маршрутом. Стандартно: 0,2.';
+
+  @override
+  String get repeatDelayNote =>
+      'Большие значения уменьшают коллизии в плотной сети, но замедляют доставку.';
+
+  @override
+  String repeatMtDelay(String value) {
+    return 'Задержка Meshtastic: ×$value';
+  }
+
+  @override
+  String get repeatMtDelayHint =>
+      'Множитель стандартного окна ожидания (contention window) Meshtastic перед ретрансляцией (1,0 = как в обычной прошивке Meshtastic).';
+
+  @override
+  String repeatStats(String sent, String dropped, String airtime) {
+    return 'Ретранслировано $sent · отброшено $dropped · эфир $airtime‰';
+  }
+
+  @override
+  String get repeatLoading => 'Загрузка настроек ретранслятора…';
+
+  @override
+  String get repeatDefaults => 'Стандартные значения';
+
+  @override
+  String get repeatSave => 'Сохранить настройки ретранслятора';
+
+  @override
+  String get repeatSaved => 'Настройки ретранслятора сохранены';
+
+  @override
+  String traceTitle(String name) {
+    return 'Трассировка до $name';
+  }
+
+  @override
+  String get tracePathLabel => 'Маршрут (hex-хэши через запятую)';
+
+  @override
+  String get tracePathHint =>
+      'Хэши репитеров MeshCore на весь путь, как в стандартной команде trace: туда, сам узел и обратно.';
+
+  @override
+  String tracePathFromVia(String via) {
+    return 'Подставлено по репитерам его последнего сообщения ($via).';
+  }
+
+  @override
+  String get tracePathDirect =>
+      'Репитеры неизвестны: трассировка как до прямого соседа.';
+
+  @override
+  String get tracePathInvalid =>
+      'Введите 1-байтные hex-хэши через запятую, например a1,7e,a1';
+
+  @override
+  String get traceStart => 'Трассировать';
+
+  @override
+  String get traceWaiting => 'Ждём ответ (до 30 с)…';
+
+  @override
+  String get traceNoReply => 'Нет ответа';
+
+  @override
+  String get traceNoReplyHint =>
+      'Трассировка не вернулась за 30 с: узел или репитер на маршруте недоступен.';
+
+  @override
+  String get traceTowards => 'Туда';
+
+  @override
+  String get traceBack => 'Обратно';
+
+  @override
+  String get traceNoRelays => 'напрямую, без ретрансляторов';
+
+  @override
+  String traceSnr(String db) {
+    return 'SNR $db дБ';
+  }
+
+  @override
+  String traceRtt(String ms) {
+    return 'Туда и обратно: $ms мс';
+  }
+
+  @override
+  String get traceNeedsLink =>
+      'Подключитесь к узлу, чтобы выполнить трассировку.';
+
+  @override
   String get notifChannelName => 'Сообщения';
 
   @override

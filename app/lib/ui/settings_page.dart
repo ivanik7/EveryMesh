@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
+import 'repeater_section.dart';
 
 /// App settings (language, stored on the phone) and node settings (saved on
 /// the node, which restarts to apply them).
@@ -90,6 +91,8 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 8),
         Text(l.identityNote, style: textTheme.bodySmall),
+        const Divider(height: 32),
+        const RepeaterSection(),
       ]),
     );
   }

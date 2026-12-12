@@ -76,6 +76,15 @@ class NodeId {
 
   factory NodeId.broadcast(Proto p) => NodeId(p, Uint8List(0));
 
+  /// Meshtastic node number (u32, little-endian on the wire).
+  factory NodeId.meshtastic(int num) => NodeId(Proto.meshtastic, Uint8List(4)..buffer.asByteData().setUint32(0, num & 0xFFFFFFFF, Endian.little));
+
+  /// MeshCore public key (32 bytes) or a hash prefix (e.g. 1-byte repeater hash).
+  factory NodeId.meshCore(List<int> key) => NodeId(Proto.meshCore, Uint8List.fromList(key));
+
+  /// Meshtastic node number, or null for other networks.
+  int? get meshtasticNum => proto == Proto.meshtastic && bytes.length == 4 ? ByteData.sublistView(bytes).getUint32(0, Endian.little) : null;
+
   /// Canonical text: `meshstar:MS-…`, `meshtastic:!xxxxxxxx`, `meshcore:<hex>`.
   String get canonical {
     if (isBroadcast) return '${proto.label.toLowerCase()}:broadcast';
@@ -204,11 +213,11 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A;
 }
 
 class Resp {
-  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, error = 0xFF;
+  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, error = 0xFF;
 }
 
 /// Persistent node settings (role, profile and beacon interval apply after
@@ -225,6 +234,36 @@ class Settings {
   static const profileCount = 4;
 
   Settings copy() => Settings(name: name, role: role, profile: profile, txPowerDbm: txPowerDbm, mode: mode, beaconIntervalS: beaconIntervalS);
+}
+
+/// Repeater settings. Delays are x100: MeshCore flood `txdelay` (stock 0.5 →
+/// 50), `direct.txdelay` (stock 0.2 → 20); Meshtastic multiplier of the
+/// stock contention window (100 = stock).
+class RepeatConfig {
+  RepeatConfig({this.meshtastic = true, this.meshCore = true, this.mcTxDelayX100 = 50, this.mcDirectTxDelayX100 = 20, this.mtDelayX100 = 100});
+  bool meshtastic, meshCore;
+  int mcTxDelayX100, mcDirectTxDelayX100, mtDelayX100;
+
+  int get flags => (meshtastic ? 1 : 0) | (meshCore ? 2 : 0);
+
+  RepeatConfig copy() => RepeatConfig(meshtastic: meshtastic, meshCore: meshCore, mcTxDelayX100: mcTxDelayX100, mcDirectTxDelayX100: mcDirectTxDelayX100, mtDelayX100: mtDelayX100);
+
+  @override
+  bool operator ==(Object other) => other is RepeatConfig && other.flags == flags && other.mcTxDelayX100 == mcTxDelayX100 && other.mcDirectTxDelayX100 == mcDirectTxDelayX100 && other.mtDelayX100 == mtDelayX100;
+  @override
+  int get hashCode => Object.hash(flags, mcTxDelayX100, mcDirectTxDelayX100, mtDelayX100);
+}
+
+/// One hop of a trace: who (Meshtastic node / MeshCore 1-byte hash) and the
+/// SNR it measured in quarter dB ([snrUnknown] = unknown).
+class TraceHop {
+  TraceHop(this.id, this.snrQ);
+  final NodeId id;
+  final int snrQ;
+
+  static const snrUnknown = -128;
+  bool get snrKnown => snrQ != snrUnknown;
+  double get snrDb => snrQ / 4;
 }
 
 class _W {
@@ -251,6 +290,12 @@ class _W {
   void id(NodeId id) {
     u8(id.proto.code);
     bytes(id.bytes);
+  }
+  void repeat(RepeatConfig c) {
+    u8(c.flags);
+    u16(c.mcTxDelayX100);
+    u16(c.mcDirectTxDelayX100);
+    u16(c.mtDelayX100);
   }
   Uint8List finish() {
     final len = _b.length - headerLen;
@@ -302,6 +347,14 @@ class _R {
     final proto = Proto.fromCode(u8());
     final b = Uint8List.fromList(bytes());
     return NodeId(proto, b);
+  }
+  RepeatConfig repeat() {
+    final f = u8();
+    return RepeatConfig(meshtastic: f & 1 != 0, meshCore: f & 2 != 0, mcTxDelayX100: u16(), mcDirectTxDelayX100: u16(), mtDelayX100: u16());
+  }
+  List<TraceHop> hops() {
+    final n = u8();
+    return [for (var i = 0; i < n; i++) TraceHop(id(), i8())];
   }
 }
 
@@ -369,6 +422,8 @@ class SetPosition extends Request {
   Uint8List encode() => (_W(Req.setPosition)..i32(latE7)..i32(lonE7)).finish();
 }
 
+/// Trace the route to a node. MeshStar → TRACE (0x8A); a Meshtastic node
+/// (`NodeId.meshtastic`) → Meshtastic traceroute, answered by TRACE_RESULT.
 class Trace extends Request {
   Trace(this.to);
   final NodeId to;
@@ -443,6 +498,29 @@ class AddPeer extends Request {
   final List<int> publicKey;
   @override
   Uint8List encode() => (_W(Req.addPeer)..bytes(publicKey)).finish();
+}
+
+/// Repeater settings and counters; answered by REPEAT.
+class GetRepeat extends Request {
+  @override
+  Uint8List encode() => _W(Req.getRepeat).finish();
+}
+
+/// Change and persist the repeater settings; answered by END.
+class SetRepeat extends Request {
+  SetRepeat(this.config);
+  final RepeatConfig config;
+  @override
+  Uint8List encode() => (_W(Req.setRepeat)..repeat(config)).finish();
+}
+
+/// MeshCore trace along explicit 1-byte repeater hashes, the full round trip
+/// as in the stock CLI (`trace a,b,a`); answered by TRACE_RESULT.
+class TracePath extends Request {
+  TracePath(this.path);
+  final List<int> path;
+  @override
+  Uint8List encode() => (_W(Req.tracePath)..bytes(path)).finish();
 }
 
 class Ping extends Request {
@@ -532,6 +610,16 @@ sealed class Response {
         final ssid = r.str();
         final ip = Uint8List.fromList(r.bytes());
         return WifiResponse(WifiStatus(state: WifiState.fromCode(st), ssid: ssid, ipv4: ip, rssiDbm: r.more ? r.i8() : 0));
+      case Resp.repeat:
+        return RepeatResponse(r.repeat(), relaysSent: r.u32(), dropped: r.u32(), airtimePermille: r.u16());
+      case Resp.traceResult:
+        final proto = Proto.fromCode(r.u8());
+        final target = r.id();
+        final reached = r.u8() != 0;
+        final rtt = r.u32();
+        final towards = r.hops();
+        final back = r.hops();
+        return TraceResultResponse(proto: proto, target: target, reached: reached, rttMs: rtt, towards: towards, back: back);
       case Resp.pong:
         return Pong(r.u32());
       case Resp.error:
@@ -606,6 +694,23 @@ class TraceResponse extends Response {
   final bool reached;
   final List<NodeId> hops;
   final int rttMs;
+}
+
+class RepeatResponse extends Response {
+  RepeatResponse(this.config, {required this.relaysSent, required this.dropped, required this.airtimePermille});
+  final RepeatConfig config;
+  final int relaysSent, dropped, airtimePermille;
+}
+
+/// Result of TRACE (Meshtastic) or TRACE_PATH (MeshCore). [back] is filled
+/// for Meshtastic only.
+class TraceResultResponse extends Response {
+  TraceResultResponse({required this.proto, required this.target, required this.reached, required this.rttMs, required this.towards, required this.back});
+  final Proto proto;
+  final NodeId target;
+  final bool reached;
+  final int rttMs;
+  final List<TraceHop> towards, back;
 }
 
 class SettingsResponse extends Response {

@@ -1010,6 +1010,127 @@ class AppLocalizationsEn extends AppLocalizations {
   String get turnOff => 'Turn off';
 
   @override
+  String get repeaterSection => 'Repeater';
+
+  @override
+  String get repeaterHint =>
+      'Relaying other nodes\' packets. Saved on the node.';
+
+  @override
+  String get repeatMeshtastic => 'Meshtastic relaying';
+
+  @override
+  String get repeatMeshCore => 'MeshCore relaying';
+
+  @override
+  String repeatMcTxDelay(String value) {
+    return 'txdelay (flood): $value';
+  }
+
+  @override
+  String get repeatMcTxDelayHint =>
+      'Random wait before relaying a flood packet, in units of its airtime. Stock: 0.5.';
+
+  @override
+  String repeatMcDirectTxDelay(String value) {
+    return 'direct.txdelay: $value';
+  }
+
+  @override
+  String get repeatMcDirectTxDelayHint =>
+      'The same for packets with a known route. Stock: 0.2.';
+
+  @override
+  String get repeatDelayNote =>
+      'Larger values reduce collisions in dense meshes but slow delivery down.';
+
+  @override
+  String repeatMtDelay(String value) {
+    return 'Meshtastic delay: ×$value';
+  }
+
+  @override
+  String get repeatMtDelayHint =>
+      'Multiplier of the stock Meshtastic contention window before relaying (1.0 = as stock Meshtastic).';
+
+  @override
+  String repeatStats(String sent, String dropped, String airtime) {
+    return 'Relayed $sent · dropped $dropped · airtime $airtime‰';
+  }
+
+  @override
+  String get repeatLoading => 'Loading repeater settings…';
+
+  @override
+  String get repeatDefaults => 'Stock values';
+
+  @override
+  String get repeatSave => 'Save repeater settings';
+
+  @override
+  String get repeatSaved => 'Repeater settings saved';
+
+  @override
+  String traceTitle(String name) {
+    return 'Trace to $name';
+  }
+
+  @override
+  String get tracePathLabel => 'Route (hex hashes, comma-separated)';
+
+  @override
+  String get tracePathHint =>
+      'MeshCore repeater hashes of the whole round trip, as in the stock trace command: there, the node, and back.';
+
+  @override
+  String tracePathFromVia(String via) {
+    return 'Prefilled from the repeaters of its last message ($via).';
+  }
+
+  @override
+  String get tracePathDirect =>
+      'No repeaters known: traced as a direct neighbour.';
+
+  @override
+  String get tracePathInvalid =>
+      'Enter 1-byte hex hashes separated by commas, e.g. a1,7e,a1';
+
+  @override
+  String get traceStart => 'Trace';
+
+  @override
+  String get traceWaiting => 'Waiting for the answer (up to 30 s)…';
+
+  @override
+  String get traceNoReply => 'No answer';
+
+  @override
+  String get traceNoReplyHint =>
+      'The trace did not come back within 30 s: the node or a repeater on the route is out of reach.';
+
+  @override
+  String get traceTowards => 'There';
+
+  @override
+  String get traceBack => 'Back';
+
+  @override
+  String get traceNoRelays => 'direct, no relays';
+
+  @override
+  String traceSnr(String db) {
+    return 'SNR $db dB';
+  }
+
+  @override
+  String traceRtt(String ms) {
+    return 'Round trip: $ms ms';
+  }
+
+  @override
+  String get traceNeedsLink => 'Connect to the node to trace.';
+
+  @override
   String get notifChannelName => 'Messages';
 
   @override
