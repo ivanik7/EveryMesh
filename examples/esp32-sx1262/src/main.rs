@@ -53,6 +53,9 @@ use meshstar_core::radio::{LoRaProfile, Radio};
 use meshstar_radio_sx126x::{BoardConfig, Sx126x};
 use rand_core::RngCore;
 
+/// Diagnostic build switch: BLE advertising (radio activity of the ESP32).
+const BLE_ADVERTISE: bool = true;
+
 /// Where the 32 byte identity seed is stored (last 4 KiB sector of 8 MiB).
 const SEED_ADDR: u32 = 0x7F_F000;
 const SEED_MAGIC: &[u8; 4] = b"MSS1";
@@ -276,6 +279,19 @@ impl Duty {
 }
 
 /// A frame waiting for the radio.
+/// A Meshtastic direct message of ours waiting for its ACK (stock
+/// ReliableRouter: up to 3 transmissions of the same packet).
+struct PendingDm {
+    id: u32,
+    to: u32,
+    frame: Vec<u8>,
+    handle: Option<u32>,
+    sends: u8,
+    retry_at: u64,
+}
+const DM_RETRY_MS: u64 = 6_000;
+const DM_MAX_SENDS: u8 = 3;
+
 struct TxItem {
     proto: meshstar_protocols::model::ProtocolId,
     frame: Vec<u8>,
@@ -484,6 +500,9 @@ fn main() -> ! {
     // frame (preamble seen or header valid = busy until the frame ends).
     const MT_LISTEN_MS: u64 = 50;
     const VEXT_OFF_DURING_TX: bool = false;
+    const SLEEP_AFTER_CAD: bool = false;
+    // RSSI on the home (Meshtastic) channel above which no MeshCore probe is made.
+    const SCAN_HOME_BUSY_DBM: i16 = -90;
     // Periodic AGC reset while idle (Meshtastic does it too).
     const AGC_RESET_INTERVAL_MS: u64 = 60_000;
     const MC_CAD_SYMBOLS: u8 = 4;
@@ -517,6 +536,8 @@ fn main() -> ! {
     let mut last_agc_reset = 0u64;
     let mut rx_rearm_at = 0u64;
     let mut rearms = 0u32;
+    let mut scan_skips = 0u32;
+    let mut probe_mode = 0u8;
     let mut rx_rearm_ms: u64 = 0; // 0 = off (not needed with power-saving RX gain)
     // Locked on MeshCore after a CAD hit: (since, preamble seen).
     let mut mc_lock: Option<(u64, bool)> = None;
@@ -548,6 +569,7 @@ fn main() -> ! {
     compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, rep_mt);
     compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, rep_mc);
     let mut txq: Vec<TxItem> = Vec::new();
+    let mut pending_dms: Vec<PendingDm> = Vec::new();
     let mut duty = Duty { minutes: [0; 60], last_min: 0 };
     let mut tx_dropped = 0u32;
     let mut tx_cancelled = 0u32;
@@ -585,14 +607,28 @@ fn main() -> ! {
         if let Err(e) = ble.init() {
             log::warn!("ble init {:?}", e);
         }
-        let _ = ble.cmd_set_le_advertising_parameters();
+        // Advertise once a second (bleps' default is ~160 ms): every BLE
+        // transmission of the ESP32 disturbs the SX1262 next to it (CRC errors
+        // on long SF11 frames), so keep the 2.4 GHz duty low.
+        // bleps encodes the interval big-endian: 0x4006 goes out as 0x0640
+        // (1600 x 0.625 ms = 1 s).
+        let _ = ble.cmd_set_le_advertising_parameters_custom(&bleps::AdvertisingParameters {
+            advertising_interval_min: 0x4006,
+            advertising_interval_max: 0x4006,
+            advertising_type: bleps::AdvertisingType::AdvInd,
+            own_address_type: bleps::OwnAddressType::Public,
+            peer_address_type: bleps::PeerAddressType::Public,
+            peer_address: [0; 6],
+            advertising_channel_map: 7,
+            filter_policy: bleps::AdvertisingFilterPolicy::All,
+        });
         match create_advertising_data(&[AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED), AdStructure::ServiceUuids128(&[bleps::att::Uuid::Uuid128(meshstar_companion::SERVICE_UUID_LE)]), AdStructure::CompleteLocalName(&adv_name)]) {
             Ok(adv) => {
                 let _ = ble.cmd_set_le_advertising_data(adv);
             }
             Err(e) => log::warn!("adv data {:?}", e),
         }
-        let _ = ble.cmd_set_le_advertise_enable(true);
+        let _ = ble.cmd_set_le_advertise_enable(BLE_ADVERTISE);
         println!("ble: advertising as {}", adv_name);
         let mut wf = |_offset: usize, data: &[u8]| {
             ble_rx.borrow_mut().extend_from_slice(data);
@@ -651,6 +687,19 @@ fn main() -> ! {
                     println!("[{}] {} queued at {} ms, due in {} ms", o.proto, if o.relay { "relay" } else { "answer" }, now, o.delay_ms);
                     txq.push(TxItem { proto: o.proto, frame: o.frame, due: now + o.delay_ms as u64, relay: o.relay, key: o.key, handle: None, what: if o.relay { "relay" } else { "ack" } });
                 }
+                if let Some(m) = res.msg.as_ref() {
+                    if m.content_type == meshstar_protocols::model::ContentType::Ack {
+                        if let Some(req) = m.meta("request_id").and_then(|r| u32::from_str_radix(r, 16).ok()) {
+                            if let Some(i) = pending_dms.iter().position(|p| p.id == req) {
+                                let p = pending_dms.remove(i);
+                                println!("[Meshtastic] DM {:08x} to !{:08x} acknowledged after {} send(s)", p.id, p.to, p.sends);
+                                if let Some(h) = p.handle {
+                                    companion.foreign_delivered(h, true);
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Some(m) = res.msg {
                     if !res.duplicate {
                         if m.content_type == meshstar_protocols::model::ContentType::Text {
@@ -686,11 +735,6 @@ fn main() -> ! {
             Err(e) => {
                 let (irqs, len, _ps) = radio.last_err;
                 println!("[radio] rx error {:?} at {} ms (lock {}) irq {:#06x} len {} fei {}", e, now, mc_lock.is_some(), irqs, len, radio.last_fei);
-                if len > 0 {
-                    let fr: alloc::vec::Vec<u8> = radio.last_err_payload[..len as usize].to_vec();
-                    let (line, _) = compat.on_rx(&fr, &meshstar_core::radio::RxMeta::new(0, 0.0, now), now, [0u8; 32]);
-                    println!("[radio]   crc-failed frame decodes as: {} | head {:02x?}", line, &fr[..fr.len().min(16)]);
-                }
             }
         }
         if frame_done {
@@ -784,6 +828,13 @@ fn main() -> ! {
                 if let Some(h) = t.handle {
                     companion.foreign_sent(h, ok);
                 }
+                // Our Meshtastic DM: (re)arm its ACK timeout.
+                if t.proto == meshstar_protocols::model::ProtocolId::Meshtastic && !t.relay && t.frame.len() >= 16 {
+                    let id = u32::from_le_bytes([t.frame[8], t.frame[9], t.frame[10], t.frame[11]]);
+                    if let Some(p) = pending_dms.iter_mut().find(|p| p.id == id) {
+                        p.retry_at = now_ms() + DM_RETRY_MS;
+                    }
+                }
                 home_since = now_ms();
             }
         }
@@ -821,9 +872,29 @@ fn main() -> ! {
                     home_since = now_ms();
                     if rx_rearm_ms > 0 { rx_rearm_at = now_ms() + rx_rearm_ms; }
                 }
-            } else if !home_busy && rx_rearm_at == 0 && now.saturating_sub(home_since) >= MT_LISTEN_MS {
+            } else if !home_busy && rx_rearm_at == 0 && now.saturating_sub(home_since) >= MT_LISTEN_MS && {
+                // Energy on the Meshtastic channel: a frame is (about to be)
+                // there. Don't leave: a strong Meshtastic signal also trips the
+                // MeshCore CAD next door (312 kHz away) and the lock-on would
+                // make us miss the Meshtastic frame.
+                let hot = radio.rssi_inst().map(|r| r > SCAN_HOME_BUSY_DBM).unwrap_or(false);
+                if hot {
+                    scan_skips += 1;
+                    home_since = now;
+                }
+                !hot
+            } {
                 scan_probes += 1;
-                match radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS) {
+                let cad = match probe_mode {
+                    1 => radio.cad_probe_symbols(&home, MC_CAD_SYMBOLS).map(|_| false),
+                    2 => {
+                        let _ = radio.configure(&mc_profile).and_then(|_| radio.start_receive());
+                        delay.delay_millis(16);
+                        Ok(false)
+                    }
+                    _ => radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS),
+                };
+                match cad {
                     Ok(true) => {
                         scan_hits += 1;
                         if radio.retune(&mc_profile).is_ok() {
@@ -834,7 +905,8 @@ fn main() -> ! {
                     Err(e) => log::warn!("scan probe error {:?}", e),
                 }
                 if mc_lock.is_none() {
-                    if let Err(e) = radio.retune(&home) {
+                    let back = if SLEEP_AFTER_CAD { radio.sleep_restart_rx(&home) } else { radio.retune(&home) };
+                    if let Err(e) = back {
                         log::warn!("retune error {:?}", e);
                         let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                     }
@@ -894,6 +966,29 @@ fn main() -> ! {
                     log::debug!("{:?}", other);
                     companion.on_event(&ev);
                 }
+            }
+        }
+        // Our unacknowledged Meshtastic DMs: retransmit the same packet, then give up.
+        {
+            let now = now_ms();
+            let mut i = 0;
+            while i < pending_dms.len() {
+                if now >= pending_dms[i].retry_at {
+                    if pending_dms[i].sends >= DM_MAX_SENDS {
+                        let p = pending_dms.remove(i);
+                        println!("[Meshtastic] DM {:08x} to !{:08x}: no ACK after {} sends", p.id, p.to, p.sends);
+                        if let Some(h) = p.handle {
+                            companion.foreign_delivered(h, false);
+                        }
+                        continue;
+                    }
+                    let p = &mut pending_dms[i];
+                    p.sends += 1;
+                    p.retry_at = u64::MAX; // re-armed when it is on air
+                    println!("[Meshtastic] DM {:08x} to !{:08x}: no ACK, send {}", p.id, p.to, p.sends);
+                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::Meshtastic, frame: p.frame.clone(), due: now, relay: false, key: None, handle: None, what: "dm retry" });
+                }
+                i += 1;
             }
         }
         // Persist learned MeshCore peer keys (rate-limited: flash wear).
@@ -969,6 +1064,9 @@ fn main() -> ! {
                                 radio.rx_gain = if v.trim() == "boost" { 0x96 } else { 0x94 };
                                 let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                                 println!("rxgain: {:#04x}", radio.rx_gain);
+                            } else if let Some(v) = text.strip_prefix("probemode ") {
+                                probe_mode = v.trim().parse().unwrap_or(0);
+                                println!("probemode: {}", probe_mode);
                             } else if text == "rxrestart" {
                                 let r = radio.configure(&home).and_then(|_| radio.start_receive());
                                 println!("rxrestart: {:?}", r);
@@ -986,6 +1084,21 @@ fn main() -> ! {
                                 }
                                 let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                                 println!("vext: power-cycled");
+                            } else if let Some(v) = text.strip_prefix("regdump ") {
+                                let mut it = v.split_whitespace();
+                                let start = u16::from_str_radix(it.next().unwrap_or("0580"), 16).unwrap_or(0x0580);
+                                let len = it.next().and_then(|x| x.parse::<u16>().ok()).unwrap_or(256);
+                                let mut a = start;
+                                while a < start.saturating_add(len) {
+                                    let mut line: heapless::String<120> = heapless::String::new();
+                                    let _ = core::fmt::Write::write_fmt(&mut line, format_args!("rd {:04x}:", a));
+                                    for k in 0..16u16 {
+                                        let _ = core::fmt::Write::write_fmt(&mut line, format_args!(" {:02x}", radio.peek(a + k)));
+                                    }
+                                    println!("{}", line);
+                                    a += 16;
+                                }
+                                let _ = radio.start_receive();
                             } else if text == "regs" {
                                 let r = radio.dump_regs();
                                 println!("regs {:04x?}", r);
@@ -1018,6 +1131,10 @@ fn main() -> ! {
                                                 Ok(f) => {
                                                     println!("dm {} to {}: {} B, head {:02x?}", fs.proto, fs.to, f.len(), &f[..f.len().min(16)]);
                                                     if fs.text.starts_with("--dry") { continue; }
+                                                    if let meshstar_protocols::model::IdentityRef::Meshtastic(to) = fs.to {
+                                                        let id = u32::from_le_bytes([f[8], f[9], f[10], f[11]]);
+                                                        pending_dms.push(PendingDm { id, to, frame: f.clone(), handle: None, sends: 1, retry_at: u64::MAX });
+                                                    }
                                                     txq.push(TxItem { proto: fs.proto, frame: f, due: now_ms(), relay: false, key: None, handle: None, what: "dm" });
                                                 }
                                                 Err(e) => println!("dm encode error {}", e),
@@ -1149,7 +1266,7 @@ fn main() -> ! {
                             } else if text == "ui" {
                                 // Dump what the screens show (for tests without eyes on the OLED).
                                 let st = radio.stats();
-                                println!("ui: screen {:?} battery {:?} compat {:?} scan {} (probes {} hits {} frames {} rearms {}) radio preambles {} headers {} rx {}", ui.screen, model.battery_mv, model.compat, scan, scan_probes, scan_hits, scan_frames, rearms, st.preambles, st.headers, st.rx_frames);
+                                println!("ui: screen {:?} battery {:?} compat {:?} scan {} (probes {} hits {} frames {} rearms {} skips {}) radio preambles {} headers {} rx {}", ui.screen, model.battery_mv, model.compat, scan, scan_probes, scan_hits, scan_frames, rearms, scan_skips, st.preambles, st.headers, st.rx_frames);
                                 for n in model.nodes.iter() {
                                     println!("ui node: {:?} {} rssi {} {:?} hops {} sleeping {} anchor {}", n.proto, n.name, n.rssi, n.sec, n.hops, n.sleeping, n.anchor);
                                 }
@@ -1406,7 +1523,15 @@ fn main() -> ! {
                     }
                     match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now, r) {
                         // Reported to the app once it is on air.
-                        Ok(f) => txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: Some(fs.handle), what: "text" }),
+                        Ok(f) => {
+                            if let meshstar_protocols::model::IdentityRef::Meshtastic(to) = fs.to {
+                                if f.len() >= 16 {
+                                    let id = u32::from_le_bytes([f[8], f[9], f[10], f[11]]);
+                                    pending_dms.push(PendingDm { id, to, frame: f.clone(), handle: Some(fs.handle), sends: 1, retry_at: u64::MAX });
+                                }
+                            }
+                            txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: Some(fs.handle), what: "text" })
+                        }
                         Err(e) => {
                             println!("[companion] encode error {}", e);
                             companion.foreign_sent(fs.handle, false);

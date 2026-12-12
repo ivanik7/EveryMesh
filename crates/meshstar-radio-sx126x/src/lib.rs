@@ -200,6 +200,11 @@ where
         if raw & 0x8_0000 != 0 { raw as i32 - 0x10_0000 } else { raw as i32 }
     }
 
+    /// Read one register (diagnostics).
+    pub fn peek(&mut self, addr: u16) -> u8 {
+        self.read_register(addr).unwrap_or(0xEE)
+    }
+
     /// Diagnostic register snapshot: (addr, value).
     pub fn dump_regs(&mut self) -> [(u16, u8); 10] {
         let addrs = [0x0740u16, 0x0741, 0x0889, 0x08AC, 0x0736, 0x08E7, 0x08D8, 0x08B5, 0x0911, 0x0920];
@@ -275,6 +280,23 @@ where
         self.rf_hz = 0;
         let p = self.profile;
         <Self as Radio>::configure(self, &p)?;
+        <Self as Radio>::start_receive(self)
+    }
+
+    /// Warm sleep + wake, then the full profile and RX: the AGC (and the
+    /// rest of the analog front end) is only reset by a sleep, not by
+    /// standby -> RX. Cheap version of [`Self::reset_agc`] (no calibration).
+    pub fn sleep_restart_rx(&mut self, profile: &LoRaProfile) -> Result<(), RadioError> {
+        self.receiving = false;
+        self.rx_active = false;
+        self.preamble_seen = false;
+        self.cmd(op::SET_SLEEP, &[0x04])?;
+        self.delay.delay_us(500);
+        self.nss.set_low().map_err(|_| RadioError::Bus)?;
+        self.delay.delay_us(100);
+        self.nss.set_high().map_err(|_| RadioError::Bus)?;
+        self.wait_busy()?;
+        <Self as Radio>::configure(self, profile)?;
         <Self as Radio>::start_receive(self)
     }
 
