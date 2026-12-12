@@ -213,11 +213,11 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A, getRadio = 0x1B, setRadio = 0x1C;
 }
 
 class Resp {
-  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, error = 0xFF;
+  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, radio = 0x94, error = 0xFF;
 }
 
 /// Persistent node settings (role, profile and beacon interval apply after
@@ -266,6 +266,115 @@ class TraceHop {
   double get snrDb => snrQ / 4;
 }
 
+/// Largest frame body the node accepts (its framer drops longer frames).
+const int maxFrameLen = 600;
+
+bool _bytesEq(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Meshtastic radio settings (numbers as in meshtastic config.proto). The
+/// defaults are stock Meshtastic ones (LongFast, default key, region unset).
+class MeshtasticRadio {
+  MeshtasticRadio({this.region = 0, this.usePreset = true, this.preset = 0, this.bandwidthHz = 0, this.spreadingFactor = 0, this.codingRate = 0, this.channelNum = 0, this.overrideFreqKhz = 0, this.txPowerDbm = 0, this.hopLimit = 3, this.channelName = '', List<int>? psk}) : psk = Uint8List.fromList(psk ?? const [1]);
+
+  /// `Config.LoRaConfig.RegionCode` (RU = 9, EU_868 = 3 ...).
+  int region;
+  bool usePreset;
+  /// `ModemPreset` (LONG_FAST = 0 ...).
+  int preset;
+  /// Custom modem parameters; with [usePreset] they are sent as 0 (a
+  /// non-zero coding rate would override the preset's, as stock firmware).
+  int bandwidthHz, spreadingFactor;
+  /// 5..8 = 4/5..4/8.
+  int codingRate;
+  /// Frequency slot, 1-based; 0 = from the primary channel name hash.
+  int channelNum;
+  /// Exact frequency in kHz; 0 = computed from region + slot.
+  int overrideFreqKhz;
+  /// dBm; 0 = the region's limit.
+  int txPowerDbm;
+  int hopLimit;
+  /// Primary channel name ("" = preset name).
+  String channelName;
+  /// 0 bytes = no encryption, 1 byte = default key index (1 = "AQ=="),
+  /// 16 / 32 bytes = AES key.
+  Uint8List psk;
+
+  MeshtasticRadio copy() => MeshtasticRadio(region: region, usePreset: usePreset, preset: preset, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, channelNum: channelNum, overrideFreqKhz: overrideFreqKhz, txPowerDbm: txPowerDbm, hopLimit: hopLimit, channelName: channelName, psk: psk);
+
+  @override
+  bool operator ==(Object other) => other is MeshtasticRadio && other.region == region && other.usePreset == usePreset && other.preset == preset && other.bandwidthHz == bandwidthHz && other.spreadingFactor == spreadingFactor && other.codingRate == codingRate && other.channelNum == channelNum && other.overrideFreqKhz == overrideFreqKhz && other.txPowerDbm == txPowerDbm && other.hopLimit == hopLimit && other.channelName == channelName && _bytesEq(other.psk, psk);
+  @override
+  int get hashCode => Object.hash(region, usePreset, preset, bandwidthHz, spreadingFactor, codingRate, channelNum, overrideFreqKhz, txPowerDbm, hopLimit, channelName, Object.hashAll(psk));
+}
+
+/// A MeshCore group channel: name + 16 / 32-byte secret.
+class MeshCoreChannel {
+  MeshCoreChannel(this.name, List<int> secret) : secret = Uint8List.fromList(secret);
+  String name;
+  Uint8List secret;
+
+  /// The well-known key of the MeshCore "Public" channel.
+  static final publicSecret = Uint8List.fromList(const [0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a, 0xc9, 0xe5, 0xed, 0xba, 0xa1, 0x15, 0xcd, 0x72]);
+  static MeshCoreChannel public() => MeshCoreChannel('Public', publicSecret);
+
+  MeshCoreChannel copy() => MeshCoreChannel(name, secret);
+
+  @override
+  bool operator ==(Object other) => other is MeshCoreChannel && other.name == name && _bytesEq(other.secret, secret);
+  @override
+  int get hashCode => Object.hash(name, Object.hashAll(secret));
+}
+
+/// MeshCore radio settings.
+class MeshCoreRadio {
+  MeshCoreRadio({required this.freqKhz, required this.bandwidthHz, required this.spreadingFactor, required this.codingRate, required this.txPowerDbm, List<MeshCoreChannel>? channels}) : channels = channels ?? [MeshCoreChannel.public()];
+  int freqKhz, bandwidthHz, spreadingFactor;
+  /// 5..8 = 4/5..4/8.
+  int codingRate;
+  int txPowerDbm;
+  /// Group channels; the first is normally "Public".
+  List<MeshCoreChannel> channels;
+
+  MeshCoreRadio copy() => MeshCoreRadio(freqKhz: freqKhz, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, txPowerDbm: txPowerDbm, channels: [for (final c in channels) c.copy()]);
+
+  @override
+  bool operator ==(Object other) {
+    final o = other;
+    if (o is! MeshCoreRadio || o.freqKhz != freqKhz || o.bandwidthHz != bandwidthHz || o.spreadingFactor != spreadingFactor || o.codingRate != codingRate || o.txPowerDbm != txPowerDbm || o.channels.length != channels.length) return false;
+    for (var i = 0; i < channels.length; i++) {
+      if (o.channels[i] != channels[i]) return false;
+    }
+    return true;
+  }
+  @override
+  int get hashCode => Object.hash(freqKhz, bandwidthHz, spreadingFactor, codingRate, txPowerDbm, Object.hashAll(channels));
+}
+
+/// Radio settings of both networks (GET_RADIO / SET_RADIO / RADIO). The
+/// `mtEffective*` values are computed by the node (ignored in SET_RADIO).
+class RadioConfig {
+  RadioConfig({required this.meshtastic, required this.meshCore, this.mtEffectiveFreqKhz = 0, this.mtEffectiveBandwidthHz = 0, this.mtEffectiveSf = 0, this.mtEffectiveCr = 0});
+  MeshtasticRadio meshtastic;
+  MeshCoreRadio meshCore;
+  int mtEffectiveFreqKhz, mtEffectiveBandwidthHz, mtEffectiveSf, mtEffectiveCr;
+
+  RadioConfig copy() => RadioConfig(meshtastic: meshtastic.copy(), meshCore: meshCore.copy(), mtEffectiveFreqKhz: mtEffectiveFreqKhz, mtEffectiveBandwidthHz: mtEffectiveBandwidthHz, mtEffectiveSf: mtEffectiveSf, mtEffectiveCr: mtEffectiveCr);
+
+  @override
+  bool operator ==(Object other) => other is RadioConfig && other.meshtastic == meshtastic && other.meshCore == meshCore && other.mtEffectiveFreqKhz == mtEffectiveFreqKhz && other.mtEffectiveBandwidthHz == mtEffectiveBandwidthHz && other.mtEffectiveSf == mtEffectiveSf && other.mtEffectiveCr == mtEffectiveCr;
+  @override
+  int get hashCode => Object.hash(meshtastic, meshCore, mtEffectiveFreqKhz, mtEffectiveBandwidthHz, mtEffectiveSf, mtEffectiveCr);
+}
+
+/// Up to 16 MeshCore channels go on the wire (as the Rust codec).
+const int maxMeshCoreChannels = 16;
+
 class _W {
   _W(int type) {
     _b.addAll([frameStart, 0, 0, type]);
@@ -296,6 +405,37 @@ class _W {
     u16(c.mcTxDelayX100);
     u16(c.mcDirectTxDelayX100);
     u16(c.mtDelayX100);
+  }
+  void radio(RadioConfig c) {
+    final m = c.meshtastic;
+    u8(m.region);
+    u8(m.usePreset ? 1 : 0);
+    u8(m.preset);
+    u32(m.bandwidthHz);
+    u8(m.spreadingFactor);
+    u8(m.codingRate);
+    u16(m.channelNum);
+    u32(m.overrideFreqKhz);
+    i8(m.txPowerDbm);
+    u8(m.hopLimit);
+    str(m.channelName);
+    bytes(m.psk);
+    final k = c.meshCore;
+    u32(k.freqKhz);
+    u32(k.bandwidthHz);
+    u8(k.spreadingFactor);
+    u8(k.codingRate);
+    i8(k.txPowerDbm);
+    final chans = k.channels.take(maxMeshCoreChannels).toList();
+    u8(chans.length);
+    for (final ch in chans) {
+      str(ch.name);
+      bytes(ch.secret);
+    }
+    u32(c.mtEffectiveFreqKhz);
+    u32(c.mtEffectiveBandwidthHz);
+    u8(c.mtEffectiveSf);
+    u8(c.mtEffectiveCr);
   }
   Uint8List finish() {
     final len = _b.length - headerLen;
@@ -351,6 +491,18 @@ class _R {
   RepeatConfig repeat() {
     final f = u8();
     return RepeatConfig(meshtastic: f & 1 != 0, meshCore: f & 2 != 0, mcTxDelayX100: u16(), mcDirectTxDelayX100: u16(), mtDelayX100: u16());
+  }
+  RadioConfig radio() {
+    final m = MeshtasticRadio(region: u8(), usePreset: u8() != 0, preset: u8(), bandwidthHz: u32(), spreadingFactor: u8(), codingRate: u8(), channelNum: u16(), overrideFreqKhz: u32(), txPowerDbm: i8(), hopLimit: u8(), channelName: str(), psk: bytes());
+    final freq = u32(), bw = u32(), sf = u8(), cr = u8(), tx = i8();
+    final n = u8();
+    final chans = <MeshCoreChannel>[];
+    for (var i = 0; i < n; i++) {
+      final name = str();
+      chans.add(MeshCoreChannel(name, bytes()));
+    }
+    final k = MeshCoreRadio(freqKhz: freq, bandwidthHz: bw, spreadingFactor: sf, codingRate: cr, txPowerDbm: tx, channels: chans);
+    return RadioConfig(meshtastic: m, meshCore: k, mtEffectiveFreqKhz: u32(), mtEffectiveBandwidthHz: u32(), mtEffectiveSf: u8(), mtEffectiveCr: u8());
   }
   List<TraceHop> hops() {
     final n = u8();
@@ -523,6 +675,21 @@ class TracePath extends Request {
   Uint8List encode() => (_W(Req.tracePath)..bytes(path)).finish();
 }
 
+/// Radio / network settings of both networks; answered by RADIO.
+class GetRadio extends Request {
+  @override
+  Uint8List encode() => _W(Req.getRadio).finish();
+}
+
+/// Change and persist the radio settings of both networks (applied without a
+/// reboot); answered by RADIO with the effective values, or ERROR.
+class SetRadio extends Request {
+  SetRadio(this.config);
+  final RadioConfig config;
+  @override
+  Uint8List encode() => (_W(Req.setRadio)..radio(config)).finish();
+}
+
 class Ping extends Request {
   Ping(this.n);
   final int n;
@@ -620,6 +787,8 @@ sealed class Response {
         final towards = r.hops();
         final back = r.hops();
         return TraceResultResponse(proto: proto, target: target, reached: reached, rttMs: rtt, towards: towards, back: back);
+      case Resp.radio:
+        return RadioResponse(r.radio());
       case Resp.pong:
         return Pong(r.u32());
       case Resp.error:
@@ -711,6 +880,12 @@ class TraceResultResponse extends Response {
   final bool reached;
   final int rttMs;
   final List<TraceHop> towards, back;
+}
+
+/// Radio settings of both networks (answer to GET_RADIO / SET_RADIO).
+class RadioResponse extends Response {
+  RadioResponse(this.config);
+  final RadioConfig config;
 }
 
 class SettingsResponse extends Response {

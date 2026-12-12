@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
+import 'meshcore_radio_page.dart';
+import 'meshtastic_radio_page.dart';
 import 'repeater_section.dart';
 
 /// App settings (language, stored on the phone) and node settings (saved on
@@ -91,6 +93,24 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 8),
         Text(l.identityNote, style: textTheme.bodySmall),
+        const Divider(height: 32),
+        Text(l.radioSettingsHeader, style: textTheme.titleMedium),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.settings_input_antenna),
+          title: Text(l.radioMtTitle),
+          subtitle: Text(l.radioMtSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeshtasticRadioPage())),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.hub_outlined),
+          title: Text(l.radioMcTitle),
+          subtitle: Text(l.radioMcSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeshCoreRadioPage())),
+        ),
         const Divider(height: 32),
         const RepeaterSection(),
       ]),

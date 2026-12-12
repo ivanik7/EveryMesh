@@ -196,8 +196,8 @@
   "modeMeshCore": "MeshCore only",
   "modeMeshtastic": "Meshtastic only",
   "modeScanDesc": "MeshCore + Meshtastic, time-shared on one radio",
-  "modeMeshCoreDesc": "869.618 MHz · BW62.5 · SF8 · CR4/6 · Public (Regional)",
-  "modeMeshtasticDesc": "869.075 MHz · LongFast (SF11) · default key (Regional)",
+  "modeMeshCoreDesc": "MeshCore only; radio: Settings → MeshCore network",
+  "modeMeshtasticDesc": "Meshtastic only; radio: Settings → Meshtastic network",
   "wifiStateOff": "Off",
   "wifiStateConnecting": "Connecting",
   "wifiStateConnected": "Connected",
@@ -770,6 +770,214 @@
   "repeatDefaults": "Stock values",
   "repeatSave": "Save repeater settings",
   "repeatSaved": "Repeater settings saved",
+  "radioMtTitle": "Meshtastic network",
+  "radioMtSubtitle": "Region, modem preset, frequency, primary channel and key",
+  "radioMcTitle": "MeshCore network",
+  "radioMcSubtitle": "Frequency, bandwidth, SF, CR, power and channels",
+  "radioSettingsHeader": "Network radio settings",
+  "radioLoading": "Loading radio settings…",
+  "radioLoadFailed": "Could not load the radio settings: {error}",
+  "@radioLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "radioReload": "Reload from node",
+  "radioWarning": "Wrong settings disconnect the node from your local network: it stops hearing other nodes and they stop hearing it. Change them only if you know the parameters of your network.",
+  "radioSave": "Save to node",
+  "radioConfirmTitle": "Apply radio settings?",
+  "radioConfirmBody": "The node switches to the new settings right away, without a reboot. If they do not match your local network, the node will lose contact with it.",
+  "radioApply": "Apply",
+  "radioSavedLog": "radio settings saved",
+  "radioAnswerOk": "The node applied the settings.",
+  "radioAnswerError": "The node rejected the settings: {error}",
+  "@radioAnswerError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "radioNoAnswer": "No answer from the node: {error}",
+  "@radioNoAnswer": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "radioTimeout": "The node did not answer within 10 s.",
+  "radioFixErrors": "Fix the highlighted fields first.",
+  "radioTooLarge": "Too much data for one frame ({len} of {max} bytes): remove a channel or shorten names.",
+  "@radioTooLarge": {
+    "placeholders": {
+      "len": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "radioFreqInvalid": "Enter 150–960 MHz, up to 3 decimals",
+  "radioTxPower": "TX power: {value}",
+  "@radioTxPower": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "radioTxPowerMax": "region maximum",
+  "radioBandwidth": "Bandwidth",
+  "radioSf": "Spreading factor (SF)",
+  "radioCr": "Coding rate (CR)",
+  "radioKhz": "{value} kHz",
+  "@radioKhz": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "radioUnsaved": "Unsaved changes",
+  "generateKey": "Generate random key",
+  "keyCopied": "Key copied",
+  "copyKey": "Copy key",
+  "mtRegion": "Region",
+  "mtRegionHint": "Sets the allowed band and power limit; must match the other nodes.",
+  "mtUsePreset": "Use modem preset",
+  "mtPreset": "Modem preset",
+  "mtCustomHint": "Custom modem settings: all nodes of the network must use the same values.",
+  "mtFrequencySection": "Frequency",
+  "mtChannelNum": "Frequency slot",
+  "mtChannelNumHelper": "0 = automatic from the channel name",
+  "mtChannelNumInvalid": "Enter a whole number 0–65535",
+  "mtOverrideFreq": "Override frequency, MHz",
+  "mtOverrideFreqHelper": "Empty or 0 = from region and slot",
+  "mtHopLimit": "Hop limit",
+  "mtChannelSection": "Primary channel",
+  "mtChannelName": "Channel name",
+  "mtChannelNameHelper": "Empty = the preset name (e.g. LongFast)",
+  "mtChannelNameInvalid": "Up to 11 bytes (a Cyrillic letter takes 2)",
+  "mtRegionInvalid": "Choose a region: the node does not accept an unset region or 2.4 GHz.",
+  "mtHopInvalid": "Hop limit must be 1–{max}",
+  "@mtHopInvalid": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "mtPsk": "Encryption key (PSK)",
+  "mtPskDefault": "Default key (AQ==)",
+  "mtPskNone": "No encryption",
+  "mtPskCustom": "Custom key (base64)",
+  "mtPskCustomLabel": "Key, base64",
+  "mtPskCustomHelper": "16 bytes (AES-128) or 32 bytes (AES-256)",
+  "mtPskInvalid": "Enter a base64 key of 16 or 32 bytes",
+  "mtPskNoneWarning": "Messages will go over the air unencrypted.",
+  "mtEffectiveTitle": "The node uses",
+  "mtEffective": "{freq} MHz · BW {bw} · SF{sf} · CR 4/{cr}",
+  "@mtEffective": {
+    "placeholders": {
+      "freq": {
+        "type": "String"
+      },
+      "bw": {
+        "type": "String"
+      },
+      "sf": {
+        "type": "String"
+      },
+      "cr": {
+        "type": "String"
+      }
+    }
+  },
+  "mtEffectiveUnknown": "The node did not report the effective frequency.",
+  "mtRegionUnknown": "Unknown region ({code})",
+  "@mtRegionUnknown": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "mtRegionUnset": "Not set",
+  "mtRegionRu": "Russia",
+  "mtRegionEu868": "Europe 868 MHz",
+  "mtRegionUa868": "Ukraine 868 MHz",
+  "mtRegionKz863": "Kazakhstan 863 MHz",
+  "mtRegionEu433": "Europe 433 MHz",
+  "mtRegionUa433": "Ukraine 433 MHz",
+  "mtRegionKz433": "Kazakhstan 433 MHz",
+  "mtRegionUs": "USA 915 MHz",
+  "mtRegionAnz": "Australia / New Zealand 915 MHz",
+  "mtRegionAnz433": "Australia / New Zealand 433 MHz",
+  "mtRegionNz865": "New Zealand 865 MHz",
+  "mtRegionCn": "China",
+  "mtRegionJp": "Japan",
+  "mtRegionKr": "Korea",
+  "mtRegionTw": "Taiwan",
+  "mtRegionIn": "India",
+  "mtRegionTh": "Thailand",
+  "mtRegionMy433": "Malaysia 433 MHz",
+  "mtRegionMy919": "Malaysia 919 MHz",
+  "mtRegionSg923": "Singapore",
+  "mtRegionPh433": "Philippines 433 MHz",
+  "mtRegionPh868": "Philippines 868 MHz",
+  "mtRegionPh915": "Philippines 915 MHz",
+  "mtRegionNp865": "Nepal",
+  "mtRegionBr902": "Brazil",
+  "mtRegionLora24": "2.4 GHz (worldwide)",
+  "mcFrequency": "Frequency, MHz",
+  "mcPresets": "Suggested settings",
+  "mcPresetsHint": "Community presets offered by the official MeshCore app. Pick the one your local network uses.",
+  "mcPresetCustom": "Custom",
+  "mcChannels": "Channels",
+  "mcChannelsEmpty": "No channels",
+  "mcChannelAdd": "Add channel",
+  "mcChannelEdit": "Edit channel",
+  "mcChannelName": "Channel name",
+  "mcChannelNameInvalid": "Enter a name, up to 31 bytes",
+  "mcChannelSecret": "Secret (hex or base64)",
+  "mcChannelSecretHelper": "16 or 32 bytes: 32/64 hex digits or base64",
+  "mcSecretInvalid": "Enter 32 or 64 hex digits, or base64 of 16 or 32 bytes",
+  "mcHashtagDerive": "Key from #name",
+  "mcHashtagHint": "Hashtag channels (the name starts with #) use a key derived from the name, as in the official MeshCore app: anyone who knows the name can join.",
+  "mcPublicKeyNote": "Well-known Public key",
+  "mcAddPublic": "Add Public",
+  "mcTxInvalid": "TX power must be {min}…{max} dBm",
+  "@mcTxInvalid": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "mcOverlapHint": "With stock settings Meshtastic EU_868 LongFast and MeshCore 869.618 MHz overlap: in scan mode move one of the networks to another frequency.",
+  "mcChannelsMax": "At most {max} channels",
+  "@mcChannelsMax": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "mcRemoveChannel": "Remove channel {name}?",
+  "@mcRemoveChannel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "traceTitle": "Trace to {name}",
   "@traceTitle": {
     "placeholders": {
