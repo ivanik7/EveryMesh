@@ -85,6 +85,10 @@ class Store extends ChangeNotifier {
   final Map<p.NodeId, p.TraceResponse> traces = {};
   /// Repeater settings and counters (REPEAT), null until asked / loading.
   p.RepeatResponse? repeat;
+  /// Radio settings of both networks (RADIO), null until loaded.
+  p.RadioConfig? radio;
+  /// GET_RADIO / SET_RADIO waiting for RADIO or ERROR.
+  Completer<p.Response>? _radioWait;
   /// The Meshtastic / MeshCore trace waiting for TRACE_RESULT.
   Completer<p.TraceResultResponse>? _traceWait;
   bool sharePosition = false;
@@ -289,6 +293,34 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// Send GET_RADIO / SET_RADIO and wait for the node's RADIO or ERROR.
+  /// Throws on a link failure or a timeout.
+  Future<p.Response> _radioCall(p.Request req) async {
+    final prev = _radioWait;
+    if (prev != null && !prev.isCompleted) prev.completeError(StateError('superseded'));
+    final wait = Completer<p.Response>();
+    _radioWait = wait;
+    try {
+      await link.send(req);
+      return await wait.future.timeout(const Duration(seconds: 10));
+    } finally {
+      if (identical(_radioWait, wait)) _radioWait = null;
+    }
+  }
+
+  /// Load the radio settings of both networks (GET_RADIO). Returns the
+  /// node's RADIO ([p.RadioResponse]) or ERROR ([p.ErrorResponse]).
+  Future<p.Response> loadRadio() => _radioCall(p.GetRadio());
+
+  /// Save the whole radio config (SET_RADIO). Returns RADIO with the
+  /// effective values, or ERROR when the node rejected the settings.
+  Future<p.Response> saveRadio(p.RadioConfig c) async {
+    final r = await _radioCall(p.SetRadio(c));
+    if (r is p.RadioResponse) log.add(l10n.radioSavedLog);
+    notifyListeners();
+    return r;
+  }
+
   /// Save the repeater settings on the node, then refresh the counters.
   Future<void> saveRepeat(p.RepeatConfig c) async {
     await link.send(p.SetRepeat(c));
@@ -463,6 +495,12 @@ class Store extends ChangeNotifier {
         }
       case p.ErrorResponse(:final code, :final text):
         log.add(l10n.logNodeError(errorText(l10n, code), text));
+        final w = _radioWait;
+        if (w != null && !w.isCompleted) w.complete(r);
+      case p.RadioResponse(:final config):
+        radio = config;
+        final w = _radioWait;
+        if (w != null && !w.isCompleted) w.complete(r);
       case p.RepeatResponse():
         repeat = r;
       case p.TraceResultResponse():

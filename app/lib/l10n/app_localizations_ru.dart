@@ -360,11 +360,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get modeMeshCoreDesc =>
-      '869.618 МГц · BW62.5 · SF8 · CR4/6 · Public (Регион)';
+      'Только MeshCore; радио: Настройки → Сеть MeshCore';
 
   @override
   String get modeMeshtasticDesc =>
-      '869.075 МГц · LongFast (SF11) · стандартный ключ (Регион)';
+      'Только Meshtastic; радио: Настройки → Сеть Meshtastic';
 
   @override
   String get wifiStateOff => 'Выключен';
@@ -1088,6 +1088,369 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get repeatSaved => 'Настройки ретранслятора сохранены';
+
+  @override
+  String get radioMtTitle => 'Сеть Meshtastic';
+
+  @override
+  String get radioMtSubtitle =>
+      'Регион, пресет модема, частота, основной канал и ключ';
+
+  @override
+  String get radioMcTitle => 'Сеть MeshCore';
+
+  @override
+  String get radioMcSubtitle => 'Частота, полоса, SF, CR, мощность и каналы';
+
+  @override
+  String get radioSettingsHeader => 'Радионастройки сетей';
+
+  @override
+  String get radioLoading => 'Загрузка радионастроек…';
+
+  @override
+  String radioLoadFailed(String error) {
+    return 'Не удалось загрузить радионастройки: $error';
+  }
+
+  @override
+  String get radioReload => 'Загрузить с узла';
+
+  @override
+  String get radioWarning =>
+      'Неверные настройки отключат узел от локальной сети: он перестанет слышать другие узлы, а они его. Меняйте их, только если знаете параметры своей сети.';
+
+  @override
+  String get radioSave => 'Сохранить на узле';
+
+  @override
+  String get radioConfirmTitle => 'Применить радионастройки?';
+
+  @override
+  String get radioConfirmBody =>
+      'Узел сразу перейдёт на новые настройки, без перезагрузки. Если они не совпадут с локальной сетью, узел потеряет с ней связь.';
+
+  @override
+  String get radioApply => 'Применить';
+
+  @override
+  String get radioSavedLog => 'радионастройки сохранены';
+
+  @override
+  String get radioAnswerOk => 'Узел применил настройки.';
+
+  @override
+  String radioAnswerError(String error) {
+    return 'Узел отклонил настройки: $error';
+  }
+
+  @override
+  String radioNoAnswer(String error) {
+    return 'Нет ответа от узла: $error';
+  }
+
+  @override
+  String get radioTimeout => 'Узел не ответил за 10 с.';
+
+  @override
+  String get radioFixErrors => 'Сначала исправьте отмеченные поля.';
+
+  @override
+  String radioTooLarge(String len, String max) {
+    return 'Слишком много данных для одного кадра ($len из $max байт): удалите канал или сократите названия.';
+  }
+
+  @override
+  String get radioFreqInvalid => 'Введите 150–960 МГц, до 3 знаков после точки';
+
+  @override
+  String radioTxPower(String value) {
+    return 'Мощность передачи: $value';
+  }
+
+  @override
+  String get radioTxPowerMax => 'максимум региона';
+
+  @override
+  String get radioBandwidth => 'Полоса';
+
+  @override
+  String get radioSf => 'Коэффициент расширения (SF)';
+
+  @override
+  String get radioCr => 'Скорость кодирования (CR)';
+
+  @override
+  String radioKhz(String value) {
+    return '$value кГц';
+  }
+
+  @override
+  String get radioUnsaved => 'Есть несохранённые изменения';
+
+  @override
+  String get generateKey => 'Сгенерировать случайный ключ';
+
+  @override
+  String get keyCopied => 'Ключ скопирован';
+
+  @override
+  String get copyKey => 'Копировать ключ';
+
+  @override
+  String get mtRegion => 'Регион';
+
+  @override
+  String get mtRegionHint =>
+      'Определяет разрешённый диапазон и предел мощности; должен совпадать с другими узлами.';
+
+  @override
+  String get mtUsePreset => 'Использовать пресет';
+
+  @override
+  String get mtPreset => 'Пресет модема';
+
+  @override
+  String get mtCustomHint =>
+      'Ручные параметры модема: у всех узлов сети они должны совпадать.';
+
+  @override
+  String get mtFrequencySection => 'Частота';
+
+  @override
+  String get mtChannelNum => 'Частотный слот';
+
+  @override
+  String get mtChannelNumHelper => '0 = автоматически по имени канала';
+
+  @override
+  String get mtChannelNumInvalid => 'Введите целое число 0–65535';
+
+  @override
+  String get mtOverrideFreq => 'Переопределить частоту, МГц';
+
+  @override
+  String get mtOverrideFreqHelper => 'Пусто или 0 = по региону и слоту';
+
+  @override
+  String get mtHopLimit => 'Лимит прыжков (hop limit)';
+
+  @override
+  String get mtChannelSection => 'Основной канал';
+
+  @override
+  String get mtChannelName => 'Имя канала';
+
+  @override
+  String get mtChannelNameHelper => 'Пусто = имя пресета (например, LongFast)';
+
+  @override
+  String get mtChannelNameInvalid =>
+      'Не больше 11 байт (кириллическая буква занимает 2)';
+
+  @override
+  String get mtRegionInvalid =>
+      'Выберите регион: узел не принимает незаданный регион и 2,4 ГГц.';
+
+  @override
+  String mtHopInvalid(String max) {
+    return 'Лимит прыжков должен быть 1–$max';
+  }
+
+  @override
+  String get mtPsk => 'Ключ шифрования (PSK)';
+
+  @override
+  String get mtPskDefault => 'Стандартный ключ (AQ==)';
+
+  @override
+  String get mtPskNone => 'Без шифрования';
+
+  @override
+  String get mtPskCustom => 'Свой ключ (base64)';
+
+  @override
+  String get mtPskCustomLabel => 'Ключ, base64';
+
+  @override
+  String get mtPskCustomHelper => '16 байт (AES-128) или 32 байта (AES-256)';
+
+  @override
+  String get mtPskInvalid => 'Введите ключ base64 длиной 16 или 32 байта';
+
+  @override
+  String get mtPskNoneWarning => 'Сообщения пойдут в эфир без шифрования.';
+
+  @override
+  String get mtEffectiveTitle => 'Узел использует';
+
+  @override
+  String mtEffective(String freq, String bw, String sf, String cr) {
+    return '$freq МГц · BW $bw · SF$sf · CR 4/$cr';
+  }
+
+  @override
+  String get mtEffectiveUnknown => 'Узел не сообщил фактическую частоту.';
+
+  @override
+  String mtRegionUnknown(String code) {
+    return 'Неизвестный регион ($code)';
+  }
+
+  @override
+  String get mtRegionUnset => 'Не задан';
+
+  @override
+  String get mtRegionRu => 'Россия';
+
+  @override
+  String get mtRegionEu868 => 'Европа 868 МГц';
+
+  @override
+  String get mtRegionUa868 => 'Украина 868 МГц';
+
+  @override
+  String get mtRegionKz863 => 'Казахстан 863 МГц';
+
+  @override
+  String get mtRegionEu433 => 'Европа 433 МГц';
+
+  @override
+  String get mtRegionUa433 => 'Украина 433 МГц';
+
+  @override
+  String get mtRegionKz433 => 'Казахстан 433 МГц';
+
+  @override
+  String get mtRegionUs => 'США 915 МГц';
+
+  @override
+  String get mtRegionAnz => 'Австралия / Новая Зеландия 915 МГц';
+
+  @override
+  String get mtRegionAnz433 => 'Австралия / Новая Зеландия 433 МГц';
+
+  @override
+  String get mtRegionNz865 => 'Новая Зеландия 865 МГц';
+
+  @override
+  String get mtRegionCn => 'Китай';
+
+  @override
+  String get mtRegionJp => 'Япония';
+
+  @override
+  String get mtRegionKr => 'Корея';
+
+  @override
+  String get mtRegionTw => 'Тайвань';
+
+  @override
+  String get mtRegionIn => 'Индия';
+
+  @override
+  String get mtRegionTh => 'Таиланд';
+
+  @override
+  String get mtRegionMy433 => 'Малайзия 433 МГц';
+
+  @override
+  String get mtRegionMy919 => 'Малайзия 919 МГц';
+
+  @override
+  String get mtRegionSg923 => 'Сингапур';
+
+  @override
+  String get mtRegionPh433 => 'Филиппины 433 МГц';
+
+  @override
+  String get mtRegionPh868 => 'Филиппины 868 МГц';
+
+  @override
+  String get mtRegionPh915 => 'Филиппины 915 МГц';
+
+  @override
+  String get mtRegionNp865 => 'Непал';
+
+  @override
+  String get mtRegionBr902 => 'Бразилия';
+
+  @override
+  String get mtRegionLora24 => '2,4 ГГц (весь мир)';
+
+  @override
+  String get mcFrequency => 'Частота, МГц';
+
+  @override
+  String get mcPresets => 'Рекомендуемые настройки';
+
+  @override
+  String get mcPresetsHint =>
+      'Пресеты сообщества из официального приложения MeshCore. Выберите тот, что использует ваша локальная сеть.';
+
+  @override
+  String get mcPresetCustom => 'Свои значения';
+
+  @override
+  String get mcChannels => 'Каналы';
+
+  @override
+  String get mcChannelsEmpty => 'Каналов нет';
+
+  @override
+  String get mcChannelAdd => 'Добавить канал';
+
+  @override
+  String get mcChannelEdit => 'Изменить канал';
+
+  @override
+  String get mcChannelName => 'Имя канала';
+
+  @override
+  String get mcChannelNameInvalid => 'Введите имя, до 31 байта';
+
+  @override
+  String get mcChannelSecret => 'Секрет (hex или base64)';
+
+  @override
+  String get mcChannelSecretHelper =>
+      '16 или 32 байта: 32/64 hex-цифры или base64';
+
+  @override
+  String get mcSecretInvalid =>
+      'Введите 32 или 64 hex-цифры либо base64 длиной 16 или 32 байта';
+
+  @override
+  String get mcHashtagDerive => 'Ключ из #имени';
+
+  @override
+  String get mcHashtagHint =>
+      'Хэштег-каналы (имя начинается с #) используют ключ, вычисленный из имени, как в официальном приложении MeshCore: войти может любой, кто знает имя.';
+
+  @override
+  String get mcPublicKeyNote => 'Общеизвестный ключ Public';
+
+  @override
+  String get mcAddPublic => 'Добавить Public';
+
+  @override
+  String mcTxInvalid(String min, String max) {
+    return 'Мощность должна быть $min…$max дБм';
+  }
+
+  @override
+  String get mcOverlapHint =>
+      'При стандартных настройках Meshtastic EU_868 LongFast и MeshCore 869.618 МГц пересекаются: в режиме сканирования перенесите одну из сетей на другую частоту.';
+
+  @override
+  String mcChannelsMax(String max) {
+    return 'Не больше $max каналов';
+  }
+
+  @override
+  String mcRemoveChannel(String name) {
+    return 'Удалить канал $name?';
+  }
 
   @override
   String traceTitle(String name) {
