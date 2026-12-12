@@ -10,6 +10,7 @@ import 'package:meshstar/state/store.dart';
 import 'package:meshstar/ui/chats_page.dart';
 import 'package:meshstar/ui/networks_page.dart';
 import 'package:meshstar/ui/settings_page.dart';
+import 'package:meshstar/ui/trace_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -63,6 +64,50 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('settings page has the repeater section in Russian', (tester) async {
+    tester.view.physicalSize = const Size(360 * 2, 3000 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(const SettingsPage(), locale: const Locale('ru')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ретранслятор'), findsOneWidget);
+    await tester.tap(find.text('Ретранслятор'));
+    await tester.pumpAndSettle();
+    // Not connected: the section says so instead of loading forever.
+    expect(find.text('Нет подключения к узлу.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('trace result sheet: hops both ways, SNR, unknown SNR, RTT (ru, 320 dp)', (tester) async {
+    tester.view.physicalSize = const Size(320 * 2, 640 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final r = TraceResultResponse(
+      proto: Proto.meshtastic,
+      target: NodeId.meshtastic(0x296f45ab),
+      reached: true,
+      rttMs: 4100,
+      towards: [TraceHop(NodeId.meshtastic(0x11223344), 24), TraceHop(NodeId.meshtastic(0x296f45ab), TraceHop.snrUnknown)],
+      back: [TraceHop(NodeId.meshtastic(0x55667788), -10)],
+    );
+    await tester.pumpWidget(_app(TraceResultSheet(name: 'Очень длинное имя тестового узла', target: r.target, result: r), locale: const Locale('ru')));
+    await tester.pumpAndSettle();
+    expect(find.text('Туда'), findsOneWidget);
+    expect(find.text('Обратно'), findsOneWidget);
+    expect(find.text('Туда и обратно: 4100 мс'), findsOneWidget);
+    expect(find.text('SNR 6 дБ'), findsOneWidget);
+    expect(find.text('SNR ? дБ'), findsOneWidget);
+    expect(find.text('SNR -2,5 дБ'), findsOneWidget);
+    expect(find.text('!11223344'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('trace result sheet: timeout says no answer', (tester) async {
+    await tester.pumpWidget(_app(TraceResultSheet(name: 'A', target: NodeId.meshCore([0xab]), result: null), locale: const Locale('ru')));
+    await tester.pumpAndSettle();
+    expect(find.text('Нет ответа'), findsOneWidget);
+  });
 
   testWidgets('falls back to English for an unsupported system locale', (tester) async {
     await tester.pumpWidget(_app(const ChatsPage(), locale: const Locale('de')));

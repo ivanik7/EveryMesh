@@ -10,6 +10,7 @@ import '../protocol/share_links.dart' as sl;
 import '../state/store.dart';
 import 'qr_page.dart';
 import 'thread_page.dart';
+import 'trace_ui.dart';
 import 'widgets.dart';
 
 /// Contacts imported from QR codes / links, one tab per network.
@@ -154,9 +155,12 @@ class _ContactList extends StatelessWidget {
                   await SharePlus.instance.share(ShareParams(text: c.toLink()));
                 case 'delete':
                   await store.deleteContact(c);
+                case 'trace':
+                  if (context.mounted) await startTrace(context, c.nodeId, c.name.isNotEmpty ? c.name : c.displayId);
               }
             },
             itemBuilder: (_) => [
+              if (canTraceForeign(c.nodeId)) PopupMenuItem(value: 'trace', child: Text(l.traceRoute)),
               PopupMenuItem(value: 'copy', child: Text(l.copyLink)),
               PopupMenuItem(value: 'share', child: Text(l.shareLink)),
               PopupMenuItem(value: 'delete', child: Text(l.delete)),

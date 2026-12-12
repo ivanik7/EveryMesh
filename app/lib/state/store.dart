@@ -14,6 +14,7 @@ import '../ble/link.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/share_links.dart' as sl;
+import '../protocol/trace_path.dart' as tp;
 
 /// A chat line, ours or theirs.
 class ChatMessage {
@@ -82,6 +83,10 @@ class Store extends ChangeNotifier {
   final List<sl.SharedContact> contacts = [];
   /// Last trace per destination.
   final Map<p.NodeId, p.TraceResponse> traces = {};
+  /// Repeater settings and counters (REPEAT), null until asked / loading.
+  p.RepeatResponse? repeat;
+  /// The Meshtastic / MeshCore trace waiting for TRACE_RESULT.
+  Completer<p.TraceResultResponse>? _traceWait;
   bool sharePosition = false;
   Position? myPosition;
   StreamSubscription<Position>? _posSub;
@@ -270,6 +275,102 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // ----- repeater settings + Meshtastic / MeshCore trace -----
+
+  /// Ask for the repeater settings; [repeat] is cleared until REPEAT comes.
+  Future<void> requestRepeat() async {
+    repeat = null;
+    notifyListeners();
+    try {
+      await link.send(p.GetRepeat());
+    } catch (e) {
+      log.add(l10n.logFailed('repeat', '$e'));
+      notifyListeners();
+    }
+  }
+
+  /// Save the repeater settings on the node, then refresh the counters.
+  Future<void> saveRepeat(p.RepeatConfig c) async {
+    await link.send(p.SetRepeat(c));
+    log.add(l10n.repeatSaved);
+    try {
+      await link.send(p.GetRepeat());
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  /// Send a Meshtastic TRACE or a MeshCore TRACE_PATH and wait for
+  /// TRACE_RESULT. Null when nothing came back within [timeout].
+  Future<p.TraceResultResponse?> runTrace(p.Request req, p.NodeId target, {Duration timeout = const Duration(seconds: 30)}) async {
+    final wait = Completer<p.TraceResultResponse>();
+    _traceWait = wait;
+    final sw = Stopwatch()..start();
+    try {
+      await link.send(req);
+      log.add(l10n.logTraceStarted(target.short));
+      notifyListeners();
+      final r = await wait.future.timeout(timeout);
+      if (r.reached && r.rttMs == 0) {
+        // Older firmware may leave rtt empty: use our own clock.
+        return p.TraceResultResponse(proto: r.proto, target: r.target, reached: true, rttMs: sw.elapsedMilliseconds, towards: r.towards, back: r.back);
+      }
+      return r;
+    } on TimeoutException {
+      log.add(l10n.logTraceNoAnswer(target.short));
+      notifyListeners();
+      return null;
+    } catch (e) {
+      log.add(l10n.logFailed('trace', '$e'));
+      notifyListeners();
+      return null;
+    } finally {
+      if (identical(_traceWait, wait)) _traceWait = null;
+    }
+  }
+
+  /// Abandon the trace being waited for (the dialog was cancelled).
+  void cancelTrace() {
+    _traceWait = null;
+  }
+
+  /// Repeater hashes (flood order) of the last message heard from the
+  /// MeshCore node [target], or empty when it came direct / is unknown.
+  List<int> lastViaOf(p.NodeId target) {
+    if (target.proto != p.Proto.meshCore || target.bytes.isEmpty) return const [];
+    for (final m in messages.reversed) {
+      final f = m.from;
+      if (m.mine || f == null || f.proto != p.Proto.meshCore || f.bytes.isEmpty) continue;
+      final n = f.bytes.length < target.bytes.length ? f.bytes.length : target.bytes.length;
+      var same = true;
+      for (var i = 0; i < n; i++) {
+        if (f.bytes[i] != target.bytes[i]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return tp.viaHashes(m.via);
+    }
+    return const [];
+  }
+
+  /// Out-and-back MeshCore trace path to [target] (see `meshCoreRoundTrip`).
+  List<int> suggestedTracePath(p.NodeId target) => tp.meshCoreRoundTrip(lastViaOf(target), target.bytes.isEmpty ? 0 : target.bytes[0]);
+
+  /// Display name of a trace hop: a known node, or its id / hash.
+  String hopName(p.NodeId id) {
+    final known = nodes[id];
+    if (known != null && known.name.isNotEmpty) return known.name;
+    if (id.proto == p.Proto.meshCore && id.bytes.length == 1) {
+      final matches = nodes.values.where((n) => n.proto == p.Proto.meshCore && n.id.bytes.isNotEmpty && n.id.bytes[0] == id.bytes[0] && n.name.isNotEmpty).toList();
+      final hex = id.bytes[0].toRadixString(16).padLeft(2, '0');
+      return matches.length == 1 ? '${matches.first.name} ($hex)' : hex;
+    }
+    for (final c in contacts) {
+      if (c.nodeId == id && c.name.isNotEmpty) return c.name;
+    }
+    return id.short;
+  }
+
   Future<void> _initialSync() async {
     try {
       await link.send(p.SetTime(DateTime.now().millisecondsSinceEpoch ~/ 1000));
@@ -362,6 +463,12 @@ class Store extends ChangeNotifier {
         }
       case p.ErrorResponse(:final code, :final text):
         log.add(l10n.logNodeError(errorText(l10n, code), text));
+      case p.RepeatResponse():
+        repeat = r;
+      case p.TraceResultResponse():
+        final w = _traceWait;
+        if (w != null && !w.isCompleted) w.complete(r);
+        if (!r.reached) log.add(l10n.logTraceNoAnswer(r.target.short));
       case p.Pong():
         break;
     }
