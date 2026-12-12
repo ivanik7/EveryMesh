@@ -108,11 +108,14 @@ pub struct ProtocolContext {
     pub peer_keys: Vec<(IdentityRef, Vec<u8>)>,
     /// Random material for packet ids / nonces (32 bytes, refreshed per call).
     pub random: [u8; 32],
+    /// Meshtastic `config_ok_to_mqtt`: our own Data packets carry the
+    /// OK_TO_MQTT bitfield bit.
+    pub ok_to_mqtt: bool,
 }
 
 impl ProtocolContext {
     pub fn new(now_ms: u64, unix_time_s: u32, profile: LoRaProfile) -> Self {
-        Self { now_ms, unix_time_s, profile, local: None, channels: Vec::new(), peer_keys: Vec::new(), random: [0; 32] }
+        Self { now_ms, unix_time_s, profile, local: None, channels: Vec::new(), peer_keys: Vec::new(), random: [0; 32], ok_to_mqtt: false }
     }
 
     pub fn peer_key(&self, id: &IdentityRef) -> Option<&[u8]> {
