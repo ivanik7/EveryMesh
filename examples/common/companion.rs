@@ -6,10 +6,10 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use meshstar_companion::{err, req, Delivery, Event, Framer, Message, Mode, Network, NodeEntry, NodeId, NodeInfo, Proto, Request, Response, Security, Status};
+use meshstar_companion::{err, req, Delivery, Event, Framer, Identities, Message, Mode, Network, NodeEntry, NodeId, NodeInfo, Proto, Request, Response, Security, Status, WifiStatus};
 use meshstar_core::identity::Address;
 use meshstar_core::node::{FailReason, Node, NodeEvent};
-use meshstar_core::protocol::{Reliability, Role};
+use meshstar_core::protocol::Role;
 use meshstar_core::radio::RadioStats;
 use meshstar_protocols::model::{IdentityRef, MeshCoreId, ProtocolId};
 
@@ -27,10 +27,9 @@ pub enum CompanionAction {
     SetName(String),
     GetSettings,
     SetSettings(meshstar_companion::Settings),
-    /// Store and broadcast our position (both 0 clears it).
+    /// The phone's position (both 0 clears it); kept, not broadcast.
     SetPosition(i32, i32),
-    Trace(Address),
-    /// Broadcast our profile photo (thumbnail bytes) on MeshStar.
+    /// Our profile photo (thumbnail bytes); kept, not broadcast.
     SetProfilePhoto(Vec<u8>),
 }
 
@@ -42,7 +41,24 @@ pub struct ForeignSend {
     pub handle: u32,
 }
 
+/// Wi-Fi station state as reported by GET_WIFI (filled by the Wi-Fi code).
+/// `state`: 0 off, 1 connecting, 2 connected, 3 failed. `rssi` 0 = unknown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WifiInfo {
+    pub state: u8,
+    pub ssid: String,
+    pub ip: Option<[u8; 4]>,
+    pub rssi: i8,
+}
+
 pub struct Companion {
+    /// Reported by GET_WIFI; the Wi-Fi code keeps it current.
+    pub wifi: WifiInfo,
+    /// Set by SET_WIFI (ssid, password); the main loop takes it, saves it
+    /// and (re)connects. An empty ssid means Wi-Fi off.
+    pub pending_wifi: Option<(String, String)>,
+    /// Our MeshCore / Meshtastic identities (see `set_identities`).
+    identities: Option<Identities>,
     framer: Framer,
     out: Vec<u8>,
     pub firmware: &'static str,
@@ -56,7 +72,26 @@ pub struct Companion {
 
 impl Companion {
     pub fn new(firmware: &'static str) -> Self {
-        Self { framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Native, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, image_seq: 0 }
+        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, image_seq: 0 }
+    }
+
+    /// Refresh the identities GET_IDENTITIES reports (call at boot and
+    /// after a name change).
+    pub fn set_identities(&mut self, compat: &crate::compat::Compat) {
+        self.identities = Some(Identities {
+            meshcore_public_key: compat.meshcore_public_key(),
+            meshcore_name: String::from(compat.meshcore_name()),
+            meshtastic_num: compat.meshtastic_num(),
+            meshtastic_long: String::from(compat.meshtastic_long_name()),
+            meshtastic_short: String::from(compat.meshtastic_short_name()),
+        });
+    }
+
+    /// The identities GET_IDENTITIES reports (None before `set_identities`);
+    /// for the HTTP API.
+    #[allow(dead_code)]
+    pub fn identities(&self) -> Option<&Identities> {
+        self.identities.as_ref()
     }
 
     /// Bytes to transmit to the app (drained).
@@ -97,7 +132,11 @@ impl Companion {
     fn handle(&mut self, r: Request, node: &mut Node, model: &UiModel, radio: &RadioStats, battery_mv: Option<u32>, uptime_s: u64) -> (CompanionAction, Option<ForeignSend>) {
         match r {
             Request::GetInfo => {
-                let p = node.config().profile;
+                // The radio parks on the Meshtastic profile in scan.
+                let p = crate::compat::Compat::home_profile(match self.mode {
+                    Mode::MeshCore => Some(ProtocolId::MeshCore),
+                    _ => Some(ProtocolId::Meshtastic),
+                });
                 self.push(Response::Info(NodeInfo {
                     name: String::from(model.name.as_str()),
                     id: NodeId::MeshStar(node.address().0),
@@ -109,7 +148,7 @@ impl Companion {
                     spreading_factor: p.spreading_factor,
                     coding_rate: p.coding_rate,
                     tx_power_dbm: p.tx_power_dbm,
-                    capabilities: 1 | 2 | 4 | 16,
+                    capabilities: 1 | 2 | 4,
                 }));
             }
             Request::GetNodes => {
@@ -129,22 +168,9 @@ impl Companion {
                 }
                 self.push(Response::End { kind: req::GET_NODES });
             }
-            Request::SendText { to, reliability, text } => match to {
-                NodeId::MeshStar(a) => {
-                    let rel = match reliability {
-                        0 => Reliability::Unreliable,
-                        2 => Reliability::StoreAndForward,
-                        _ => Reliability::Acknowledged,
-                    };
-                    match node.send_message(Address(a), text.as_bytes(), rel) {
-                        Ok(h) => self.push(Response::SendResult { handle: h, accepted: true, reason: 0 }),
-                        Err(_) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::QUEUE_FULL }),
-                    }
-                }
-                NodeId::Broadcast(Proto::MeshStar) => match node.send_broadcast(text.as_bytes()) {
-                    Ok(h) => self.push(Response::SendResult { handle: h, accepted: true, reason: 0 }),
-                    Err(_) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::QUEUE_FULL }),
-                },
+            Request::SendText { to, reliability: _, text } => match to {
+                // MeshStar is off the air in this build.
+                NodeId::MeshStar(_) | NodeId::Broadcast(Proto::MeshStar) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::UNSUPPORTED }),
                 NodeId::Broadcast(Proto::Meshtastic) | NodeId::Meshtastic(_) => {
                     let handle = self.foreign_handle();
                     self.push(Response::SendResult { handle, accepted: true, reason: 0 });
@@ -165,6 +191,8 @@ impl Companion {
                 self.push(Response::End { kind: req::GET_NETWORKS });
             }
             Request::SetMode(m) => {
+                // Native (MeshStar) is gone: it means scan.
+                let m = if m == Mode::Native { Mode::Scan } else { m };
                 self.mode = m;
                 self.push_status(node, model, radio, battery_mv, uptime_s);
                 return (CompanionAction::SetMode(m), None);
@@ -204,50 +232,40 @@ impl Companion {
                 self.push(Response::End { kind: req::SET_POSITION });
                 return (CompanionAction::SetPosition(lat_e7, lon_e7), None);
             }
-            Request::SendImage { to, reliability, data } => {
-                // Prepend the image marker; the node fragments it as a message.
-                let mut payload = alloc::vec![crate::ui::APP_IMAGE];
-                payload.extend_from_slice(&data);
-                match to {
-                    NodeId::MeshStar(a) => {
-                        let rel = match reliability {
-                            0 => Reliability::Unreliable,
-                            2 => Reliability::StoreAndForward,
-                            _ => Reliability::Acknowledged,
-                        };
-                        match node.send_message(Address(a), &payload, rel) {
-                            Ok(h) => self.push(Response::SendResult { handle: h, accepted: true, reason: 0 }),
-                            Err(_) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::QUEUE_FULL }),
-                        }
-                    }
-                    NodeId::Broadcast(Proto::MeshStar) => match node.send_broadcast(&payload) {
-                        Ok(h) => self.push(Response::SendResult { handle: h, accepted: true, reason: 0 }),
-                        Err(_) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::QUEUE_FULL }),
-                    },
-                    _ => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are a MeshStar feature".into() }),
-                }
-            }
+            Request::SendImage { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images need MeshStar, which is off the air".into() }),
             Request::SetProfilePhoto { data } => {
                 self.push(Response::End { kind: req::SET_PROFILE_PHOTO });
                 return (CompanionAction::SetProfilePhoto(data), None);
             }
-            Request::Trace { to } => match to {
-                NodeId::MeshStar(a) => match node.trace(Address(a)) {
-                    Ok(()) => return (CompanionAction::Trace(Address(a)), None),
-                    Err(_) => self.push(Response::Trace { to, reached: false, hops: Vec::new(), rtt_ms: 0 }),
-                },
-                _ => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace is a MeshStar feature".into() }),
-            },
+            Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace needs MeshStar, which is off the air".into() }),
             Request::SetSettings(st) => {
                 let name: String = st.name.chars().filter(|c| !c.is_control()).take(31).collect();
                 if name.trim().is_empty() || st.role > 2 || st.profile > 3 || !(-9..=22).contains(&st.tx_power_dbm) || !(30..=3600).contains(&st.beacon_interval_s) {
                     self.push(Response::Error { code: err::BAD_FRAME, text: "settings out of range".into() });
                 } else {
                     self.push(Response::End { kind: req::SET_SETTINGS });
-                    return (CompanionAction::SetSettings(meshstar_companion::Settings { name, ..st }), None);
+                    let mode = if st.mode == Mode::Native { Mode::Scan } else { st.mode };
+                    return (CompanionAction::SetSettings(meshstar_companion::Settings { name, mode, ..st }), None);
                 }
             }
             Request::Ping(n) => self.push(Response::Pong(n)),
+            Request::GetIdentities => match self.identities.clone() {
+                Some(i) => self.push(Response::Identities(i)),
+                None => self.push(Response::Error { code: err::BUSY, text: "identities not ready".into() }),
+            },
+            Request::SetWifi { ssid, password } => {
+                if ssid.len() > 32 || password.len() > 64 || ssid.chars().any(|c| c.is_control()) {
+                    self.push(Response::Error { code: err::BAD_FRAME, text: "ssid max 32 bytes, password max 64".into() });
+                } else {
+                    self.pending_wifi = Some((ssid, password));
+                    self.push(Response::End { kind: req::SET_WIFI });
+                }
+            }
+            Request::GetWifi => {
+                let w = &self.wifi;
+                let r = Response::Wifi(WifiStatus { state: w.state, ssid: w.ssid.clone(), ipv4: if w.state == 2 { w.ip } else { None }, rssi_dbm: w.rssi });
+                self.push(r);
+            }
         }
         (CompanionAction::None, None)
     }

@@ -513,6 +513,32 @@ impl Sec {
 
 pub type Name = heapless::String<16>;
 
+/// At most `max_chars` characters of `s` that fit in a `heapless::String<N>`
+/// (collecting chars into one panics once multi-byte text, e.g. Cyrillic,
+/// exceeds its byte capacity).
+pub fn fit<const N: usize>(s: &str, max_chars: usize) -> heapless::String<N> {
+    let mut o = heapless::String::new();
+    for c in s.chars().take(max_chars) {
+        if o.push(c).is_err() {
+            break;
+        }
+    }
+    o
+}
+
+/// Message history kept for the screens and GET_MESSAGES.
+pub const MAX_MSGS: usize = 64;
+/// Longest message text kept, in bytes (cut on a char boundary).
+pub const MAX_TEXT: usize = 200;
+
+fn clip_text(s: &str) -> alloc::string::String {
+    let mut n = s.len().min(MAX_TEXT);
+    while n > 0 && !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    alloc::string::String::from(&s[..n])
+}
+
 #[derive(Clone, Debug)]
 pub struct UiNode {
     pub proto: Proto,
@@ -537,6 +563,7 @@ pub const APP_POSITION: u8 = 0x01;
 pub const APP_IMAGE: u8 = 0x02;
 pub const APP_PROFILE: u8 = 0x03;
 
+#[allow(dead_code)] // MeshStar position payloads (off the air in this build)
 pub fn encode_position(lat_e7: i32, lon_e7: i32) -> [u8; 9] {
     let mut b = [0u8; 9];
     b[0] = APP_POSITION;
@@ -578,7 +605,7 @@ pub struct UiMsg {
     pub from_id: IdentityRef,
     pub from: Name,
     pub channel: Name,
-    pub text: heapless::String<96>,
+    pub text: alloc::string::String,
     pub sec: Sec,
     pub rssi: i16,
     pub hops: u8,
@@ -604,10 +631,11 @@ pub struct UiModel {
     pub short_id: heapless::String<10>,
     pub role: Role,
     pub nodes: heapless::Vec<UiNode, 16>,
-    pub msgs: heapless::Vec<UiMsg, 8>,
+    /// Newest first, at most `MAX_MSGS` (on the heap).
+    pub msgs: alloc::vec::Vec<UiMsg>,
     pub nets: heapless::Vec<UiNet, 4>,
     pub compat: Option<Proto>,
-    /// Native profile plus CAD probes of the foreign networks.
+    /// Parked on Meshtastic, CAD-probing MeshCore.
     pub scan: bool,
     pub bridge: bool,
     pub battery_mv: Option<u32>,
@@ -626,9 +654,11 @@ impl UiModel {
         let mut short_id = heapless::String::new();
         let s = u32::from_be_bytes([addr.0[4], addr.0[5], addr.0[6], addr.0[7]]);
         let _ = write!(short_id, "{:04X}.{:04X}", s >> 16, s & 0xFFFF);
+        // MeshStar is off the air: only the foreign networks are listed.
         let mut nets = heapless::Vec::new();
-        let _ = nets.push(UiNet { proto: Proto::Star, name: Name::try_from("MeshStar").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
-        Self { name: name.chars().take(16).collect(), short_id, role, nodes: heapless::Vec::new(), msgs: heapless::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0 }
+        let _ = nets.push(UiNet { proto: Proto::Meshtastic, name: Name::try_from("LongFast").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
+        let _ = nets.push(UiNet { proto: Proto::MeshCore, name: Name::try_from("Public").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
+        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0 }
     }
 
     pub fn unread(&self) -> usize {
@@ -655,7 +685,7 @@ impl UiModel {
             }
             IdentityRef::MeshCore(_) => {
                 // `meshcore:<hex>` -> first 8 hex digits of the key / hash.
-                r.canonical().trim_start_matches("meshcore:").chars().take(8).collect()
+                fit(r.canonical().trim_start_matches("meshcore:"), 8)
             }
             IdentityRef::Broadcast(_) => Name::try_from("broadcast").unwrap_or_default(),
         }
@@ -719,7 +749,7 @@ impl UiModel {
             Protection::Session | Protection::Envelope => "direct",
             Protection::Group | Protection::Plaintext => "all",
         };
-        self.push_msg(UiMsg { seq: 0, proto: Proto::Star, from_id: IdentityRef::MeshStar(from), from: Self::short_addr(&from), channel: Name::try_from(channel).unwrap_or_default(), text: text.chars().take(96).collect(), sec: Sec::from_protection(protection), rssi, hops, at: now, unread: true, via });
+        self.push_msg(UiMsg { seq: 0, proto: Proto::Star, from_id: IdentityRef::MeshStar(from), from: Self::short_addr(&from), channel: Name::try_from(channel).unwrap_or_default(), text: clip_text(text), sec: Sec::from_protection(protection), rssi, hops, at: now, unread: true, via });
     }
 
     /// A node told us where it is.
@@ -733,7 +763,7 @@ impl UiModel {
     /// A frame decoded by the compatibility layer.
     pub fn observe_foreign(&mut self, m: &UnifiedMessage, rssi: i16, now: u64) {
         let proto = Proto::from_id(m.protocol);
-        let name: Name = m.meta("long_name").or(m.meta("name")).or(m.meta("sender_name")).map(|s| s.chars().take(16).collect()).unwrap_or_else(|| Self::short_ref(&m.source));
+        let name: Name = m.meta("long_name").or(m.meta("name")).or(m.meta("sender_name")).map(|s| fit(s, 16)).unwrap_or_else(|| Self::short_ref(&m.source));
         // A copy of our own channel text relayed by a foreign repeater.
         if m.content_type == ContentType::Text && name == self.name {
             return;
@@ -773,7 +803,7 @@ impl UiModel {
             self.sort_nodes();
         }
         // One entry per foreign network, named after the channel we decode.
-        let chan: Name = m.channel.as_deref().unwrap_or(proto.name()).chars().take(12).collect();
+        let chan: Name = fit(m.channel.as_deref().unwrap_or(proto.name()), 12);
         let nodes = self.nodes.iter().filter(|x| x.proto == proto).count() as u8;
         if let Some(n) = self.nets.iter_mut().find(|n| n.proto == proto) {
             n.frames += 1;
@@ -788,15 +818,15 @@ impl UiModel {
         }
         if m.content_type == ContentType::Text {
             if let Some(t) = m.text_payload() {
-                let via: Name = m.hops.path.iter().map(|h| h.trim_start_matches("0x")).collect::<alloc::vec::Vec<_>>().join(",").chars().take(16).collect();
-                let via = if via.is_empty() { m.hops.relayed_by.as_deref().unwrap_or("").trim_start_matches("0x").chars().take(16).collect() } else { via };
-                self.push_msg(UiMsg { seq: 0, proto, from_id: m.source.clone(), from: name, channel: chan, text: t.chars().take(96).collect(), sec, rssi, hops: m.hops.hops_travelled.unwrap_or(0), at: now, unread: true, via });
+                let via: Name = fit(&m.hops.path.iter().map(|h| h.trim_start_matches("0x")).collect::<alloc::vec::Vec<_>>().join(","), 16);
+                let via = if via.is_empty() { fit(m.hops.relayed_by.as_deref().unwrap_or("").trim_start_matches("0x"), 16) } else { via };
+                self.push_msg(UiMsg { seq: 0, proto, from_id: m.source.clone(), from: name, channel: chan, text: clip_text(t), sec, rssi, hops: m.hops.hops_travelled.unwrap_or(0), at: now, unread: true, via });
             }
         }
     }
 
     fn push_msg(&mut self, mut m: UiMsg) {
-        if self.msgs.is_full() {
+        if self.msgs.len() >= MAX_MSGS {
             self.msgs.pop();
         }
         self.total_msgs = self.total_msgs.wrapping_add(1);
@@ -1036,7 +1066,7 @@ impl Ui {
     fn header<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel) {
         d.fill_rect(0, 0, WIDTH as i32, 11, true);
         d.icon8(1, 2, &ICON_STAR, false);
-        let hdr: heapless::String<10> = m.name.chars().take(10).collect();
+        let hdr: heapless::String<10> = fit(&m.name, 10);
         let mut x = d.text_on(10, 2, &hdr, false) + 4;
         let role = match m.role {
             Role::Anchor => "A",
@@ -1116,7 +1146,7 @@ impl Ui {
         for (i, n) in m.nodes.iter().enumerate().skip(start).take(5) {
             let y = Self::row_y(i - start);
             d.badge(1, y, n.proto, true);
-            let name: heapless::String<9> = n.name.chars().take(9).collect();
+            let name: heapless::String<9> = fit(&n.name, 9);
             d.text(10, y + 1, &name);
             if n.sleeping {
                 d.icon8(66, y + 1, &ICON_MOON, true);
@@ -1166,10 +1196,10 @@ impl Ui {
         for (i, msg) in m.msgs.iter().enumerate().skip(start).take(5) {
             let y = Self::row_y(i - start);
             d.badge(1, y, msg.proto, true);
-            let from: heapless::String<7> = msg.from.chars().take(7).collect();
+            let from: heapless::String<7> = fit(&msg.from, 7);
             let x = d.text(10, y + 1, &from);
             let width = ((104 - x) / 6).max(0) as usize;
-            let text: heapless::String<16> = msg.text.chars().take(width).collect();
+            let text: heapless::String<16> = fit(&msg.text, width);
             d.text(x + 4, y + 1, &text);
             d.text_right(WIDTH as i32 - 4, y + 1, &Self::age(now, msg.at));
             if msg.unread {
@@ -1187,7 +1217,7 @@ impl Ui {
         let Some(msg) = m.msgs.first() else { return };
         d.fill_rect(0, 12, WIDTH as i32, 11, true);
         d.badge(1, 13, msg.proto, false);
-        let from: heapless::String<12> = msg.from.chars().take(12).collect();
+        let from: heapless::String<12> = fit(&msg.from, 12);
         let x = d.text_on(10, 14, &from, false);
         d.text_on(x + 4, 14, msg.channel.as_str(), false);
         let age = Self::age(now, msg.at);
@@ -1216,7 +1246,7 @@ impl Ui {
             if !line.is_empty() {
                 let _ = line.push(' ');
             }
-            let _ = line.push_str(&w.chars().take(cols).collect::<heapless::String<32>>());
+            let _ = line.push_str(&fit::<32>(w, cols));
         }
         if !line.is_empty() && drawn < lines {
             d.text(2, yy, &line);
@@ -1243,7 +1273,7 @@ impl Ui {
             if !line.is_empty() {
                 let _ = line.push(' ');
             }
-            let _ = line.push_str(&w.chars().take(20).collect::<heapless::String<21>>());
+            let _ = line.push_str(&fit::<21>(w, 20));
         }
         if !line.is_empty() && y <= 42 {
             d.text(4, y, &line);
@@ -1258,7 +1288,7 @@ impl Ui {
         for (i, n) in m.nets.iter().enumerate().skip(start).take(4) {
             let y = Self::row_y(i - start);
             d.badge(1, y, n.proto, true);
-            let name: heapless::String<9> = n.name.chars().take(9).collect();
+            let name: heapless::String<9> = fit(&n.name, 9);
             d.text(10, y + 1, &name);
             let cnt = alloc::format!("{}", n.nodes);
             d.icon8(66, y + 1, &ICON_ANTENNA, true);
@@ -1276,8 +1306,8 @@ impl Ui {
         }
         let status = match (m.compat, m.scan) {
             (Some(p), _) => alloc::format!("compat: {}", p.name()),
-            (None, true) => alloc::string::String::from("scan: all networks"),
-            (None, false) => alloc::string::String::from("MeshStar only"),
+            (None, true) => alloc::string::String::from("scan: MT + MC"),
+            (None, false) => alloc::string::String::from("scan: MT + MC"),
         };
         d.text(4, 54, &status);
         // Blink a dot while listening.
@@ -1315,8 +1345,7 @@ impl Ui {
         d.text_right(WIDTH as i32 - 4, 14, m.role.name());
         let id = alloc::format!("ID {}", m.short_id);
         d.text(2, 24, &id);
-        let net = m.nets.iter().find(|n| n.proto == Proto::Star);
-        let l = alloc::format!("zone {} nodes, {} msgs", net.map(|n| n.nodes).unwrap_or(0), m.msgs.len());
+        let l = alloc::format!("{} nodes, {} msgs", m.nodes.len(), m.msgs.len());
         d.text(2, 34, &l);
         let bat = match m.battery_mv {
             Some(mv) => alloc::format!("bat {}.{:02}V {}%", mv / 1000, (mv % 1000) / 10, m.battery_percent().unwrap_or(0)),
@@ -1332,8 +1361,8 @@ impl Ui {
             let y = Self::row_y(i);
             d.text(4, y + 1, name);
             let value = match i {
-                0 => alloc::string::String::from(m.compat.map(|p| p.name()).unwrap_or(if m.scan { "scan" } else { "off" })),
-                1 => alloc::string::String::from(if m.compat.is_some() { "hold" } else { "n/a" }),
+                0 => alloc::string::String::from(m.compat.map(|p| p.name()).unwrap_or("scan")),
+                1 => alloc::string::String::from("hold"),
                 2 => alloc::string::String::from("hold"),
                 3 => alloc::string::String::from(m.role.name()),
                 _ => alloc::string::String::from("hold"),

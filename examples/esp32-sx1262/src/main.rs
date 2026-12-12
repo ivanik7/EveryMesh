@@ -5,6 +5,10 @@
 //! last flash sector; the first boot generates it from the hardware RNG.
 //!
 //! Build: see docs/HARDWARE.md ("Building the examples").
+//!
+//! Regional build: MeshStar's own protocol is off the air. The node keeps
+//! its identity seed (the MeshCore and Meshtastic identities derive from it)
+//! and time-shares one radio between Meshtastic and MeshCore (see "Scan").
 #![no_std]
 #![no_main]
 
@@ -72,7 +76,7 @@ fn load_settings(flash: &mut FlashStorage, addr: &meshstar_core::identity::Addre
         d.role = buf[4].min(2);
         d.profile = buf[5].min(3);
         d.tx_power_dbm = buf[6] as i8;
-        d.mode = Mode::from_u8(buf[7]).unwrap_or(Mode::Native);
+        d.mode = Mode::from_u8(buf[7]).unwrap_or(Mode::Scan);
         d.beacon_interval_s = u16::from_le_bytes([buf[8], buf[9]]).clamp(30, 3600);
         let n = (buf[10] as usize).min(31);
         if let Ok(name) = core::str::from_utf8(&buf[11..11 + n]) {
@@ -183,9 +187,9 @@ fn main() -> ! {
     radio.init().expect("sx1262 init");
     // Settings saved by the app (name, role, profile, power, mode, beacons).
     let settings = load_settings(&mut flash, &identity.address());
+    // MeshStar profile: only the (off-air) node's configuration uses it.
     let profile = profile_for(&settings);
-    radio.configure(&profile).expect("sx1262 configure");
-    radio.start_receive().expect("rx");
+    radio.configure(&compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic)).expect("sx1262 configure");
 
     // Node.
     let mut cfg = match settings.role {
@@ -252,61 +256,69 @@ fn main() -> ! {
     let mut cline: heapless::String<160> = heapless::String::new();
     let mut lbt_rng = rng_from_seed(rng_seed);
     let mut compat = compat::Compat::new(&seed, &node.config().name);
-    let mut compat_last_periodic = 0u64;
 
-    // Scan mode (`compat scan`): the radio stays on the MeshStar profile and
-    // every SCAN_PERIOD_MS sweeps the foreign profiles with a short CAD
-    // (2 symbols / ~16 ms for Meshtastic SF11, 4 symbols / ~16 ms for
-    // MeshCore SF8: measured false-positive rates at idle 0-3 % and 0-1 %).
-    // Foreign preambles last 130 ms or more, so every frame is probed inside
-    // its preamble. On a hit the radio locks to the profiles in turn (a
-    // Meshtastic frame also trips the MeshCore probe, the channels overlap),
-    // waits ~5 symbols for a preamble, then for the frame, and returns. The
-    // sweep costs ~32 ms of native listening per period; the MeshStar
-    // profile's 32-symbol preamble (66 ms) is what keeps native frames
-    // receivable across a sweep. A native frame already being received
-    // (preamble or header seen) is never interrupted.
-    const SCAN_PERIOD_MS: u64 = 50;
-    // Meshtastic first: its SF11 probe is the more selective one, and a
-    // Meshtastic frame also trips the MeshCore probe (the channels overlap).
-    let foreign = [
-        (meshstar_protocols::model::ProtocolId::Meshtastic, compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic)),
-        (meshstar_protocols::model::ProtocolId::MeshCore, compat::Compat::profile(meshstar_protocols::model::ProtocolId::MeshCore)),
-    ];
-    let mut scan = settings.mode == Mode::Scan;
-    let mut mt_dwell_init = scan;
-    if let Some(mode) = match settings.mode {
-        Mode::MeshCore => Some(meshstar_protocols::model::ProtocolId::MeshCore),
-        Mode::Meshtastic => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
-        _ => None,
-    } {
-        compat.mode = Some(mode);
-        let p = compat::Compat::profile(mode);
-        let _ = radio.configure(&p).and_then(|_| radio.start_receive());
-    }
-    let mut settings = settings;
-    // Meshtastic dwell: Meshtastic's 16-symbol preamble at 250 kHz cannot be
-    // caught mid-air by a CAD scanner, so when scanning we periodically sit
-    // in continuous RX on the Meshtastic profile for a window (the modem is
-    // then locked before the preamble and decodes the whole frame). Off by
-    // default; `scan mt` turns it on.
-    const DWELL_INTERVAL_MS: u64 = 1_500;
-    const DWELL_MS: u64 = 450;
-    let mut last_dwell = 0u64;
-    let mut dwelling_until = 0u64;
-    // Adaptive dwell: only dwell on Meshtastic while it has been heard in the
-    // last MT_ACTIVE_MS, so a network with no Meshtastic keeps MeshCore/MeshStar
-    // reception at full strength.
-    const MT_ACTIVE_MS: u64 = 90_000;
-    let mut mt_last_heard = 0u64;
+    // Scan: MeshStar is off the air; the radio time-shares Meshtastic and
+    // MeshCore (the two channels do not overlap: 869.075 MHz / 250 kHz vs
+    // 869.618 MHz / 62.5 kHz).
+    //
+    // The receiver parks in continuous RX on Meshtastic LongFast. Its
+    // 16-symbol preamble at SF11/250 kHz (131 ms) cannot be caught reliably
+    // by a CAD probe, but a parked receiver catches every frame. Every
+    // MT_LISTEN_MS of Meshtastic listening it makes one 4-symbol CAD probe on
+    // MeshCore (SF8/62.5 kHz: ~16 ms of CAD, ~20 ms off Meshtastic in all).
+    // A MeshCore preamble is 32 symbols (131 ms), so the probes, at most
+    // ~70-80 ms apart, always land inside one with enough of it left to
+    // lock on. On a hit the receiver stays on MeshCore for that frame (or
+    // gives up quickly when no preamble/header follows), then goes back.
+    //
+    // MT_LISTEN_MS is also what protects Meshtastic: the modem reports a
+    // preamble ~4.5 symbols (37 ms) after it starts listening, so a
+    // Meshtastic preamble that begins just before a probe is detected within
+    // MT_LISTEN_MS after the return, and from then on no probe interrupts the
+    // frame (preamble seen or header valid = busy until the frame ends).
+    const MT_LISTEN_MS: u64 = 50;
+    const MC_CAD_SYMBOLS: u8 = 4;
     let mt_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic);
-    let mut mt_dwell = mt_dwell_init;
-    let _ = &mut mt_dwell_init;
-    let mut last_scan = 0u64;
+    let mc_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::MeshCore);
+    // A Meshtastic frame in progress: header due within preamble + 12 symbols
+    // of the preamble detection, the frame within the longest airtime.
+    let mt_header_by = (mt_profile.preamble_symbols as u64 + 12) * mt_profile.symbol_time_us() as u64 / 1000 + 20;
+    let mt_frame_max = mt_profile.airtime_ms(255) as u64 + 100;
+    // MeshCore lock-on after a CAD hit: a preamble within ~8 symbols, a
+    // header within the preamble + 12 symbols, the frame within its airtime.
+    let mc_head_ms = 8 * mc_profile.symbol_time_us() as u64 / 1000 + 10;
+    let mc_header_by = (mc_profile.preamble_symbols as u64 + 12) * mc_profile.symbol_time_us() as u64 / 1000 + 30;
+    let mc_frame_max = mc_profile.airtime_ms(255) as u64 + 100;
+    let foreign = [
+        (meshstar_protocols::model::ProtocolId::Meshtastic, mt_profile),
+        (meshstar_protocols::model::ProtocolId::MeshCore, mc_profile),
+    ];
+    let mut settings = settings;
+    if settings.mode == Mode::Native {
+        settings.mode = Mode::Scan;
+    }
+    compat.mode = mode_proto(settings.mode);
+    let mut scan = compat.mode.is_none();
+    // The profile the receiver sits on (Meshtastic in scan).
+    let mut home = compat::Compat::home_profile(compat.mode);
+    if let Err(e) = radio.configure(&home).and_then(|_| radio.start_receive()) {
+        println!("radio error {:?}", e);
+    }
+    println!("radio: {} ({})", if scan { "scan Meshtastic + MeshCore" } else { "single network" }, home);
+    // When the receiver last came back to the home profile.
+    let mut home_since = 0u64;
+    // Start of the Meshtastic frame being received (0 = none).
+    let mut mt_busy_since = 0u64;
+    // Locked on MeshCore after a CAD hit: (since, preamble seen).
+    let mut mc_lock: Option<(u64, bool)> = None;
     let mut scan_probes = 0u32;
     let mut scan_hits = 0u32;
     let mut scan_frames = 0u32;
-    let mut native_active_since = 0u64;
+    // Announcements (NodeInfo / advert) are checked every few seconds; the
+    // compat layer keeps their schedule. `announce_now` forces both.
+    let mut last_announce_check = 0u64;
+    let mut announce_now = false;
+
 
     // Companion app link over BLE (see docs/COMPANION_PROTOCOL.md). The
     // attribute server borrows the controller for its whole life, so every
@@ -314,11 +326,7 @@ fn main() -> ! {
     // then start over.
     let mut companion = companion::Companion::new(concat!("v", env!("CARGO_PKG_VERSION")));
     companion.mode = settings.mode;
-    // Our own position (from the app), broadcast every 10 minutes while set.
-    let mut my_position: Option<(i32, i32)> = None;
-    let mut last_position_tx = 0u64;
-    let mut my_profile: Vec<u8> = Vec::new();
-    let mut last_profile_tx = 0u64;
+    companion.set_identities(&compat);
     let adv_name = alloc::format!("{}{}", meshstar_companion::ADV_NAME_PREFIX, &model.short_id[5..]);
     let ble_rx: core::cell::RefCell<Vec<u8>> = core::cell::RefCell::new(Vec::new());
     'ble: loop {
@@ -362,214 +370,106 @@ fn main() -> ! {
 
     loop {
         let now = now_ms();
-        // Meshtastic continuous-RX dwell (see DWELL_* above).
-        let mt_active = mt_dwell && now.saturating_sub(mt_last_heard) < MT_ACTIVE_MS;
-        if scan && mt_active && compat.mode.is_none() {
-            if dwelling_until == 0 && now.saturating_sub(last_dwell) >= DWELL_INTERVAL_MS && node.tx_queue_len() == 0 && !radio.rx_active() {
-                last_dwell = now;
-                dwelling_until = now + DWELL_MS;
-                let _ = radio.retune(&mt_profile);
-            }
-            if dwelling_until != 0 {
-                // Drain Meshtastic frames for the whole window.
-                match radio.receive(&mut rx_buf) {
-                    Ok(Some((n, mut meta))) => {
-                        meta.timestamp_ms = now;
-                        scan_frames += 1;
-                        let mut r = [0u8; 32];
-                        lbt_rng.fill_bytes(&mut r);
-                        mt_last_heard = now;
-                        let (line, msg) = compat.on_rx(&rx_buf[..n], &meta, now, r);
-                        println!("[dwell mt] rx {} B rssi {} snr {:.1}: {}", n, meta.rssi_dbm, meta.snr_db, line);
-                        if let Some(m) = msg {
-                            if m.content_type == meshstar_protocols::model::ContentType::Text {
-                                led_until = now + 400;
-                            }
-                            model.observe_foreign(&m, meta.rssi_dbm, now);
-                        }
-                    }
-                    _ => {}
-                }
-                // Extend the window while a frame is mid-flight, else close it.
-                if now >= dwelling_until && !radio.rx_active() {
-                    dwelling_until = 0;
-                    let _ = radio.retune(&profile);
-                } else {
-                    // Stay in the dwell; skip the CAD sweep this iteration.
-                    let wake = node.next_wakeup();
-                    let now2 = now_ms();
-                    if wake > now2 + 2 {
-                        delay.delay_millis(1);
-                    }
-                    continue;
-                }
-            }
-        }
-        if scan && compat.mode.is_none() && now.saturating_sub(last_scan) >= SCAN_PERIOD_MS && node.tx_queue_len() == 0 {
-            // A native frame in progress is never interrupted: from the preamble
-            // detection until the header should have arrived, and from a valid
-            // header until the end of the longest frame (bounded, because the
-            // modem reports the odd false preamble).
-            let native_busy = if radio.rx_active() {
-                if native_active_since == 0 {
-                    native_active_since = now;
-                }
-                now.saturating_sub(native_active_since) < profile.airtime_ms(255) as u64 + 50
-            } else if radio.preamble_seen() {
-                if native_active_since == 0 {
-                    native_active_since = now;
-                }
-                let header_by = (profile.preamble_symbols as u64 + 12) * profile.symbol_time_us() as u64 / 1000 + 20;
-                if now.saturating_sub(native_active_since) < header_by {
-                    true
-                } else {
-                    radio.clear_preamble_seen();
-                    native_active_since = 0;
-                    false
-                }
-            } else {
-                native_active_since = 0;
-                false
-            };
-            if !native_busy {
-                last_scan = now;
-                let mut hit = None;
-                for (i, (_, fp)) in foreign.iter().enumerate() {
-                    scan_probes += 1;
-                    // SF11 probes use 2 symbols to keep the sweep short (a second
-                    // confirming CAD right after a hit never fires on the SX1262, so
-                    // false hits are filtered by the short lock-on below instead).
-                    let symbols = if fp.spreading_factor >= 10 { 2 } else { 4 };
-                    match radio.cad_probe_symbols(fp, symbols) {
-                        Ok(true) => {
-                            hit = Some(i);
-                            break;
-                        }
-                        Ok(false) => {}
-                        Err(e) => {
-                            log::warn!("scan probe error {:?}", e);
-                            break;
-                        }
-                    }
-                }
-                if let Some(first) = hit {
-                    scan_hits += 1;
-                    let t0 = now_ms();
-                    let mut got = None;
-                    let mut tried: heapless::Vec<(&str, bool, u64), 2> = heapless::Vec::new();
-                    // Try the profile that tripped first, then the other one.
-                    for k in 0..foreign.len() {
-                        let (pid, fp) = foreign[(first + k) % foreign.len()];
-                        if radio.retune(&fp).is_err() {
-                            break;
-                        }
-                        let t1 = now_ms();
-                        // The modem reports a preamble ~4.5 symbols after entering
-                        // receive (measured on SX1262); keep the window short so the
-                        // other profile still gets its turn inside the preamble.
-                        let head_ms = 5 * fp.symbol_time_us() as u64 / 1000 + 8;
-                        // A preamble must be followed by a header within a preamble
-                        // length (we may have joined at its start); a frame by the
-                        // longest airtime.
-                        let header_by = (fp.preamble_symbols as u64 + 12) * fp.symbol_time_us() as u64 / 1000 + 30;
-                        let max_ms = fp.airtime_ms(255) as u64 + 100;
-                        let mut started = false;
-                        let mut started_at = 0u64;
-                        loop {
-                            let t = now_ms();
-                            match radio.receive(&mut rx_buf) {
-                                Ok(Some((n, mut meta))) => {
-                                    meta.timestamp_ms = t;
-                                    got = Some((pid, n, meta));
-                                    break;
-                                }
-                                Ok(None) => {}
-                                Err(_) => break,
-                            }
-                            if !started {
-                                started = radio.preamble_seen();
-                                if started {
-                                    started_at = t.saturating_sub(t1);
-                                }
-                                if !started && t.saturating_sub(t1) > head_ms {
-                                    break;
-                                }
-                            }
-                            if t.saturating_sub(t1) > max_ms || (!radio.rx_active() && t.saturating_sub(t1) > header_by) {
-                                break;
-                            }
-                            delay.delay_millis(1);
-                        }
-                        let _ = tried.push((pid.name(), started, if started { started_at } else { now_ms().saturating_sub(t1) }));
-                        if got.is_some() || started {
-                            break;
-                        }
-                    }
-                    match got {
-                        Some((pid, n, meta)) => {
-                            scan_frames += 1;
-                            let mut r = [0u8; 32];
-                            lbt_rng.fill_bytes(&mut r);
-                            let t = now_ms();
-                            if pid == meshstar_protocols::model::ProtocolId::Meshtastic {
-                                mt_last_heard = t;
-                            }
-                            let (line, msg) = compat.on_rx(&rx_buf[..n], &meta, t, r);
-                            println!("[scan {}] rx {} B rssi {} snr {:.1} after {} ms {:?}: {}", pid, n, meta.rssi_dbm, meta.snr_db, t.saturating_sub(t0), tried, line);
-                            if let Some(m) = msg {
-                                if m.content_type == meshstar_protocols::model::ContentType::Text {
-                                    led_until = t + 400;
-                                }
-                                model.observe_foreign(&m, meta.rssi_dbm, t);
-                            }
-                        }
-                        None => log::debug!("scan: CAD hit on {} without a frame ({} ms, tried {:?})", foreign[first].0, now_ms().saturating_sub(t0), tried),
-                    }
-                }
-                if let Err(e) = radio.retune(&profile) {
-                    log::warn!("retune error {:?}", e);
-                    let _ = radio.configure(&profile).and_then(|_| radio.start_receive());
-                }
-            }
-        }
-        // Radio receive.
-        match radio.receive(&mut rx_buf) {
+        // Radio receive, on whatever profile is tuned: every frame goes
+        // through the compat layer (Meshtastic / MeshCore decoders).
+        let rx = radio.receive(&mut rx_buf);
+        let frame_done = !matches!(rx, Ok(None));
+        match rx {
             Ok(Some((n, mut meta))) => {
                 meta.timestamp_ms = now;
-                if let Some(mode) = compat.mode {
-                    let mut r = [0u8; 32];
-                    lbt_rng.fill_bytes(&mut r);
-                    let (line, msg) = compat.on_rx(&rx_buf[..n], &meta, now, r);
-                    println!("[compat {}] rx {} B rssi {} snr {:.1}: {}", mode, n, meta.rssi_dbm, meta.snr_db, line);
-                    if let Some(m) = msg {
-                        if m.content_type == meshstar_protocols::model::ContentType::Text {
-                            led_until = now + 400;
-                        }
-                        model.observe_foreign(&m, meta.rssi_dbm, now);
+                let on = if mc_lock.is_some() { meshstar_protocols::model::ProtocolId::MeshCore } else { compat.mode.unwrap_or(meshstar_protocols::model::ProtocolId::Meshtastic) };
+                if scan {
+                    scan_frames += 1;
+                }
+                let mut r = [0u8; 32];
+                lbt_rng.fill_bytes(&mut r);
+                let (line, msg) = compat.on_rx(&rx_buf[..n], &meta, now, r);
+                println!("[{} {}] rx {} B rssi {} snr {:.1}: {}", if scan { "scan" } else { "compat" }, on, n, meta.rssi_dbm, meta.snr_db, line);
+                if let Some(m) = msg {
+                    if m.content_type == meshstar_protocols::model::ContentType::Text {
+                        led_until = now + 400;
                     }
-                    println!("[compat raw] {:02x?}", &rx_buf[..n.min(64)]);
-                } else {
-                    node.on_radio_rx(&rx_buf[..n], meta);
+                    model.observe_foreign(&m, meta.rssi_dbm, now);
                 }
             }
             Ok(None) => {}
             Err(e) => log::debug!("rx error {:?}", e),
         }
-        node.poll(now);
-        // Transmit with listen-before-talk.
-        while let Some(tx) = node.next_tx(now_ms()) {
-            let mut tries = 0;
-            while tries < 8 && radio.channel_busy().unwrap_or(false) {
-                delay.delay_millis(5 + (lbt_rng.next_u32() % 25));
-                tries += 1;
+        if frame_done {
+            // The frame (or its CRC error) is over: forget its preamble, and
+            // go back home if we had locked onto MeshCore for it.
+            radio.clear_preamble_seen();
+            mt_busy_since = 0;
+            if mc_lock.take().is_some() {
+                if let Err(e) = radio.retune(&home) {
+                    log::warn!("retune error {:?}", e);
+                    let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                }
+                home_since = now_ms();
             }
-            led.set_high();
-            if let Err(e) = radio.transmit(&tx.frame) {
-                log::warn!("tx error {:?}", e);
-            }
-            led.set_low();
-            let _ = radio.start_receive();
         }
+        // Scan: MeshCore lock-on, or a CAD probe on MeshCore.
+        if scan {
+            let now = now_ms();
+            if let Some((t0, started)) = mc_lock {
+                let el = now.saturating_sub(t0);
+                let started = started || radio.preamble_seen();
+                mc_lock = Some((t0, started));
+                let give_up = if started { el > mc_frame_max || (!radio.rx_active() && el > mc_header_by) } else { el > mc_head_ms };
+                if give_up {
+                    log::debug!("scan: MeshCore CAD hit without a frame ({} ms, preamble {})", el, started);
+                    mc_lock = None;
+                    if let Err(e) = radio.retune(&home) {
+                        log::warn!("retune error {:?}", e);
+                        let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                    }
+                    home_since = now_ms();
+                }
+            } else if now.saturating_sub(home_since) >= MT_LISTEN_MS {
+                // Never interrupt a Meshtastic frame: from its preamble until
+                // its header is due, and from a valid header to its end
+                // (both bounded: the modem reports the odd false preamble).
+                let mt_busy = if radio.rx_active() || radio.preamble_seen() {
+                    if mt_busy_since == 0 {
+                        mt_busy_since = now;
+                    }
+                    let el = now.saturating_sub(mt_busy_since);
+                    let busy = if radio.rx_active() { el < mt_frame_max } else { el < mt_header_by };
+                    if !busy {
+                        radio.clear_preamble_seen();
+                        mt_busy_since = 0;
+                    }
+                    busy
+                } else {
+                    mt_busy_since = 0;
+                    false
+                };
+                if !mt_busy {
+                    scan_probes += 1;
+                    match radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS) {
+                        Ok(true) => {
+                            scan_hits += 1;
+                            if radio.retune(&mc_profile).is_ok() {
+                                mc_lock = Some((now_ms(), false));
+                            }
+                        }
+                        Ok(false) => {}
+                        Err(e) => log::warn!("scan probe error {:?}", e),
+                    }
+                    if mc_lock.is_none() {
+                        if let Err(e) = radio.retune(&home) {
+                            log::warn!("retune error {:?}", e);
+                            let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                        }
+                        home_since = now_ms();
+                    }
+                }
+            }
+        }
+        // The MeshStar node only keeps the identity and its bookkeeping:
+        // whatever it wants to transmit is dropped (MeshStar is off the air).
+        node.poll(now);
+        while node.next_tx(now_ms()).is_some() {}
         // Events.
         while let Some(ev) = node.next_event() {
             match &ev {
@@ -624,32 +524,26 @@ fn main() -> ! {
                 }
             }
         }
-        // Periodic profile-photo re-broadcast (so late joiners get the avatar).
-        if !my_profile.is_empty() && now.saturating_sub(last_profile_tx) >= 600_000 {
-            last_profile_tx = now;
-            let mut p = alloc::vec![ui::APP_PROFILE];
-            p.extend_from_slice(&my_profile);
-            let _ = node.send_broadcast(&p);
-        }
-        // Periodic position broadcast.
-        if let Some((lat, lon)) = my_position {
-            if now.saturating_sub(last_position_tx) >= 600_000 {
-                last_position_tx = now;
-                let _ = node.send_broadcast(&ui::encode_position(lat, lon));
-            }
-        }
-        // Compat periodic frames (adverts) every 10 minutes.
-        if let Some(mode) = compat.mode {
-            if now.saturating_sub(compat_last_periodic) > 600_000 {
-                compat_last_periodic = now;
+        // Announcements (Meshtastic NodeInfo, MeshCore advert) for the
+        // networks we are on, never in the middle of a reception.
+        if (announce_now || now.saturating_sub(last_announce_check) >= 5_000) && mc_lock.is_none() && !radio.rx_active() {
+            last_announce_check = now;
+            let force = core::mem::take(&mut announce_now);
+            for (pid, fp) in foreign.iter() {
+                if compat.mode.is_some_and(|m| m != *pid) {
+                    continue;
+                }
                 let mut r = [0u8; 32];
                 lbt_rng.fill_bytes(&mut r);
-                for f in compat.periodic(mode, now, r) {
-                    let _ = radio.transmit(&f);
-                    let _ = radio.start_receive();
-                    println!("[compat {}] advert sent ({} B)", mode, f.len());
+                let frames = if force { compat.announce(*pid, now, r) } else { compat.periodic(*pid, now, r) };
+                for f in frames {
+                    led.set_high();
+                    let res = transmit_on(&mut radio, fp, &home, &f, &delay, &mut lbt_rng);
+                    led.set_low();
+                    println!("[{}] announce sent ({} B): {:?}", pid, f.len(), res);
                 }
             }
+            home_since = now_ms();
         }
         // Console: accumulate a line, then handle compat commands here and the rest
         // through the shared console.
@@ -663,45 +557,51 @@ fn main() -> ! {
                             let text = line.trim();
                             let mut handled = true;
                             if let Some(arg) = text.strip_prefix("compat ") {
-                                let mode = match arg.trim() {
-                                    "meshcore" => Some(meshstar_protocols::model::ProtocolId::MeshCore),
-                                    "meshtastic" => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+                                let a = arg.trim();
+                                let mode = match a {
+                                    "meshcore" | "mc" => Some(meshstar_protocols::model::ProtocolId::MeshCore),
+                                    "meshtastic" | "mt" => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
                                     _ => None,
                                 };
-                                let a = arg.trim();
-                                scan = a == "scan" || a == "mt";
-                                // Meshtastic dwell is on by default in scan; `scan nomt` disables it.
-                                mt_dwell = scan && a != "nomt";
-                                if a == "nomt" { scan = true; }
-                                dwelling_until = 0;
-                                if scan {
-                                    println!("scan: MeshStar + CAD MeshCore{}", if mt_dwell { " + Meshtastic dwell" } else { "" });
-                                }
                                 compat.mode = mode;
-                                let p = mode.map(compat::Compat::profile).unwrap_or(profile);
-                                match radio.configure(&p).and_then(|_| radio.start_receive()) {
-                                    Ok(()) => println!("compat {:?}: radio {}", mode, p),
+                                scan = mode.is_none();
+                                home = compat::Compat::home_profile(mode);
+                                mc_lock = None;
+                                match radio.configure(&home).and_then(|_| radio.start_receive()) {
+                                    Ok(()) => println!("compat {}: radio {}", if scan { "scan (Meshtastic + MeshCore CAD)" } else { "single network" }, home),
                                     Err(e) => println!("radio error {:?}", e),
                                 }
-                                compat_last_periodic = 0;
+                                home_since = now_ms();
                             } else if let Some(msg) = text.strip_prefix("csend ") {
-                                match compat.mode {
-                                    Some(mode) => {
-                                        let mut r = [0u8; 32];
-                                        lbt_rng.fill_bytes(&mut r);
-                                        match compat.encode_text(mode, msg.trim(), now, r) {
-                                            Ok(f) => {
-                                                let res = radio.transmit(&f);
-                                                let _ = radio.start_receive();
-                                                println!("[compat {}] sent {} B: {:?}", mode, f.len(), res);
-                                            }
-                                            Err(e) => println!("encode error {}", e),
-                                        }
+                                // `csend [mt|mc] <text>`; without a network: the
+                                // current one, or both while scanning.
+                                let msg = msg.trim();
+                                let (targets, body): (&[meshstar_protocols::model::ProtocolId], &str) = if let Some(t) = msg.strip_prefix("mt ") {
+                                    (&[meshstar_protocols::model::ProtocolId::Meshtastic], t)
+                                } else if let Some(t) = msg.strip_prefix("mc ") {
+                                    (&[meshstar_protocols::model::ProtocolId::MeshCore], t)
+                                } else {
+                                    match compat.mode {
+                                        Some(meshstar_protocols::model::ProtocolId::MeshCore) => (&[meshstar_protocols::model::ProtocolId::MeshCore], msg),
+                                        Some(_) => (&[meshstar_protocols::model::ProtocolId::Meshtastic], msg),
+                                        None => (&[meshstar_protocols::model::ProtocolId::Meshtastic, meshstar_protocols::model::ProtocolId::MeshCore], msg),
                                     }
-                                    None => println!("compat mode off"),
+                                };
+                                for pid in targets {
+                                    let mut r = [0u8; 32];
+                                    lbt_rng.fill_bytes(&mut r);
+                                    match compat.encode_text(*pid, body.trim(), now_ms(), r) {
+                                        Ok(f) => {
+                                            mc_lock = None;
+                                            let res = transmit_on(&mut radio, &compat::Compat::profile(*pid), &home, &f, &delay, &mut lbt_rng);
+                                            println!("[{}] sent {} B: {:?}", pid, f.len(), res);
+                                        }
+                                        Err(e) => println!("encode error {}", e),
+                                    }
                                 }
+                                home_since = now_ms();
                             } else if text == "advert" {
-                                compat_last_periodic = 0;
+                                announce_now = true;
                             } else if text == "cadtest" {
                                 // False-positive rate of the CAD probes at idle.
                                 for (pid, fp) in foreign.iter() {
@@ -715,21 +615,21 @@ fn main() -> ! {
                                         println!("cadtest {} {} symbols: {}/100 hits", pid, sym, hits);
                                     }
                                 }
-                                // Same, but from native receive mode like the scan loop does.
-                                for (pid, fp) in foreign.iter() {
-                                    for wait in [0u32, 2, 10] {
-                                        let mut hits = 0;
-                                        for _ in 0..50 {
-                                            let _ = radio.retune(&profile);
-                                            delay.delay_millis(wait);
-                                            if radio.cad_probe_symbols(fp, 2).unwrap_or(false) {
-                                                hits += 1;
-                                            }
+                                // MeshCore probes from Meshtastic receive, like the scan loop does.
+                                for wait in [0u32, 2, 10] {
+                                    let mut hits = 0;
+                                    for _ in 0..50 {
+                                        let _ = radio.retune(&mt_profile);
+                                        delay.delay_millis(wait);
+                                        if radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS).unwrap_or(false) {
+                                            hits += 1;
                                         }
-                                        println!("cadtest {} 2 symbols after RX (wait {} ms): {}/50 hits", pid, wait, hits);
                                     }
+                                    println!("cadtest meshcore {} symbols after Meshtastic RX (wait {} ms): {}/50 hits", MC_CAD_SYMBOLS, wait, hits);
                                 }
-                                let _ = radio.configure(&profile).and_then(|_| radio.start_receive());
+                                mc_lock = None;
+                                let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                                home_since = now_ms();
                             } else if text == "ui" {
                                 // Dump what the screens show (for tests without eyes on the OLED).
                                 let st = radio.stats();
@@ -774,26 +674,27 @@ fn main() -> ! {
                 match ui.press(press, &mut model) {
                     ui::Action::None => {}
                     ui::Action::CycleCompat => {
-                        (compat.mode, scan) = match (compat.mode, scan) {
-                            (None, false) => (Some(meshstar_protocols::model::ProtocolId::MeshCore), false),
-                            (Some(meshstar_protocols::model::ProtocolId::MeshCore), _) => (Some(meshstar_protocols::model::ProtocolId::Meshtastic), false),
-                            (Some(_), _) => (None, true),
-                            (None, true) => (None, false),
+                        // scan -> MeshCore -> Meshtastic -> scan
+                        compat.mode = match compat.mode {
+                            None => Some(meshstar_protocols::model::ProtocolId::MeshCore),
+                            Some(meshstar_protocols::model::ProtocolId::MeshCore) => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+                            Some(_) => None,
                         };
-                        let p = compat.mode.map(compat::Compat::profile).unwrap_or(profile);
-                        match radio.configure(&p).and_then(|_| radio.start_receive()) {
-                            Ok(()) => println!("compat {:?}: radio {}", compat.mode, p),
+                        scan = compat.mode.is_none();
+                        home = compat::Compat::home_profile(compat.mode);
+                        mc_lock = None;
+                        match radio.configure(&home).and_then(|_| radio.start_receive()) {
+                            Ok(()) => println!("compat {:?}: radio {}", compat.mode, home),
                             Err(e) => println!("radio error {:?}", e),
                         }
-                        compat_last_periodic = 0;
-                        companion.mode_changed(match (compat.mode, scan) {
-                            (Some(meshstar_protocols::model::ProtocolId::MeshCore), _) => meshstar_companion::Mode::MeshCore,
-                            (Some(_), _) => meshstar_companion::Mode::Meshtastic,
-                            (None, true) => meshstar_companion::Mode::Scan,
-                            (None, false) => meshstar_companion::Mode::Native,
+                        home_since = now_ms();
+                        companion.mode_changed(match compat.mode {
+                            Some(meshstar_protocols::model::ProtocolId::MeshCore) => meshstar_companion::Mode::MeshCore,
+                            Some(_) => meshstar_companion::Mode::Meshtastic,
+                            None => meshstar_companion::Mode::Scan,
                         });
                     }
-                    ui::Action::Advert => compat_last_periodic = 0,
+                    ui::Action::Advert => announce_now = true,
                     ui::Action::ScreenOff => {
                         model.screen_on = false;
                         let _ = oled.power(false);
@@ -859,50 +760,34 @@ fn main() -> ! {
                     match a {
                         companion::CompanionAction::None => {}
                         companion::CompanionAction::SetMode(m) => {
+                            let m = if m == Mode::Native { Mode::Scan } else { m };
                             settings.mode = m;
                             save_settings(&mut flash, &settings);
-                            (compat.mode, scan) = match m {
-                                meshstar_companion::Mode::Native => (None, false),
-                                meshstar_companion::Mode::MeshCore => (Some(meshstar_protocols::model::ProtocolId::MeshCore), false),
-                                meshstar_companion::Mode::Meshtastic => (Some(meshstar_protocols::model::ProtocolId::Meshtastic), false),
-                                meshstar_companion::Mode::Scan => (None, true),
-                            };
-                            let p = compat.mode.map(compat::Compat::profile).unwrap_or(profile);
-                            match radio.configure(&p).and_then(|_| radio.start_receive()) {
-                                Ok(()) => println!("compat {:?} scan {}: radio {}", compat.mode, scan, p),
+                            compat.mode = mode_proto(m);
+                            scan = compat.mode.is_none();
+                            home = compat::Compat::home_profile(compat.mode);
+                            mc_lock = None;
+                            match radio.configure(&home).and_then(|_| radio.start_receive()) {
+                                Ok(()) => println!("compat {:?} scan {}: radio {}", compat.mode, scan, home),
                                 Err(e) => println!("radio error {:?}", e),
                             }
-                            compat_last_periodic = 0;
                         }
-                        companion::CompanionAction::Announce => compat_last_periodic = 0,
+                        companion::CompanionAction::Announce => announce_now = true,
                         companion::CompanionAction::Reboot => esp_hal::reset::software_reset(),
                         companion::CompanionAction::SetTime(unix) => compat.set_time(unix, now),
                         companion::CompanionAction::SetName(name) => {
-                            model.name = name.chars().take(16).collect();
+                            model.name = ui::fit(&name, 16);
                             compat.set_name(&name);
+                            companion.set_identities(&compat);
                             settings.name = name.clone();
                             save_settings(&mut flash, &settings);
                             println!("name: {}", name);
                         }
                         companion::CompanionAction::GetSettings => companion.settings(&settings),
-                        companion::CompanionAction::SetPosition(lat, lon) => {
-                            my_position = if lat == 0 && lon == 0 { None } else { Some((lat, lon)) };
-                            if let Some((lat, lon)) = my_position {
-                                let _ = node.send_broadcast(&ui::encode_position(lat, lon));
-                                last_position_tx = now;
-                            }
-                        }
-                        companion::CompanionAction::Trace(dst) => println!("[trace] started to {}", dst),
-                        companion::CompanionAction::SetProfilePhoto(data) => {
-                            my_profile = data;
-                            if !my_profile.is_empty() {
-                                let mut p = alloc::vec![ui::APP_PROFILE];
-                                p.extend_from_slice(&my_profile);
-                                let _ = node.send_broadcast(&p);
-                                last_profile_tx = now;
-                            }
-                            println!("[profile] {} B", my_profile.len());
-                        }
+                        // MeshStar is off the air: position and profile photo
+                        // are accepted but not broadcast.
+                        companion::CompanionAction::SetPosition(lat, lon) => println!("[position] {} {} (not broadcast)", lat, lon),
+                        companion::CompanionAction::SetProfilePhoto(data) => println!("[profile] {} B (not broadcast)", data.len()),
                         companion::CompanionAction::SetSettings(st) => {
                             println!("settings: {:?} (saving, rebooting)", st);
                             save_settings(&mut flash, &st);
@@ -931,9 +816,10 @@ fn main() -> ! {
                     lbt_rng.fill_bytes(&mut r);
                     let ok = match compat.encode_text(fs.proto, &fs.text, now, r) {
                         Ok(f) => {
-                            let current = compat.mode.map(compat::Compat::profile).unwrap_or(profile);
-                            let res = radio.configure(&fp).and_then(|_| radio.transmit(&f));
-                            let _ = radio.configure(&current).and_then(|_| radio.start_receive());
+                            mc_lock = None;
+                            led.set_high();
+                            let res = transmit_on(&mut radio, &fp, &home, &f, &delay, &mut lbt_rng);
+                            led.set_low();
                             println!("[companion] {} text on {}: {:?}", fs.proto, fp, res);
                             res.is_ok()
                         }
@@ -944,6 +830,7 @@ fn main() -> ! {
                     };
                     companion.foreign_sent(fs.handle, ok);
                 }
+                home_since = now_ms();
             }
             companion.push_new_messages(&model, now);
             if tx_pending.is_empty() && companion.has_outgoing() {
@@ -975,14 +862,42 @@ fn main() -> ! {
                 Err(e) => log::debug!("ble {:?}", e),
             }
         }
-        // Sleep until something is due (light sleep is left to the board integrator).
+        // Sleep until something is due (light sleep is left to the board
+        // integrator). Scanning never sleeps: the probes need the loop.
         let wake = node.next_wakeup();
         let now = now_ms();
-        if wake > now + 5 && !scan {
+        if wake > now + 5 && !scan && !frame_done {
             delay.delay_millis(5);
         }
     }
     }
+}
+
+/// The single network of a mode, or None for scan (and the retired native mode).
+fn mode_proto(m: Mode) -> Option<meshstar_protocols::model::ProtocolId> {
+    match m {
+        Mode::MeshCore => Some(meshstar_protocols::model::ProtocolId::MeshCore),
+        Mode::Meshtastic => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+        Mode::Native | Mode::Scan => None,
+    }
+}
+
+/// Transmit `frame` on `profile` with listen-before-talk, then go back to
+/// receive on `home`.
+fn transmit_on<R: Radio>(radio: &mut R, profile: &LoRaProfile, home: &LoRaProfile, frame: &[u8], delay: &Delay, rng: &mut impl RngCore) -> Result<(), meshstar_core::radio::RadioError> {
+    let res = radio.configure(profile).and_then(|_| {
+        radio.start_receive()?;
+        let mut tries = 0;
+        while tries < 8 && radio.channel_busy().unwrap_or(false) {
+            delay.delay_millis(5 + (rng.next_u32() % 25));
+            tries += 1;
+        }
+        radio.transmit(frame)
+    });
+    if let Err(e) = radio.configure(home).and_then(|_| radio.start_receive()) {
+        log::warn!("radio back home: {:?}", e);
+    }
+    res
 }
 
 fn ble_now() -> u64 {
