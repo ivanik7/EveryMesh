@@ -90,7 +90,13 @@ pub struct Compat {
     pub mt_peers_dirty: bool,
     /// Last NodeInfo reply per node (rate limit).
     nodeinfo_replied: Vec<(u32, u64)>,
+    /// MeshCore TRACE tags we started (tag, uptime ms), newest last.
+    mc_traces: Vec<(u32, u64)>,
 }
+
+/// Pending MeshCore traces remembered (oldest dropped) and their lifetime.
+const MC_TRACE_PENDING_MAX: usize = 8;
+const MC_TRACE_TIMEOUT_MS: u64 = 60_000;
 
 /// Meshtastic NodeInfo: first 30 s after boot, then every 3 h (the
 /// Meshtastic firmware default).
@@ -134,6 +140,7 @@ impl Compat {
             peers_dirty: false,
             mt_peers_dirty: false,
             nodeinfo_replied: Vec::new(),
+            mc_traces: Vec::new(),
             mode: None,
             detector: Detector::with_all(None, None),
             ctx,
@@ -266,6 +273,41 @@ impl Compat {
         }
     }
 
+    /// MeshCore repeater delay factors in hundredths: flood `txdelay`
+    /// (stock 0.5 -> 50) and `direct.txdelay` (0.2 -> 20; also used for
+    /// TRACE forwarding).
+    pub fn set_mc_delay_factors(&mut self, flood_x100: u16, direct_x100: u16) {
+        self.mc_router.set_delay_factors_x100(flood_x100, direct_x100);
+    }
+
+    /// Start a MeshCore TRACE along `path` (1-byte repeater hashes, the full
+    /// round trip like stock `trace a,b,a`). Returns the frame to transmit
+    /// now and the trace tag (`TraceReport::key` when it comes back).
+    pub fn meshcore_trace(&mut self, path: &[u8], now: u64, random: [u8; 32]) -> Option<(Vec<u8>, u32)> {
+        let tag = u32::from_le_bytes([random[0], random[1], random[2], random[3]]);
+        let auth = u32::from_le_bytes([random[4], random[5], random[6], random[7]]);
+        let f = meshcore::trace::build_trace(tag, auth, 0, path).ok()?;
+        // `sendDirect` marks it seen.
+        self.remember_sent(ProtocolId::MeshCore, &f, now);
+        self.mc_traces.retain(|(t, at)| *t != tag && now.saturating_sub(*at) < MC_TRACE_TIMEOUT_MS);
+        if self.mc_traces.len() >= MC_TRACE_PENDING_MAX {
+            self.mc_traces.remove(0);
+        }
+        self.mc_traces.push((tag, now));
+        Some((f, tag))
+    }
+
+    /// A MeshCore trace that reached the end of its path here: ours?
+    fn meshcore_trace_report(&mut self, t: &meshcore::trace::Trace, snr_db: f32, now: u64) -> Option<TraceReport> {
+        let i = self.mc_traces.iter().position(|(tag, at)| *tag == t.tag && now.saturating_sub(*at) < MC_TRACE_TIMEOUT_MS)?;
+        self.mc_traces.remove(i);
+        let hp = |h: Vec<u8>| IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::HashPrefix(h));
+        let me = self.mc_router.self_hash[0];
+        let target = hp(t.last_hop().map(|h| h.to_vec()).unwrap_or_default());
+        let towards = t.hops_report(&[me], meshcore::trace::snr_q(snr_db)).into_iter().map(|(h, s)| (hp(h), s)).collect();
+        Some(TraceReport { proto: ProtocolId::MeshCore, key: t.tag, target, towards, back: Vec::new() })
+    }
+
     pub fn repeat(&self, proto: ProtocolId) -> bool {
         match proto {
             ProtocolId::MeshCore => self.mc_router.repeat,
@@ -293,8 +335,11 @@ impl Compat {
         out.line = line;
         match on {
             ProtocolId::MeshCore => {
-                let d = self.mc_router.on_receive(frame, &Self::profile(on), r32);
+                let d = self.mc_router.on_receive_snr(frame, meta.snr_db, &Self::profile(on), r32);
                 out.duplicate = d.duplicate;
+                if let Some(t) = &d.trace {
+                    out.trace = self.meshcore_trace_report(t, meta.snr_db, now);
+                }
                 // A direct message we decrypted is for us: deliver, don't re-flood
                 // it (stock firmware forwards only what it can't consume).
                 let mine = msg.as_ref().is_some_and(|m| m.content_type == meshstar_protocols::model::ContentType::Text && m.destination == IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(self.meshcore_public_key())));
