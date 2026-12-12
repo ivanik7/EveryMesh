@@ -390,6 +390,11 @@ impl Companion {
 
     /// Report a foreign send as done (sent on air; foreign networks have no
     /// end-to-end ack we can observe).
+    /// A direct message was acknowledged by its recipient (or gave up).
+    pub fn foreign_delivered(&mut self, handle: u32, delivered: bool) {
+        self.push(Response::DeliveryUpdate { handle, state: if delivered { Delivery::Delivered } else { Delivery::Failed }, reason: if delivered { 0 } else { err::NO_ROUTE } });
+    }
+
     pub fn foreign_sent(&mut self, handle: u32, ok: bool) {
         self.push(Response::DeliveryUpdate { handle, state: if ok { Delivery::Sent } else { Delivery::Failed }, reason: if ok { 0 } else { err::BUSY } });
     }
