@@ -76,6 +76,7 @@ pub mod messages;
 pub mod packet;
 pub mod profiles;
 pub mod router;
+pub mod trace;
 
 use alloc::format;
 use alloc::string::String;
