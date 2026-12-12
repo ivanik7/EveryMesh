@@ -446,7 +446,7 @@
   },
   "mapSharePosition": "Share my position",
   "mapWaitingGps": "waiting for GPS…",
-  "mapBroadcasting": "broadcast on MeshStar every 5 min",
+  "mapBroadcasting": "sent to the node every 5 min",
   "mapNodesWithPosition": "{count, plural, =1{{count} node with a position} other{{count} nodes with a position}}",
   "@mapNodesWithPosition": {
     "placeholders": {
@@ -770,6 +770,93 @@
   "repeatDefaults": "Stock values",
   "repeatSave": "Save repeater settings",
   "repeatSaved": "Repeater settings saved",
+  "posSection": "Position",
+  "posSectionHint": "Where the node gets its coordinates and how it shares them.",
+  "posPhoneSwitch": "Send phone coordinates to the node",
+  "posPhoneHint": "The node has no GPS of its own: the phone is its only position source. While this is on, the app sends the phone location to the node every 5 minutes (stored on the phone, needs location permission).",
+  "posLastSent": "Last sent to the node: {lat}, {lon} at {time}",
+  "@posLastSent": {
+    "placeholders": {
+      "lat": {
+        "type": "String"
+      },
+      "lon": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "posNotSentYet": "Nothing sent to the node yet (waiting for GPS or connection).",
+  "posNeedsPhone": "Broadcasting needs a position on the node: turn on \"{phone}\" first.",
+  "@posNeedsPhone": {
+    "placeholders": {
+      "phone": {
+        "type": "String"
+      }
+    }
+  },
+  "posNodeSettings": "Saved on the node:",
+  "posMtBroadcast": "Broadcast position on Meshtastic",
+  "posMtBroadcastHint": "Sends a position packet every interval and answers position requests, like a stock Meshtastic node.",
+  "posMtInterval": "Broadcast interval",
+  "posMinutes": "{n} min",
+  "@posMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "posIntervalCustom": "Custom…",
+  "posIntervalCustomTitle": "Interval in minutes",
+  "posIntervalInvalid": "Enter a whole number of minutes, at least 1",
+  "posPrecision": "Position precision",
+  "posPrecisionHint": "Coordinates are rounded to an area of about this size before broadcasting, as the position precision setting of the Meshtastic app.",
+  "posPrecisionExact": "Exact",
+  "posPrecisionItem": "{distance} ({bits} bits)",
+  "@posPrecisionItem": {
+    "description": "Position precision choice: approximate distance and the Meshtastic precision bit count",
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      },
+      "bits": {
+        "type": "String"
+      }
+    }
+  },
+  "posMeters": "≈ {value} m",
+  "@posMeters": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "posKm": "≈ {value} km",
+  "@posKm": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "posMcShare": "Add coordinates to MeshCore adverts",
+  "posMcShareHint": "MeshCore apps then show the node on their map.",
+  "posLoading": "Loading position settings…",
+  "posLoadFailed": "Could not load the position settings: {error}",
+  "@posLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "posSave": "Save position settings",
+  "posAnswerOk": "The node saved the position settings.",
+  "positionSavedLog": "position sharing settings saved",
   "radioMtTitle": "Meshtastic network",
   "radioMtSubtitle": "Region, modem preset, frequency, primary channel and key",
   "radioMcTitle": "MeshCore network",
