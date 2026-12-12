@@ -11,6 +11,9 @@ import '../protocol/companion.dart' as p;
 
 enum LinkState { off, scanning, connecting, connected, reconnecting }
 
+/// Why scanning/connecting failed; the UI turns it into localized text.
+enum LinkError { unsupported, locationOff, bluetoothOff, scanFailed, connectFailed }
+
 class FoundDevice {
   FoundDevice(this.device, this.name, this.rssi);
   final BluetoothDevice device;
@@ -21,7 +24,9 @@ class FoundDevice {
 
 class BleLink extends ChangeNotifier {
   LinkState state = LinkState.off;
-  String? error;
+  LinkError? error;
+  /// Raw plugin text for [LinkError.scanFailed].
+  String errorDetail = '';
   final List<FoundDevice> found = [];
   BluetoothDevice? _device;
   BluetoothCharacteristic? _rx;
@@ -43,7 +48,7 @@ class BleLink extends ChangeNotifier {
     notifyListeners();
     try {
       if (await FlutterBluePlus.isSupported == false) {
-        error = 'Bluetooth not supported';
+        error = LinkError.unsupported;
         state = LinkState.off;
         notifyListeners();
         return;
@@ -75,11 +80,12 @@ class BleLink extends ChangeNotifier {
     } catch (e) {
       final msg = e.toString();
       if (msg.contains('Location') || msg.contains('location')) {
-        error = 'Turn on Location, Android requires it to scan for Bluetooth devices (the app does not use your location).';
+        error = LinkError.locationOff;
       } else if (msg.contains('bluetooth') || msg.contains('Bluetooth') || msg.contains('adapter')) {
-        error = 'Turn on Bluetooth to find your node.';
+        error = LinkError.bluetoothOff;
       } else {
-        error = 'Could not scan: $msg';
+        error = LinkError.scanFailed;
+        errorDetail = msg;
       }
     }
     if (state == LinkState.scanning) state = LinkState.off;
@@ -135,7 +141,7 @@ class BleLink extends ChangeNotifier {
       // range or still booting), never surface a raw plugin exception like
       // "FlutterBluePlus..." on screen. Only show a gentle note once we have
       // given up scanning would be needed.
-      error = _wantConnected ? null : 'Could not connect to the node, is it powered and in range?';
+      error = _wantConnected ? null : LinkError.connectFailed;
       try {
         await device.disconnect();
       } catch (_) {}

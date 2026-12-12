@@ -15,18 +15,24 @@ import 'package:latlong2/latlong.dart';
 /// A lat/lon grid with degree labels and a distance scale, painted under the
 /// tiles. Always visible, so the map is usable with or without tiles.
 class GraticuleLayer extends StatelessWidget {
-  const GraticuleLayer({super.key});
+  const GraticuleLayer({super.key, this.north = _n, this.south = _s});
+
+  /// Latitude label builders (localized "° N" / "° S").
+  final String Function(String deg) north, south;
+  static String _n(String d) => '$d° N';
+  static String _s(String d) => '$d° S';
 
   @override
   Widget build(BuildContext context) {
     final camera = MapCamera.of(context);
-    return CustomPaint(size: camera.size, painter: _GraticulePainter(camera));
+    return CustomPaint(size: camera.size, painter: _GraticulePainter(camera, north, south));
   }
 }
 
 class _GraticulePainter extends CustomPainter {
-  _GraticulePainter(this.camera);
+  _GraticulePainter(this.camera, this.north, this.south);
   final MapCamera camera;
+  final String Function(String deg) north, south;
 
   double _step(double spanDeg) {
     // Pick a round grid step so ~4-8 lines are visible.
@@ -56,7 +62,8 @@ class _GraticulePainter extends CustomPainter {
     for (var lat = (b.south / stepLat).ceil() * stepLat; lat <= b.north; lat += stepLat) {
       final y = camera.latLngToScreenOffset(LatLng(lat.toDouble(), camera.center.longitude)).dy;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
-      label('${lat.toStringAsFixed(stepLat < 1 ? 2 : 0)}° N', Offset(4, y + 2));
+      final deg = lat.abs().toStringAsFixed(stepLat < 1 ? 2 : 0);
+      label(lat < 0 ? south(deg) : north(deg), Offset(4, y + 2));
     }
     for (var lng = (b.west / stepLng).ceil() * stepLng; lng <= b.east; lng += stepLng) {
       final x = camera.latLngToScreenOffset(LatLng(camera.center.latitude, lng.toDouble())).dx;
@@ -66,7 +73,7 @@ class _GraticulePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GraticulePainter old) => old.camera != camera;
+  bool shouldRepaint(covariant _GraticulePainter old) => old.camera != camera || old.north != north || old.south != south;
 }
 
 /// Tile provider that serves a tile from a disk cache when present, and
