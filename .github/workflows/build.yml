@@ -116,6 +116,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: thumbv7em-none-eabihf
+      - name: ARM C headers for bindgen (nrf-sdc-sys / nrf-mpsl-sys)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libnewlib-arm-none-eabi
+          echo "BINDGEN_EXTRA_CLANG_ARGS=-I/usr/lib/arm-none-eabi/include" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: examples/nrf52840 -> target
