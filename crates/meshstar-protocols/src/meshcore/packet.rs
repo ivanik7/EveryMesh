@@ -345,9 +345,10 @@ impl Packet {
         let mut h = sha2::Sha256::new();
         h.update([self.ptype.as_u8()]);
         if self.ptype == PayloadType::Trace {
-            // UNVERIFIED: the notes (§5.1) list the TRACE-only field as
-            // "path_len(2)"; it is written here as the path_len byte
-            // zero-extended to a u16 LE. Only affects TRACE dedup ids.
+            // Stock `Packet::path_len` is a uint16_t hashed with
+            // `sizeof(path_len)`: the path_len byte as a u16 LE. A TRACE
+            // can revisit a node on its way back; the SNR count tells the
+            // visits apart.
             let count = self.hop_count();
             let pl = encode_path_len(count, self.hash_size).unwrap_or(count);
             h.update((pl as u16).to_le_bytes());
