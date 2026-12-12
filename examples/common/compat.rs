@@ -117,8 +117,8 @@ pub fn default_radio() -> RadioConfig {
     let mc = meshcore::profiles::build_default();
     let public = meshcore::public_channel();
     let mut c = RadioConfig {
-        meshtastic: MeshtasticRadio { region: 3, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 0, channel_num: 0, override_freq_khz: 0, tx_power_dbm: 0, hop_limit: 3, channel_name: String::new(), psk: alloc::vec![1] },
-        meshcore: MeshCoreRadio { freq_khz: mc.frequency_hz / 1000, bandwidth_hz: mc.bandwidth_hz, spreading_factor: mc.spreading_factor, coding_rate: mc.coding_rate, tx_power_dbm: mc.tx_power_dbm, channels: alloc::vec![MeshCoreChannel { name: public.name, secret: public.key }] },
+        meshtastic: MeshtasticRadio { region: 3, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 0, channel_num: 0, override_freq_khz: 0, tx_power_dbm: 0, hop_limit: 3, channel_name: String::new(), psk: alloc::vec![1], ok_to_mqtt: false },
+        meshcore: MeshCoreRadio { freq_khz: mc.frequency_hz / 1000, bandwidth_hz: mc.bandwidth_hz, spreading_factor: mc.spreading_factor, coding_rate: mc.coding_rate, tx_power_dbm: mc.tx_power_dbm, channels: alloc::vec![MeshCoreChannel { name: public.name, secret: public.key }], role: meshcore::identity::node_type::CHAT },
         mt_effective_freq_khz: 0,
         mt_effective_bandwidth_hz: 0,
         mt_effective_sf: 0,
@@ -165,6 +165,9 @@ fn freq_ok(khz: u32) -> bool {
 pub fn validate_radio(c: &RadioConfig) -> Result<(), String> {
     use meshtastic::profiles::SX1262_BANDWIDTHS_HZ;
     let m = &c.meshtastic;
+    if !(1..=4).contains(&c.meshcore.role) {
+        return Err(alloc::format!("MeshCore role {} not supported (1 chat, 2 repeater, 3 room server, 4 sensor)", c.meshcore.role));
+    }
     if meshtastic::profiles::region_by_code(m.region).is_none() {
         return Err(alloc::format!("Meshtastic region {} not supported (sub-GHz regions only)", m.region));
     }
@@ -322,6 +325,7 @@ impl Compat {
         self.profiles = [mt_profile, mc];
         self.mt_duty_percent = duty;
         self.mt_channel = mt_channel_name(&c.meshtastic);
+        self.ctx.ok_to_mqtt = c.meshtastic.ok_to_mqtt;
         // Meshtastic's primary channel MUST come first: the Meshtastic adapter
         // uses the first channel when none is named (NodeInfo, NAKs). With
         // MeshCore's Public first, our NodeInfo went out under a key stock
@@ -909,7 +913,9 @@ impl Compat {
         let frame = match mode {
             ProtocolId::MeshCore => {
                 let ts = self.ctx.unix_time_s.max(self.last_advert_ts.saturating_add(1));
-                let f = meshcore::MeshCoreAdapter::new().build_advert(&self.ctx, ts, None, false);
+                let mut a = meshcore::MeshCoreAdapter::new();
+                a.node_type = self.radio.meshcore.role;
+                let f = a.build_advert(&self.ctx, ts, None, false);
                 match &f {
                     Ok(_) => self.last_advert_ts = ts,
                     Err(e) => esp_println::println!("[MeshCore] advert build failed: {}", e),

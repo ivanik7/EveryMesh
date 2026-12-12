@@ -524,7 +524,15 @@ impl MeshtasticAdapter {
     /// else the PSK of `channel` (None = primary).
     pub fn encode_data(&self, to: u32, data: &Data, channel: Option<&str>, hop_limit: u8, want_ack: bool, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterError> {
         let from = local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
-        let encoded = data.encode();
+        // Router::send: packets we originate carry OK_TO_MQTT when the
+        // owner allows it (config.lora.config_ok_to_mqtt).
+        let encoded = if ctx.ok_to_mqtt {
+            let mut d = data.clone();
+            d.bitfield = Some(d.bitfield.unwrap_or(0) | proto::BITFIELD_OK_TO_MQTT);
+            d.encode()
+        } else {
+            data.encode()
+        };
         let mut id = u32::from_le_bytes([ctx.random[0], ctx.random[1], ctx.random[2], ctx.random[3]]);
         if id == 0 {
             id = 1;
@@ -782,6 +790,23 @@ mod tests {
         // an empty context falls back to the stock channel
         let empty = ProtocolContext::new(0, 0, LoRaProfile::MESHSTAR_EU868);
         assert_eq!(a.decode(&VECTOR, &meta(), &empty).unwrap().text_payload(), Some("Hi"));
+    }
+
+    #[test]
+    fn ok_to_mqtt_sets_the_bitfield_bit() {
+        let a = MeshtasticAdapter::new();
+        for on in [false, true] {
+            let mut ctx = ctx_with_default();
+            ctx.local = Some(LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(0x1234_5678), display_name: "N".into(), short_name: "N".into(), secret: alloc::vec![] });
+            ctx.random = [7; 32];
+            ctx.ok_to_mqtt = on;
+            let m = UnifiedMessage::text(IdentityRef::Meshtastic(0x1234_5678), IdentityRef::Broadcast(ProtocolId::Meshtastic), ProtocolId::Meshtastic, "mqtt?");
+            let f = a.encode(&m, &ctx).unwrap().bytes;
+            let back = a.decode(&f, &meta(), &ctx).unwrap();
+            assert_eq!(back.text_payload(), Some("mqtt?"));
+            let bits: u32 = back.meta("bitfield").unwrap_or("0").parse().unwrap();
+            assert_eq!(bits & proto::BITFIELD_OK_TO_MQTT != 0, on);
+        }
     }
 
     #[test]

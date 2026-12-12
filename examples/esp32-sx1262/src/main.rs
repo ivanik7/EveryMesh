@@ -324,13 +324,13 @@ fn print_radio(compat: &compat::Compat) {
     let m = &c.meshtastic;
     let region = meshstar_protocols::meshtastic::profiles::region_by_code(m.region).map(|r| r.name).unwrap_or("?");
     println!(
-        "radio mt: region {} ({}) {} bw {} sf {} cr {} slot {} override {} kHz power {} hop {} channel \"{}\" psk {} B -> {} kHz bw {} sf {} cr {} | {}",
-        region, m.region, if m.use_preset { meshstar_protocols::meshtastic::profiles::preset_display_name(m.preset, true) } else { "custom" }, m.bandwidth_hz, m.spreading_factor, m.coding_rate, m.channel_num, m.override_freq_khz, m.tx_power_dbm, m.hop_limit, compat.mt_channel_name(), m.psk.len(),
+        "radio mt: region {} ({}) {} bw {} sf {} cr {} slot {} override {} kHz power {} hop {} channel \"{}\" psk {} B mqtt {} -> {} kHz bw {} sf {} cr {} | {}",
+        region, m.region, if m.use_preset { meshstar_protocols::meshtastic::profiles::preset_display_name(m.preset, true) } else { "custom" }, m.bandwidth_hz, m.spreading_factor, m.coding_rate, m.channel_num, m.override_freq_khz, m.tx_power_dbm, m.hop_limit, compat.mt_channel_name(), m.psk.len(), m.ok_to_mqtt,
         c.mt_effective_freq_khz, c.mt_effective_bandwidth_hz, c.mt_effective_sf, c.mt_effective_cr, compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic)
     );
     let mc = &c.meshcore;
     let names: Vec<&str> = mc.channels.iter().map(|ch| ch.name.as_str()).collect();
-    println!("radio mc: {} kHz bw {} sf {} cr {} power {} channels {:?} | duty cap {} %", mc.freq_khz, mc.bandwidth_hz, mc.spreading_factor, mc.coding_rate, mc.tx_power_dbm, names, compat.duty_percent());
+    println!("radio mc: {} kHz bw {} sf {} cr {} power {} role {} channels {:?} | duty cap {} %", mc.freq_khz, mc.bandwidth_hz, mc.spreading_factor, mc.coding_rate, mc.tx_power_dbm, mc.role, names, compat.duty_percent());
 }
 
 /// `radio mt|mc <key> <value>` / `radio reset`: the changed settings, or a usage error.
@@ -344,7 +344,7 @@ fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_compani
     let (key, val) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
     let khz = |v: &str| v.parse::<f64>().ok().filter(|f| *f > 0.0).map(|f| (f * 1000.0 + 0.5) as u32);
     let num = |v: &str| v.parse::<i32>().ok();
-    let bad = || alloc::string::String::from("usage: radio | radio reset | radio mt freq|region|preset|slot|power|hop|channel <v> | radio mc freq|bw|sf|cr|power <v> (freq MHz, bw kHz; mt freq 0 = computed, channel - = preset name)");
+    let bad = || alloc::string::String::from("usage: radio | radio reset | radio mt freq|region|preset|slot|power|hop|channel|mqtt <v> | radio mc freq|bw|sf|cr|power|role <v> (freq MHz, bw kHz; mt freq 0 = computed, channel - = preset name)");
     match (net, key) {
         ("mt", "freq") => c.meshtastic.override_freq_khz = if val == "0" { 0 } else { khz(val).ok_or_else(bad)? },
         ("mt", "region") => c.meshtastic.region = num(val).map(|n| n as u8).or_else(|| meshstar_protocols::meshtastic::profiles::region_by_name(val).map(|r| r.code)).ok_or_else(bad)?,
@@ -357,6 +357,8 @@ fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_compani
         ("mt", "power") => c.meshtastic.tx_power_dbm = num(val).ok_or_else(bad)? as i8,
         ("mt", "hop") => c.meshtastic.hop_limit = num(val).ok_or_else(bad)? as u8,
         ("mt", "channel") => c.meshtastic.channel_name = alloc::string::String::from(if val == "-" { "" } else { val }),
+        ("mt", "mqtt") => c.meshtastic.ok_to_mqtt = matches!(val, "on" | "1"),
+        ("mc", "role") => c.meshcore.role = num(val).ok_or_else(bad)? as u8,
         ("mc", "freq") => c.meshcore.freq_khz = khz(val).ok_or_else(bad)?,
         ("mc", "bw") => c.meshcore.bandwidth_hz = khz(val).ok_or_else(bad)?,
         ("mc", "sf") => c.meshcore.spreading_factor = num(val).ok_or_else(bad)? as u8,
