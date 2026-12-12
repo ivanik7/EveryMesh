@@ -1,0 +1,79 @@
+app/lib/l10n/app_ru.arb
+  s_ad24b51d8cefa8::t_69efffa3b5f552 434-444
+app/lib/l10n/app_localizations_ru.dart
+  s_ad24b51d8cefa8::t_a75ece4ed0abe3 1579-1620
+app/test/radio_pages_test.dart
+  s_ad24b51d8cefa8::t_d386e3807cf2eb 286
+  s_ad24b51d8cefa8::t_16ee15d858b800 344-345
+  s_ad24b51d8cefa8::t_7eb0c3cf663c0b 2,24,33,307-327,333-343,346-374
+  s_ad24b51d8cefa8::t_5b0af46b544f3d 328-332
+app/lib/ui/meshcore_radio_page.dart
+  s_ad24b51d8cefa8::t_c6593147015fc7 5,7,11,27-39,44-45,56-57,64-65,73-93,254,274-295,297-345,348-351
+  s_ad24b51d8cefa8::t_0b9a4a7ce0e5ad 352
+  s_ad24b51d8cefa8::t_4abd990c091444 296
+app/lib/l10n/app_localizations.dart
+  s_ad24b51d8cefa8::t_a75ece4ed0abe3 2693-2758
+app/lib/l10n/app_en.arb
+  s_ad24b51d8cefa8::t_69efffa3b5f552 1061-1092
+app/lib/l10n/app_localizations_en.dart
+  s_ad24b51d8cefa8::t_a75ece4ed0abe3 1562-1600
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_26bd11768265cb 376-378,389-396,398,403,410,501-505,576-583
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "c66e42469e6a6384e5f1015394ec74dab3833877",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "unknown"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 104,
+          "output_tokens": 47332,
+          "cache_read_tokens": 12805589,
+          "cache_write_5m_tokens": 167110,
+          "cache_write_1h_tokens": 141968,
+          "assistant_messages": 52,
+          "turns": 1,
+          "ai_wall_ms": 197516,
+          "first_ts": "2026-12-12T18:58:35.035Z",
+          "last_ts": "2026-12-12T19:02:11.000Z",
+          "session_total_output_tokens": 2800452
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Agent",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 1055,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1545,
+          "call_output_tokens": 1176
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 25,
+          "result_chars": 94489,
+          "result_input_tokens": 48,
+          "result_cache_write_5m_tokens": 67329,
+          "result_cache_write_1h_tokens": 67661,
+          "call_output_tokens": 22138
+        }
+      ],
+      "accepted_lines": 410,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
