@@ -213,12 +213,3 @@ String invalidLinkReason(AppLocalizations l, sl.InvalidLink r) => switch (r.kind
 
 String radioSummary(AppLocalizations l, p.NodeInfo i) =>
     l.radioSummary((i.frequencyHz / 1e6).toStringAsFixed(3), '${i.bandwidthHz ~/ 1000}', '${i.spreadingFactor}', '${i.codingRate}', '${i.txPowerDbm}');
-
-/// Sample image names (bundled assets used when there is no gallery picker).
-String sampleImageName(AppLocalizations l, String asset) {
-  if (asset.contains('sunset')) return l.sampleSunset;
-  if (asset.contains('mountain')) return l.sampleMountain;
-  if (asset.contains('heart')) return l.sampleHeart;
-  if (asset.contains('robot')) return l.sampleRobot;
-  return asset.split('/').last;
-}
