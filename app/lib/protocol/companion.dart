@@ -49,16 +49,21 @@ enum Security {
   static Security fromCode(int v) => Security.values.firstWhere((s) => s.code == v, orElse: () => Security.none);
 }
 
+/// Radio mode. MeshStar native (wire value 0) is gone: the firmware treats
+/// 0 as scan, and so does the decoder.
 enum Mode {
-  native(0, 'MeshStar only'),
-  meshCore(1, 'MeshCore'),
-  meshtastic(2, 'Meshtastic'),
-  scan(3, 'All networks (scan)');
+  meshCore(1, 'MeshCore only'),
+  meshtastic(2, 'Meshtastic only'),
+  scan(3, 'Scan (both)');
 
   const Mode(this.code, this.label);
   final int code;
   final String label;
-  static Mode fromCode(int v) => Mode.values.firstWhere((m) => m.code == v, orElse: () => Mode.native);
+
+  /// Modes offered in the UI, in display order.
+  static const offered = [Mode.scan, Mode.meshCore, Mode.meshtastic];
+
+  static Mode fromCode(int v) => Mode.values.firstWhere((m) => m.code == v, orElse: () => Mode.scan);
 }
 
 enum Delivery { queued, sent, hopAcked, delivered, stored, failed }
@@ -203,11 +208,11 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, sendImage = 0x12, setProfilePhoto = 0x13;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, sendImage = 0x12, setProfilePhoto = 0x13, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16;
 }
 
 class Resp {
-  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, image = 0x8B, pong = 0x8D, end = 0x8F, error = 0xFF;
+  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, image = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, error = 0xFF;
 }
 
 /// Persistent node settings (role, profile and beacon interval apply after
@@ -441,6 +446,25 @@ class Reboot extends Request {
   Uint8List encode() => _W(Req.reboot).finish();
 }
 
+class GetIdentities extends Request {
+  @override
+  Uint8List encode() => _W(Req.getIdentities).finish();
+}
+
+/// Save Wi-Fi credentials on the node. Empty [ssid] turns Wi-Fi off.
+class SetWifi extends Request {
+  SetWifi(this.ssid, this.password);
+  SetWifi.off() : ssid = '', password = '';
+  final String ssid, password;
+  @override
+  Uint8List encode() => (_W(Req.setWifi)..str(ssid)..str(password)).finish();
+}
+
+class GetWifi extends Request {
+  @override
+  Uint8List encode() => _W(Req.getWifi).finish();
+}
+
 class Ping extends Request {
   Ping(this.n);
   final int n;
@@ -515,6 +539,14 @@ sealed class Response {
         return SettingsResponse(Settings(name: r.str(), role: r.u8(), profile: r.u8(), txPowerDbm: r.i8(), mode: Mode.fromCode(r.u8()), beaconIntervalS: r.u16()));
       case Resp.end:
         return EndResponse(r.u8());
+      case Resp.identities:
+        final pk = Uint8List.fromList(r.bytes());
+        return IdentitiesResponse(Identities(meshCorePublicKey: pk, meshCoreName: r.str(), meshtasticNum: r.u32(), meshtasticLong: r.str(), meshtasticShort: r.str()));
+      case Resp.wifi:
+        final st = r.u8();
+        final ssid = r.str();
+        final ip = Uint8List.fromList(r.bytes());
+        return WifiResponse(WifiStatus(state: WifiState.fromCode(st), ssid: ssid, ipv4: ip, rssiDbm: r.more ? r.i8() : 0));
       case Resp.pong:
         return Pong(r.u32());
       case Resp.error:
@@ -596,6 +628,55 @@ class TraceResponse extends Response {
 class SettingsResponse extends Response {
   SettingsResponse(this.settings);
   final Settings settings;
+}
+
+/// The node's own identities on the foreign networks (for QR sharing).
+class Identities {
+  Identities({required this.meshCorePublicKey, required this.meshCoreName, required this.meshtasticNum, required this.meshtasticLong, required this.meshtasticShort});
+  final Uint8List meshCorePublicKey;
+  final String meshCoreName;
+  final int meshtasticNum;
+  final String meshtasticLong, meshtasticShort;
+
+  String get meshCoreKeyHex => _hex(meshCorePublicKey);
+  /// Meshtastic user id, `!` + 8 lowercase hex digits.
+  String get meshtasticId => '!${meshtasticNum.toRadixString(16).padLeft(8, '0')}';
+}
+
+class IdentitiesResponse extends Response {
+  IdentitiesResponse(this.identities);
+  final Identities identities;
+}
+
+enum WifiState {
+  off(0, 'Off'),
+  connecting(1, 'Connecting'),
+  connected(2, 'Connected'),
+  failed(3, 'Failed');
+
+  const WifiState(this.code, this.label);
+  final int code;
+  final String label;
+  static WifiState fromCode(int v) => WifiState.values.firstWhere((s) => s.code == v, orElse: () => WifiState.failed);
+}
+
+class WifiStatus {
+  WifiStatus({required this.state, required this.ssid, required this.ipv4, required this.rssiDbm});
+  final WifiState state;
+  final String ssid;
+  /// 4 bytes when connected, else empty.
+  final Uint8List ipv4;
+  /// 0 = unknown.
+  final int rssiDbm;
+
+  String? get ip => ipv4.length == 4 ? ipv4.join('.') : null;
+  /// Base URL of the node's HTTP API, when connected.
+  String? get apiBase => state == WifiState.connected && ip != null ? 'http://$ip/' : null;
+}
+
+class WifiResponse extends Response {
+  WifiResponse(this.wifi);
+  final WifiStatus wifi;
 }
 
 class ErrorResponse extends Response {

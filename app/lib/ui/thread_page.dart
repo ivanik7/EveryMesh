@@ -29,7 +29,7 @@ class _ThreadPageState extends State<ThreadPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => store.markRead(t));
     final msgs = store.messagesOf(t.key);
     final target = t.target ?? p.NodeId.broadcast(t.proto);
-    final outSec = target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : p.Security.channel;
+    final outSec = target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel);
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
