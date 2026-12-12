@@ -491,6 +491,47 @@ fn finish(pkt: Packet, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterEr
     Ok(OutboundFrame { protocol: ProtocolId::MeshCore, bytes, profile: ctx.profile })
 }
 
+/// The ACK code a recipient will send back for a plain TXT_MSG we send
+/// (BaseChatMesh: SHA-256(timestamp | flags | text || sender pubkey)[..4]).
+pub fn expected_text_ack(timestamp: u32, attempt: u8, text: &str, sender_pubkey: &[u8; 32]) -> Option<[u8; 4]> {
+    let plain = messages::compose_text_plain(timestamp, messages::TXT_TYPE_PLAIN, attempt, text)?;
+    Some(crypto::ack_code(messages::ack_covered(&plain), sender_pubkey))
+}
+
+/// The ACK code carried by a received frame, if any: a plain ACK packet, or
+/// a PATH return addressed to us (encrypted with the shared secret of a
+/// known peer) whose extra is an ACK — what stock nodes answer a flood DM
+/// with (Mesh.cpp createPathReturn, extra_type PAYLOAD_TYPE_ACK).
+pub fn ack_in_frame(frame: &[u8], ctx: &ProtocolContext) -> Option<[u8; 4]> {
+    let pkt = Packet::parse(frame).ok()?;
+    match pkt.ptype {
+        PayloadType::Ack => <[u8; 4]>::try_from(pkt.payload.get(..4)?).ok(),
+        PayloadType::Path => {
+            let (dest, src, blob) = messages::split_datagram(&pkt.payload)?;
+            let local = ctx.local.as_ref()?;
+            let key = identity::signing_key_from_secret(&local.secret).ok()?;
+            if key.verifying_key().to_bytes()[0] != dest {
+                return None;
+            }
+            for (_, kb) in ctx.peer_keys.iter().filter(|(_, k)| k.len() == 32 && k[0] == src) {
+                let Ok(peer) = identity::verifying_key(kb) else { continue };
+                let secret = crypto::shared_secret(&key, &peer);
+                let Some(data) = crypto::mac_then_decrypt(&secret, blob) else { continue };
+                let path_len = *data.first()?;
+                let hash_size = ((path_len >> 6) + 1) as usize;
+                let k = 1 + hash_size * (path_len & 63) as usize;
+                let extra_type = *data.get(k)? & 0x0F;
+                if extra_type != PayloadType::Ack as u8 {
+                    return None;
+                }
+                return <[u8; 4]>::try_from(data.get(k + 1..k + 5)?).ok();
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 fn opaque(msg: &mut UnifiedMessage, reason: &str) {
     msg.content_type = ContentType::Opaque;
     opaque_keep_type(msg, reason);
@@ -880,6 +921,32 @@ mod tests {
         c.channels.push(public_channel());
         c.local = Some(local_identity_from_seed(&[0x42; 32], "Tester"));
         c
+    }
+
+    #[test]
+    fn expected_ack_matches_receiver_ack() {
+        // A sends a DM to B; B decrypts it and computes the ACK code it will
+        // send back. A's prediction must match it.
+        let a_id = local_identity_from_seed(&[0x11; 32], "A");
+        let b_id = local_identity_from_seed(&[0x22; 32], "B");
+        let pk = |id: &LocalProtocolIdentity| match &id.id { IdentityRef::MeshCore(MeshCoreId::PublicKey(k)) => *k, _ => panic!() };
+        let (a_pk, b_pk) = (pk(&a_id), pk(&b_id));
+        let mut ca = ProtocolContext::new(1000, 1_700_000_000, profiles::default_profile());
+        ca.local = Some(a_id.clone());
+        let mut m = UnifiedMessage::text(a_id.id.clone(), IdentityRef::MeshCore(MeshCoreId::PublicKey(b_pk)), ProtocolId::MeshCore, "hello ack");
+        m.timestamp = Some(1_700_000_123);
+        m.set_meta(meta::ATTEMPT, "1");
+        let frame = MeshCoreAdapter::new().encode(&m, &ca).unwrap().bytes;
+        let mut cb = ProtocolContext::new(1000, 1_700_000_000, profiles::default_profile());
+        cb.local = Some(b_id);
+        cb.peer_keys.push((IdentityRef::MeshCore(MeshCoreId::PublicKey(a_pk)), a_pk.to_vec()));
+        let got = MeshCoreAdapter::new().decode(&frame, &RxMeta::new(-80, 5.0, 0), &cb).unwrap();
+        assert_eq!(got.text_payload(), Some("hello ack"));
+        let want = expected_text_ack(1_700_000_123, 1, "hello ack", &a_pk).unwrap();
+        assert_eq!(got.meta(meta::ACK_CODE), Some(hex::encode(want).as_str()));
+        // A plain ACK frame carrying it is recognised.
+        let ack = router::ack_frame(want);
+        assert_eq!(ack_in_frame(&ack, &ca), Some(want));
     }
 
     #[test]
