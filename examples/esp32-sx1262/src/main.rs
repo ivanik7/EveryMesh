@@ -178,6 +178,45 @@ fn save_peers(flash: &mut FlashStorage, keys: &[[u8; 32]]) {
     }
 }
 
+/// Meshtastic PKI keys of other nodes (learned from their NodeInfo), so
+/// PKI direct messages still work after a reboot. Own sector:
+/// "MTK1" | count:u8 | count x (node num u32le, 32-byte key).
+const MT_PEERS_ADDR: u32 = 0x7F_D000;
+const MT_PEERS_MAGIC: &[u8; 4] = b"MTK1";
+
+fn load_mt_peers(flash: &mut FlashStorage) -> Vec<(u32, [u8; 32])> {
+    let mut head = [0u8; 5];
+    let mut out = Vec::new();
+    if flash.read(MT_PEERS_ADDR, &mut head).is_ok() && &head[..4] == MT_PEERS_MAGIC {
+        let n = (head[4] as usize).min(64);
+        let mut buf = alloc::vec![0u8; n * 36];
+        if flash.read(MT_PEERS_ADDR + 5, &mut buf).is_ok() {
+            for c in buf.chunks_exact(36) {
+                let num = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+                let mut k = [0u8; 32];
+                k.copy_from_slice(&c[4..]);
+                out.push((num, k));
+            }
+        }
+    }
+    out
+}
+
+fn save_mt_peers(flash: &mut FlashStorage, keys: &[(u32, [u8; 32])]) {
+    let n = keys.len().min(64);
+    let mut buf = alloc::vec![0u8; 5 + n * 36];
+    buf[..4].copy_from_slice(MT_PEERS_MAGIC);
+    buf[4] = n as u8;
+    for (i, (num, k)) in keys[keys.len() - n..].iter().enumerate() {
+        let o = 5 + i * 36;
+        buf[o..o + 4].copy_from_slice(&num.to_le_bytes());
+        buf[o + 4..o + 36].copy_from_slice(k);
+    }
+    if let Err(e) = flash.write(MT_PEERS_ADDR, &buf) {
+        log::warn!("meshtastic keys save failed {:?}", e);
+    }
+}
+
 /// Screen auto-off timeout (own record, settings has no spare byte):
 /// "MSD1" | seconds:u16le (0 = never). Missing record = `SCREEN_TIMEOUT_DEFAULT_S`.
 const SCREEN_ADDR: u32 = SEED_ADDR + 0x380;
@@ -489,6 +528,14 @@ fn main() -> ! {
     }
     compat.peers_dirty = false;
     println!("MeshCore: {} peer keys loaded", peers.len());
+    let mt_peers = load_mt_peers(&mut flash);
+    for (n, k) in mt_peers.iter() {
+        compat.add_meshtastic_peer(*n, k);
+    }
+    compat.mt_peers_dirty = false;
+    let mpk = compat.meshtastic_public_key();
+    println!("Meshtastic: !{:08x}, PKI key {:02x}{:02x}{:02x}{:02x}.., {} peer keys loaded", compat.meshtastic_num(), mpk[0], mpk[1], mpk[2], mpk[3], mt_peers.len());
+    let mut last_mt_peers_save = 0u64;
     let mut last_peers_save = 0u64;
     let (rep_mt, rep_mc) = load_repeat(&mut flash);
     compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, rep_mt);
@@ -793,6 +840,13 @@ fn main() -> ! {
             let keys = compat.meshcore_peers();
             save_peers(&mut flash, &keys);
             println!("MeshCore: {} peer keys saved", keys.len());
+        }
+        if compat.mt_peers_dirty && now.saturating_sub(last_mt_peers_save) >= PEERS_SAVE_MIN_INTERVAL_MS {
+            compat.mt_peers_dirty = false;
+            last_mt_peers_save = now;
+            let keys = compat.meshtastic_peers();
+            save_mt_peers(&mut flash, &keys);
+            println!("Meshtastic: {} peer keys saved", keys.len());
         }
         // Announcements (Meshtastic NodeInfo, MeshCore advert) for the
         // networks we are on, never in the middle of a reception.
@@ -1250,6 +1304,16 @@ fn main() -> ! {
                 for fs in sends {
                     let mut r = [0u8; 32];
                     lbt_rng.fill_bytes(&mut r);
+                    // Unknown PKI key: send our NodeInfo asking for theirs first,
+                    // like stock nodes; this DM goes out channel-encrypted.
+                    if let meshstar_protocols::model::IdentityRef::Meshtastic(n) = fs.to {
+                        if !compat.has_meshtastic_peer(n) {
+                            if let Some(f) = compat.meshtastic_nodeinfo_to(n, true, now, r) {
+                                txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: None, what: "nodeinfo request" });
+                            }
+                            r.rotate_left(12);
+                        }
+                    }
                     match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now, r) {
                         // Reported to the app once it is on air.
                         Ok(f) => txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: Some(fs.handle), what: "text" }),

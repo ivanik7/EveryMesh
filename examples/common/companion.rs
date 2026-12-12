@@ -86,6 +86,7 @@ impl Companion {
             meshtastic_num: compat.meshtastic_num(),
             meshtastic_long: String::from(compat.meshtastic_long_name()),
             meshtastic_short: String::from(compat.meshtastic_short_name()),
+            meshtastic_public_key: compat.meshtastic_public_key().to_vec(),
         });
     }
 

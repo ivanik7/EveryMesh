@@ -523,7 +523,10 @@ sealed class Response {
         return EndResponse(r.u8());
       case Resp.identities:
         final pk = Uint8List.fromList(r.bytes());
-        return IdentitiesResponse(Identities(meshCorePublicKey: pk, meshCoreName: r.str(), meshtasticNum: r.u32(), meshtasticLong: r.str(), meshtasticShort: r.str()));
+        final mcName = r.str(), mtNum = r.u32(), mtLong = r.str(), mtShort = r.str();
+        // Trailing Meshtastic PKI key (absent from older firmware).
+        final mtPk = r.p < r.d.length ? Uint8List.fromList(r.bytes()) : Uint8List(0);
+        return IdentitiesResponse(Identities(meshCorePublicKey: pk, meshCoreName: mcName, meshtasticNum: mtNum, meshtasticLong: mtLong, meshtasticShort: mtShort, meshtasticPublicKey: mtPk));
       case Resp.wifi:
         final st = r.u8();
         final ssid = r.str();
@@ -612,7 +615,9 @@ class SettingsResponse extends Response {
 
 /// The node's own identities on the foreign networks (for QR sharing).
 class Identities {
-  Identities({required this.meshCorePublicKey, required this.meshCoreName, required this.meshtasticNum, required this.meshtasticLong, required this.meshtasticShort});
+  Identities({required this.meshCorePublicKey, required this.meshCoreName, required this.meshtasticNum, required this.meshtasticLong, required this.meshtasticShort, Uint8List? meshtasticPublicKey}) : meshtasticPublicKey = meshtasticPublicKey ?? Uint8List(0);
+  /// Meshtastic PKI (X25519) public key; empty on firmware without PKI.
+  final Uint8List meshtasticPublicKey;
   final Uint8List meshCorePublicKey;
   final String meshCoreName;
   final int meshtasticNum;

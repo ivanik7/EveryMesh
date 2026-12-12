@@ -37,7 +37,7 @@ class _MyQrPageState extends State<MyQrPage> {
     if (id != null) {
       contact = _net == p.Proto.meshCore
           ? (id.meshCorePublicKey.length == 32 ? sl.SharedContact.meshCore(name: id.meshCoreName, publicKey: id.meshCorePublicKey) : null)
-          : sl.SharedContact.meshtastic(nodeNum: id.meshtasticNum, name: id.meshtasticLong, shortName: id.meshtasticShort);
+          : sl.SharedContact.meshtastic(nodeNum: id.meshtasticNum, name: id.meshtasticLong, shortName: id.meshtasticShort, publicKey: id.meshtasticPublicKey.length == 32 ? id.meshtasticPublicKey : null);
     }
     final link = contact?.toLink();
     final l = context.l10n;
