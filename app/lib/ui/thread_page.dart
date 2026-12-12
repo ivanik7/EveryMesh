@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
+import 'trace_ui.dart';
 import 'widgets.dart';
 
 class ThreadPage extends StatefulWidget {
@@ -39,8 +40,12 @@ class _ThreadPageState extends State<ThreadPage> {
             Text('${t.proto.localized(l)} · ${outSec.longLabel(l)}', style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
           ])),
           SecurityChip(outSec),
-          const SizedBox(width: 12),
+          const SizedBox(width: 4),
         ]),
+        actions: [
+          if (t.channel == null && canTraceForeign(t.target))
+            IconButton(tooltip: l.traceRoute, icon: const Icon(Icons.route_outlined), onPressed: () => startTrace(context, t.target!, t.title)),
+        ],
       ),
       body: Column(children: [
         Expanded(
@@ -165,6 +170,19 @@ class _Bubble extends StatelessWidget {
                 SizedBox(width: 120, child: Text(k, style: Theme.of(context).textTheme.bodySmall)),
                 Expanded(child: SelectableText(v)),
               ]),
+            ),
+          if (!m.mine && canTraceForeign(m.from))
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  startTrace(nav.context, m.from!, m.fromName.isNotEmpty ? m.fromName : m.from!.short);
+                },
+                icon: const Icon(Icons.route_outlined),
+                label: Text(l.traceToSender),
+              ),
             ),
           if (!m.mine && m.from?.proto == p.Proto.meshStar)
             Padding(

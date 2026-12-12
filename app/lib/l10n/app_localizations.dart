@@ -1730,6 +1730,198 @@ abstract class AppLocalizations {
   /// **'Turn off'**
   String get turnOff;
 
+  /// No description provided for @repeaterSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater'**
+  String get repeaterSection;
+
+  /// No description provided for @repeaterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Relaying other nodes\' packets. Saved on the node.'**
+  String get repeaterHint;
+
+  /// No description provided for @repeatMeshtastic.
+  ///
+  /// In en, this message translates to:
+  /// **'Meshtastic relaying'**
+  String get repeatMeshtastic;
+
+  /// No description provided for @repeatMeshCore.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore relaying'**
+  String get repeatMeshCore;
+
+  /// MeshCore setting name txdelay, kept as in the stock repeater CLI
+  ///
+  /// In en, this message translates to:
+  /// **'txdelay (flood): {value}'**
+  String repeatMcTxDelay(String value);
+
+  /// No description provided for @repeatMcTxDelayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Random wait before relaying a flood packet, in units of its airtime. Stock: 0.5.'**
+  String get repeatMcTxDelayHint;
+
+  /// MeshCore setting name direct.txdelay, kept as in the stock repeater CLI
+  ///
+  /// In en, this message translates to:
+  /// **'direct.txdelay: {value}'**
+  String repeatMcDirectTxDelay(String value);
+
+  /// No description provided for @repeatMcDirectTxDelayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The same for packets with a known route. Stock: 0.2.'**
+  String get repeatMcDirectTxDelayHint;
+
+  /// No description provided for @repeatDelayNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Larger values reduce collisions in dense meshes but slow delivery down.'**
+  String get repeatDelayNote;
+
+  /// No description provided for @repeatMtDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Meshtastic delay: ×{value}'**
+  String repeatMtDelay(String value);
+
+  /// No description provided for @repeatMtDelayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Multiplier of the stock Meshtastic contention window before relaying (1.0 = as stock Meshtastic).'**
+  String get repeatMtDelayHint;
+
+  /// No description provided for @repeatStats.
+  ///
+  /// In en, this message translates to:
+  /// **'Relayed {sent} · dropped {dropped} · airtime {airtime}‰'**
+  String repeatStats(String sent, String dropped, String airtime);
+
+  /// No description provided for @repeatLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading repeater settings…'**
+  String get repeatLoading;
+
+  /// No description provided for @repeatDefaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock values'**
+  String get repeatDefaults;
+
+  /// No description provided for @repeatSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save repeater settings'**
+  String get repeatSave;
+
+  /// No description provided for @repeatSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater settings saved'**
+  String get repeatSaved;
+
+  /// No description provided for @traceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Trace to {name}'**
+  String traceTitle(String name);
+
+  /// No description provided for @tracePathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Route (hex hashes, comma-separated)'**
+  String get tracePathLabel;
+
+  /// No description provided for @tracePathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore repeater hashes of the whole round trip, as in the stock trace command: there, the node, and back.'**
+  String get tracePathHint;
+
+  /// No description provided for @tracePathFromVia.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefilled from the repeaters of its last message ({via}).'**
+  String tracePathFromVia(String via);
+
+  /// No description provided for @tracePathDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'No repeaters known: traced as a direct neighbour.'**
+  String get tracePathDirect;
+
+  /// No description provided for @tracePathInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 1-byte hex hashes separated by commas, e.g. a1,7e,a1'**
+  String get tracePathInvalid;
+
+  /// No description provided for @traceStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Trace'**
+  String get traceStart;
+
+  /// No description provided for @traceWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the answer (up to 30 s)…'**
+  String get traceWaiting;
+
+  /// No description provided for @traceNoReply.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer'**
+  String get traceNoReply;
+
+  /// No description provided for @traceNoReplyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The trace did not come back within 30 s: the node or a repeater on the route is out of reach.'**
+  String get traceNoReplyHint;
+
+  /// No description provided for @traceTowards.
+  ///
+  /// In en, this message translates to:
+  /// **'There'**
+  String get traceTowards;
+
+  /// No description provided for @traceBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get traceBack;
+
+  /// No description provided for @traceNoRelays.
+  ///
+  /// In en, this message translates to:
+  /// **'direct, no relays'**
+  String get traceNoRelays;
+
+  /// No description provided for @traceSnr.
+  ///
+  /// In en, this message translates to:
+  /// **'SNR {db} dB'**
+  String traceSnr(String db);
+
+  /// No description provided for @traceRtt.
+  ///
+  /// In en, this message translates to:
+  /// **'Round trip: {ms} ms'**
+  String traceRtt(String ms);
+
+  /// No description provided for @traceNeedsLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the node to trace.'**
+  String get traceNeedsLink;
+
   /// No description provided for @notifChannelName.
   ///
   /// In en, this message translates to:
