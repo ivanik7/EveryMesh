@@ -58,3 +58,27 @@ RepeatConfig = flags:u8 (bit0 Meshtastic repeat on, bit1 MeshCore repeat on), mc
 (multiplier of the stock Meshtastic contention-window delay, 100 = stock). snr_q = SNR in quarter dB, i8::MIN = unknown.
 MeshCore hop ids are NodeId::MeshCore(vec![hash]) (1-byte prefixes). Meshtastic hop ids NodeId::Meshtastic(num).
 Timeout for a trace: 30 s → TRACE_RESULT reached=0.
+
+## Radio / network settings (round 3)
+
+Companion frames (codec done + tested in crates/meshstar-companion: Request::GetRadio/SetRadio, Response::Radio,
+RadioConfig { meshtastic: MeshtasticRadio, meshcore: MeshCoreRadio, mt_effective_* }):
+
+| dir | type | name | payload |
+|---|---|---|---|
+| app→node | 0x1B | GET_RADIO | → RADIO |
+| app→node | 0x1C | SET_RADIO | RadioConfig → RADIO (effective values) or ERROR (invalid) |
+| node→app | 0x94 | RADIO | RadioConfig |
+
+RadioConfig wire order: MT region u8, use_preset u8, preset u8, bandwidth_hz u32, sf u8, cr u8 (5..8), channel_num u16
+(1-based slot, 0 = name hash), override_freq_khz u32 (0 = computed), tx_power_dbm i8 (0 = region limit), hop_limit u8,
+channel_name str ("" = preset name), psk bytes (0 none / 1 = default key index / 16|32 AES);
+MC freq_khz u32, bandwidth_hz u32, sf u8, cr u8, tx_power_dbm i8, channels n:u8 × (name str, secret bytes 16|32);
+then mt_effective_freq_khz u32, mt_effective_bandwidth_hz u32, mt_effective_sf u8, mt_effective_cr u8 (node-computed,
+ignored on SET).
+Enums are Meshtastic config.proto numbers (RegionCode: UNSET 0, US 1, EU_433 2, EU_868 3, CN 4, JP 5, ANZ 6, KR 7, TW 8,
+RU 9, IN 10, NZ_865 11, TH 12, LORA_24 13, UA_433 14, UA_868 15, MY_433 16, MY_919 17, SG_923 18, PH_433 19, PH_868 20,
+PH_915 21, ANZ_433 22, KZ_433 23, KZ_863 24, NP_865 25, BR_902 26; ModemPreset: LONG_FAST 0, LONG_SLOW 1, MEDIUM_SLOW 3,
+MEDIUM_FAST 4, SHORT_SLOW 5, SHORT_FAST 6, LONG_MODERATE 7, SHORT_TURBO 8, LONG_TURBO 9).
+Current Regional defaults: MT region RU(9), LongFast, channel_num 2 → 869.075 MHz, 20 dBm, hop 3, name "", psk [1];
+MC 869618 kHz, 62.5 kHz, SF8, CR 4/6 (6), 20 dBm, channels [Public 8b3387e9c5cdea6ac9e5edbaa115cd72].
