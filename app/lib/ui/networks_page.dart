@@ -11,12 +11,13 @@ class NetworksPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
-    final mode = store.status?.mode ?? p.Mode.native;
+    final mode = store.status?.mode ?? p.Mode.scan;
+    final networks = store.visibleNetworks;
     return ListView(padding: const EdgeInsets.all(12), children: [
       Text('Networks heard', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
-      if (store.networks.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('Nothing yet. Switch the radio to "All networks" below to hear Meshtastic and MeshCore too.')),
-      for (final n in store.networks)
+      if (networks.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('Nothing heard yet. In "Scan (both)" the node listens to MeshCore and Meshtastic in turn.')),
+      for (final n in networks)
         Card(
           child: ListTile(
             leading: ProtoBadge(n.proto),
@@ -28,21 +29,20 @@ class NetworksPage extends StatelessWidget {
       const SizedBox(height: 20),
       Text('Radio mode', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
-      Text('One radio, three networks: in "All networks" the node stays on MeshStar and probes Meshtastic and MeshCore between frames.', style: Theme.of(context).textTheme.bodySmall),
+      Text('One radio, two networks: in "Scan (both)" the node time-shares MeshCore and Meshtastic.', style: Theme.of(context).textTheme.bodySmall),
       const SizedBox(height: 8),
       RadioGroup<p.Mode>(
         groupValue: mode,
         onChanged: store.link.state.name == 'connected' ? (v) => store.setMode(v!) : (_) {},
         child: Column(children: [
-          for (final m in p.Mode.values)
+          for (final m in p.Mode.offered)
             RadioListTile<p.Mode>(
               value: m,
               title: Text(m.label),
               subtitle: Text(switch (m) {
-                p.Mode.native => 'ZRP routing, E2E sessions, store-and-forward',
                 p.Mode.meshCore => '869.618 MHz · BW62.5 · SF8 · CR4/6 · Public (Регион)',
                 p.Mode.meshtastic => '869.075 MHz · LongFast (SF11) · default key (Регион)',
-                p.Mode.scan => 'All three: MeshStar + MeshCore reliably, Meshtastic best-effort (one radio)',
+                p.Mode.scan => 'MeshCore + Meshtastic, time-shared on one radio',
               }),
             ),
         ]),
@@ -56,7 +56,7 @@ class NetworksPage extends StatelessWidget {
       const SizedBox(height: 20),
       Text('Security boundary', style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
-      const Text('MeshStar traffic is end-to-end encrypted with per-node Noise XX sessions (forward secrecy). Meshtastic and MeshCore channel traffic is protected only by a shared key that every member of the channel has; the app labels each message accordingly and never presents foreign nodes as MeshStar identities.', style: TextStyle(fontSize: 13)),
+      const Text('Meshtastic LongFast and MeshCore Public channel traffic is protected only by a shared key that every member of the channel has. MeshCore direct messages use per-node keys. Each message is labelled accordingly.', style: TextStyle(fontSize: 13)),
     ]);
   }
 }
