@@ -1,0 +1,74 @@
+docs/MGN_EXTENSIONS.md
+  s_ad24b51d8cefa8::t_6f67396db23d3a 113-127
+examples/common/companion.rs
+  s_ad24b51d8cefa8::t_6f67396db23d3a 38-41,296-303,450-452
+crates/meshstar-companion/src/lib.rs
+  s_ad24b51d8cefa8::t_414896dc76e3a6 317-340,462-463,523-524,546,614-619,747-751,914-919,966-967,1142-1146,1269,1438-1440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "e02d3404166be6c5532fd02f4583ac424c3f9f97",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 78,
+          "output_tokens": 31642,
+          "cache_read_tokens": 23311508,
+          "cache_write_5m_tokens": 5872,
+          "cache_write_1h_tokens": 32326,
+          "assistant_messages": 35,
+          "turns": 3,
+          "ai_wall_ms": 128374,
+          "first_ts": "2026-12-12T18:32:26.247Z",
+          "last_ts": "2026-12-12T18:36:50.091Z",
+          "session_total_output_tokens": 2598910
+        }
+      ],
+      "tools": [
+        {
+          "tool": "AskUserQuestion",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 509,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1843,
+          "call_output_tokens": 1574
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 11,
+          "result_chars": 7983,
+          "result_input_tokens": 22,
+          "result_cache_write_5m_tokens": 2452,
+          "result_cache_write_1h_tokens": 8825,
+          "call_output_tokens": 8514
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 1321
+        }
+      ],
+      "accepted_lines": 87,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
