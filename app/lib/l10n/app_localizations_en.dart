@@ -1240,6 +1240,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get mtOkToMqtt => 'OK to MQTT';
+
+  @override
+  String get mtOkToMqttHint =>
+      'Allow MQTT gateways to upload my messages to the internet';
+
+  @override
   String get mtPsk => 'Encryption key (PSK)';
 
   @override
@@ -1424,6 +1431,28 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get mcOverlapHint =>
       'With stock settings Meshtastic EU_868 LongFast and MeshCore 869.618 MHz overlap: in scan mode move one of the networks to another frequency.';
+
+  @override
+  String get mcRole => 'Node role';
+
+  @override
+  String get mcRoleChat => 'Client (chat)';
+
+  @override
+  String get mcRoleRepeater => 'Repeater';
+
+  @override
+  String get mcRoleRoom => 'Room server';
+
+  @override
+  String get mcRoleSensor => 'Sensor';
+
+  @override
+  String get mcRoleHint =>
+      'The role is only what other MeshCore nodes see in our adverts. Keep \"Client (chat)\" on a chat node even if it relays, so MeshCore routing is not confused. Relaying itself is switched in Settings → Repeater.';
+
+  @override
+  String get mcRoleOpenRepeater => 'Repeater settings';
 
   @override
   String mcChannelsMax(String max) {

@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/radio_tables.dart';
 import 'radio_common.dart';
+import 'repeater_section.dart';
 
 /// Settings → MeshCore network: radio parameters like the official MeshCore
 /// app (frequency, bandwidth, SF, CR, power, suggested presets) and the
@@ -181,6 +182,32 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
         label: l.dbm('${k.txPowerDbm}'),
         onChanged: (v) => setState(() => k.txPowerDbm = v.round()),
       ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<int>(
+        key: ValueKey('mc-role-${k.role}'),
+        initialValue: k.role,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: l.mcRole),
+        items: intItems(const [p.mcRoleChat, p.mcRoleRepeater, p.mcRoleRoom, p.mcRoleSensor], k.role, (v) => mcRoleName(l, v)),
+        onChanged: (v) => setState(() => k.role = v ?? k.role),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.info_outline, size: 16),
+          const SizedBox(width: 6),
+          Expanded(child: Text(l.mcRoleHint, style: tt.bodySmall)),
+        ]),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const ValueKey('mc-role-repeater-link'),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RepeaterSettingsPage())),
+          icon: const Icon(Icons.cell_tower),
+          label: Text(l.mcRoleOpenRepeater),
+        ),
+      ),
       RadioSectionTitle(l.mcChannels),
       if (k.channels.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l.mcChannelsEmpty, style: tt.bodyMedium)),
       for (var i = 0; i < k.channels.length; i++)
@@ -200,6 +227,28 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
       ]),
     ];
   }
+}
+
+/// Label of a MeshCore advertised role (`ADV_TYPE_*`).
+String mcRoleName(AppLocalizations l, int role) => switch (role) {
+  p.mcRoleChat => l.mcRoleChat,
+  p.mcRoleRepeater => l.mcRoleRepeater,
+  p.mcRoleRoom => l.mcRoleRoom,
+  p.mcRoleSensor => l.mcRoleSensor,
+  _ => l.mcTypeOther('$role'),
+};
+
+/// Settings → Repeater on its own screen (opened from the node role hint).
+class RepeaterSettingsPage extends StatelessWidget {
+  const RepeaterSettingsPage({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(context.l10n.repeaterSection)),
+    body: const SingleChildScrollView(
+      padding: EdgeInsets.symmetric(horizontal: 16),
+      child: RepeaterSection(initiallyExpanded: true),
+    ),
+  );
 }
 
 /// Add / edit a MeshCore channel: name + secret (hex or base64), random key,

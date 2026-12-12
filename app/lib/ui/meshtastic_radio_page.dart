@@ -221,6 +221,14 @@ class _MeshtasticRadioPageState extends RadioPageState<MeshtasticRadioPage> {
         validator: (v) => v == null || v < 1 || v > mtHopMax ? l.mtHopInvalid('$mtHopMax') : null,
         onChanged: (v) => setState(() => m.hopLimit = v ?? m.hopLimit),
       ),
+      SwitchListTile(
+        key: const ValueKey('mt-ok-to-mqtt'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(l.mtOkToMqtt),
+        subtitle: Text(l.mtOkToMqttHint),
+        value: m.okToMqtt,
+        onChanged: (v) => setState(() => m.okToMqtt = v),
+      ),
       RadioSectionTitle(l.mtChannelSection),
       TextFormField(
         controller: _name,

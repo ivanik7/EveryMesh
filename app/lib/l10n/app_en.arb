@@ -871,6 +871,8 @@
       }
     }
   },
+  "mtOkToMqtt": "OK to MQTT",
+  "mtOkToMqttHint": "Allow MQTT gateways to upload my messages to the internet",
   "mtPsk": "Encryption key (PSK)",
   "mtPskDefault": "Default key (AQ==)",
   "mtPskNone": "No encryption",
@@ -962,6 +964,13 @@
     }
   },
   "mcOverlapHint": "With stock settings Meshtastic EU_868 LongFast and MeshCore 869.618 MHz overlap: in scan mode move one of the networks to another frequency.",
+  "mcRole": "Node role",
+  "mcRoleChat": "Client (chat)",
+  "mcRoleRepeater": "Repeater",
+  "mcRoleRoom": "Room server",
+  "mcRoleSensor": "Sensor",
+  "mcRoleHint": "The role is only what other MeshCore nodes see in our adverts. Keep \"Client (chat)\" on a chat node even if it relays, so MeshCore routing is not confused. Relaying itself is switched in Settings → Repeater.",
+  "mcRoleOpenRepeater": "Repeater settings",
   "mcChannelsMax": "At most {max} channels",
   "@mcChannelsMax": {
     "placeholders": {
