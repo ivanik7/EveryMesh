@@ -26,22 +26,6 @@ Build: `flutter build apk --release --target-platform android-arm`
 (or `android-arm64`); minSdk 23. On Android < 12 location services must be
 on for BLE scanning (Android's rule, not ours).
 
-## Enabling gallery photo picking (online build)
-
-The offline build ships without `image_picker` (its Android build needs
-Kotlin/AGP artifacts a fully offline machine cannot download), so images are
-picked from bundled samples. To pick real gallery photos on a machine with
-internet:
-
-1. `pubspec.yaml` → `dependencies:` add `image_picker: ^1.1.2`, then
-   `flutter pub get`.
-2. `lib/protocol/gallery_stub.dart` → set `galleryAvailable = true` and make
-   `pickThumbnail()` call `image_picker` (the exact snippet is in that file's
-   doc comment).
-
-Nothing else changes: encode, send, receive, display and profile photos
-already work.
-
 ## Map
 
 Online, OpenStreetMap tiles load and are cached to disk (`path_provider`) so

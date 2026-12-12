@@ -181,9 +181,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get previewImage => '📷 image';
-
-  @override
   String get threadGone => 'This conversation no longer exists.';
 
   @override
@@ -192,38 +189,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get attachImageTooltip => 'Send an image';
-
-  @override
   String get sendTooltip => 'Send';
-
-  @override
-  String get threadImagesMeshStarOnly =>
-      'Images work on MeshStar only (E2E). Meshtastic and MeshCore channels carry text.';
-
-  @override
-  String threadSendingThumb(String size) {
-    return 'Sending $size B thumbnail…';
-  }
-
-  @override
-  String get threadPickImage => 'Pick an image to send as a ~40×40 thumbnail';
-
-  @override
-  String get threadGalleryNote =>
-      '(Picking from the gallery needs an online build, see app/README)';
-
-  @override
-  String get sampleSunset => 'Sunset';
-
-  @override
-  String get sampleMountain => 'Mountain';
-
-  @override
-  String get sampleHeart => 'Heart';
-
-  @override
-  String get sampleRobot => 'Robot';
 
   @override
   String get detailsFrom => 'From';
@@ -1056,9 +1022,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String logFailed(String what, String error) {
     return '$what: $error';
   }
-
-  @override
-  String get logImagesMeshStarOnly => 'images are a MeshStar feature';
 
   @override
   String logSendFailed(String error) {

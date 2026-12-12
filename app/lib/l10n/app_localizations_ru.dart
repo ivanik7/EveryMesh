@@ -183,9 +183,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get previewImage => '📷 изображение';
-
-  @override
   String get threadGone => 'Этой переписки больше нет.';
 
   @override
@@ -194,39 +191,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get attachImageTooltip => 'Отправить изображение';
-
-  @override
   String get sendTooltip => 'Отправить';
-
-  @override
-  String get threadImagesMeshStarOnly =>
-      'Изображения работают только в MeshStar (E2E). В Meshtastic и MeshCore — только текст.';
-
-  @override
-  String threadSendingThumb(String size) {
-    return 'Отправка миниатюры ($size Б)…';
-  }
-
-  @override
-  String get threadPickImage =>
-      'Выберите изображение: оно уйдёт миниатюрой ~40×40';
-
-  @override
-  String get threadGalleryNote =>
-      '(Выбор из галереи доступен в онлайн-сборке, см. app/README)';
-
-  @override
-  String get sampleSunset => 'Закат';
-
-  @override
-  String get sampleMountain => 'Горы';
-
-  @override
-  String get sampleHeart => 'Сердце';
-
-  @override
-  String get sampleRobot => 'Робот';
 
   @override
   String get detailsFrom => 'От';
@@ -1076,9 +1041,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String logFailed(String what, String error) {
     return '$what: $error';
   }
-
-  @override
-  String get logImagesMeshStarOnly => 'изображения есть только в MeshStar';
 
   @override
   String logSendFailed(String error) {

@@ -85,7 +85,6 @@
       }
     }
   },
-  "previewImage": "📷 image",
   "threadGone": "This conversation no longer exists.",
   "threadHint": "Message {title}…",
   "@threadHint": {
@@ -95,23 +94,7 @@
       }
     }
   },
-  "attachImageTooltip": "Send an image",
   "sendTooltip": "Send",
-  "threadImagesMeshStarOnly": "Images work on MeshStar only (E2E). Meshtastic and MeshCore channels carry text.",
-  "threadSendingThumb": "Sending {size} B thumbnail…",
-  "@threadSendingThumb": {
-    "placeholders": {
-      "size": {
-        "type": "String"
-      }
-    }
-  },
-  "threadPickImage": "Pick an image to send as a ~40×40 thumbnail",
-  "threadGalleryNote": "(Picking from the gallery needs an online build, see app/README)",
-  "sampleSunset": "Sunset",
-  "sampleMountain": "Mountain",
-  "sampleHeart": "Heart",
-  "sampleRobot": "Robot",
   "detailsFrom": "From",
   "detailsPath": "Path",
   "pathDirect": "Direct (heard from the sender)",
@@ -750,7 +733,6 @@
       }
     }
   },
-  "logImagesMeshStarOnly": "images are a MeshStar feature",
   "logSendFailed": "send failed: {error}",
   "@logSendFailed": {
     "placeholders": {

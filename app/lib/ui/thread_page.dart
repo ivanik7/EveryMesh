@@ -4,8 +4,6 @@ import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
-import '../protocol/gallery_stub.dart' as gallery;
-import '../protocol/thumb.dart' as th;
 import '../state/store.dart';
 import 'widgets.dart';
 
@@ -70,7 +68,6 @@ class _ThreadPageState extends State<ThreadPage> {
                   decoration: InputDecoration(hintText: l.threadHint(t.title), hintMaxLines: 1, border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                 ),
               ),
-              IconButton(tooltip: l.attachImageTooltip, onPressed: () => _attach(store, t), icon: const Icon(Icons.add_photo_alternate_outlined)),
               IconButton.filled(tooltip: l.sendTooltip, onPressed: () => _send(store, t), icon: const Icon(Icons.send)),
             ]),
           ),
@@ -84,41 +81,6 @@ class _ThreadPageState extends State<ThreadPage> {
     if (text.isEmpty) return;
     _ctl.clear();
     store.sendText(t, text);
-  }
-
-  Future<void> _attach(Store store, Thread t) async {
-    final l = context.l10n;
-    if ((t.target?.proto ?? p.Proto.meshStar) != p.Proto.meshStar) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.threadImagesMeshStarOnly)));
-      return;
-    }
-    if (gallery.galleryAvailable) {
-      final bytes = await gallery.pickThumbnail();
-      if (bytes == null) return;
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.threadSendingThumb('${bytes.length}'))));
-      await store.sendImage(t, bytes);
-      return;
-    }
-    final asset = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 4), child: Text(l.threadPickImage, textAlign: TextAlign.center)),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(l.threadGalleryNote, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.white54))),
-        const SizedBox(height: 8),
-        Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-          for (final (path, _) in th.sampleImages)
-            InkWell(onTap: () => Navigator.pop(context, path), child: Column(mainAxisSize: MainAxisSize.min, children: [Image.asset(path, width: 72, height: 72), Text(sampleImageName(l, path))])),
-        ]),
-        const SizedBox(height: 20),
-      ]),
-    );
-    if (asset == null) return;
-    final thumb = await th.encodeFromAsset(asset, edge: 40);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.threadSendingThumb('${thumb.length}'))));
-    await store.sendImage(t, thumb);
   }
 }
 
@@ -153,7 +115,6 @@ class _Bubble extends StatelessWidget {
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.only(topLeft: const Radius.circular(16), topRight: const Radius.circular(16), bottomLeft: Radius.circular(m.mine ? 16 : 4), bottomRight: Radius.circular(m.mine ? 4 : 16))),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (showSender && !m.mine) Text(m.fromName.isNotEmpty ? m.fromName : (m.from?.short ?? ''), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: protoColor(m.from?.proto ?? p.Proto.unknown))),
-          if (m.image != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: ClipRRect(borderRadius: BorderRadius.circular(8), child: th.ThumbView(m.image!, size: 160))),
           if (m.text.isNotEmpty) Text(m.text, style: const TextStyle(fontSize: 15)),
           const SizedBox(height: 4),
           // Wrap, not Row: localized meta (hops, error reason) may not fit.
