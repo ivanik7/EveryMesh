@@ -1,0 +1,86 @@
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_88ff0497a51b37 486-492,614-625,789-795
+  s_ad24b51d8cefa8::t_f6ad83a13dd3b1 604-613,626
+  s_ad24b51d8cefa8::t_efe93e07a1638f 144-180,1223-1227
+examples/common/ui.rs
+  s_ad24b51d8cefa8::t_f6ad83a13dd3b1 699-701,756-759
+examples/common/companion.rs
+  s_ad24b51d8cefa8::t_efe93e07a1638f 32-33,250-254,256
+  s_ad24b51d8cefa8::t_88ff0497a51b37 255
+crates/meshstar-companion/src/lib.rs
+  s_ad24b51d8cefa8::t_12a1e4305768ac 299-302,376,653-657,693,1098
+examples/common/compat.rs
+  s_ad24b51d8cefa8::t_a8ccb35b91d9b4 48,71-72,346-354,356-358,360,365-373
+  s_ad24b51d8cefa8::t_efe93e07a1638f 100
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_0be68291b0e131 207,439-445
+app/lib/state/store.dart
+  s_ad24b51d8cefa8::t_0be68291b0e131 282,513,517-528
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "aa3afd537637de05b61aa3e89b28bb126799a3a9",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 106,
+          "output_tokens": 39463,
+          "cache_read_tokens": 13729111,
+          "cache_write_5m_tokens": 665,
+          "cache_write_1h_tokens": 66552,
+          "assistant_messages": 48,
+          "turns": 1,
+          "ai_wall_ms": 190471,
+          "first_ts": "2026-12-12T12:43:26.244Z",
+          "last_ts": "2026-12-12T12:49:25.094Z",
+          "session_total_output_tokens": 949275
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 24,
+          "result_chars": 24278,
+          "result_input_tokens": 48,
+          "result_cache_write_5m_tokens": 665,
+          "result_cache_write_1h_tokens": 29093,
+          "call_output_tokens": 18340
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 4057,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1860,
+          "call_output_tokens": 172
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 1285
+        }
+      ],
+      "accepted_lines": 155,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
