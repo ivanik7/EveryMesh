@@ -64,6 +64,7 @@ pub mod header;
 pub mod ports;
 pub mod profiles;
 pub mod proto;
+pub mod router;
 
 pub use crypto::{channel_hash, default_channel_key, expand_psk};
 
@@ -499,6 +500,23 @@ impl MeshtasticAdapter {
         !matches!(port, ports::TRACEROUTE_APP | ports::NODEINFO_APP | ports::ROUTING_APP | ports::POSITION_APP)
     }
 
+    /// A routing answer (`Router::sendAckNak` / `allocAckNak`): ROUTING_APP
+    /// with `Routing { error_reason }`, `Data.request_id` = the packet being
+    /// answered, sent to `to` on `channel` (None = primary) with
+    /// `hop_limit`, `want_ack` off and a fresh id (from `ctx.random`).
+    pub fn routing_answer(&self, to: u32, request_id: u32, error_reason: u32, channel: Option<&str>, hop_limit: u8, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterError> {
+        let me = local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
+        let mut msg = UnifiedMessage::text(IdentityRef::Meshtastic(me), IdentityRef::Meshtastic(to), ProtocolId::Meshtastic, "");
+        msg.content_type = ContentType::Ack;
+        msg.payload = Vec::new();
+        msg.wants_ack = false;
+        msg.channel = channel.map(String::from);
+        msg.set_meta("request_id", format!("{:08x}", request_id));
+        msg.set_meta("error_reason", format!("{}", error_reason));
+        msg.set_meta("hop_limit", format!("{}", hop_limit.min(HOP_MAX)));
+        self.encode(&msg, ctx)
+    }
+
     fn build_nodeinfo(&self, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterError> {
         let me = local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
         let mut msg = UnifiedMessage::text(IdentityRef::Meshtastic(me), IdentityRef::Broadcast(ProtocolId::Meshtastic), ProtocolId::Meshtastic, "");
@@ -878,5 +896,33 @@ mod tests {
         assert_eq!(parse_hex_u32("123456789"), None);
         assert_eq!(parse_hex_u32("zz"), None);
         assert_eq!(truncate_utf8("héllo", 2), "h");
+    }
+
+    #[test]
+    fn routing_ack_matches_stock_layout() {
+        let a = MeshtasticAdapter::new();
+        let mut ctx = ctx_with_default();
+        ctx.local = Some(LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(0x1122_3344), display_name: "Me".into(), short_name: "Me".into(), secret: Vec::new() });
+        ctx.random = [0x55; 32];
+        let f = a.routing_answer(0x0A1B_2C3D, 0xDEAD_BEEF, proto::ROUTING_ERROR_NONE, Some("LongFast"), router::hop_limit_for_response(3, 3), &ctx).unwrap();
+        let (h, body) = PacketHeader::parse(&f.bytes).unwrap();
+        assert_eq!((h.to, h.from, h.id), (0x0A1B_2C3D, 0x1122_3344, 0x5555_5555));
+        assert_eq!((h.hop_limit, h.hop_start, h.want_ack), (2, 2, false));
+        assert_eq!(h.channel, channel_hash("LongFast", &[1]));
+        // Decrypts to Data { portnum ROUTING_APP, payload Routing{error_reason 0} (18 00), request_id }.
+        let plain = crypto::psk_crypt(&expand_psk(&[1]), h.from, h.id, body).unwrap();
+        let data = Data::decode(&plain).unwrap();
+        assert_eq!(data.portnum, ports::ROUTING_APP);
+        assert_eq!(data.request_id, 0xDEAD_BEEF);
+        assert_eq!(data.payload, alloc::vec![0x18, 0x00]);
+        // And our own decoder sees an ACK for that request.
+        let m = a.decode(&f.bytes, &meta(), &ctx).unwrap();
+        assert_eq!(m.content_type, ContentType::Ack);
+        assert_eq!(m.meta("request_id"), Some("deadbeef"));
+        // A NAK carries the error.
+        let f = a.routing_answer(0x0A1B_2C3D, 7, proto::ROUTING_ERROR_PKI_UNKNOWN_PUBKEY, None, 3, &ctx).unwrap();
+        let (h, body) = PacketHeader::parse(&f.bytes).unwrap();
+        let data = Data::decode(&crypto::psk_crypt(&expand_psk(&[1]), h.from, h.id, body).unwrap()).unwrap();
+        assert_eq!(Routing::decode(&data.payload).unwrap().error_reason, Some(35));
     }
 }

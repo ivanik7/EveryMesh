@@ -109,6 +109,86 @@ fn save_settings(flash: &mut FlashStorage, st: &Settings) {
     }
 }
 
+/// Repeater flags (own record, the settings record has no spare byte):
+/// "MSR1" | flags (bit 0 Meshtastic, bit 1 MeshCore; 1 = repeat).
+/// Missing record = both on.
+const REPEAT_ADDR: u32 = SEED_ADDR + 0x300;
+const REPEAT_MAGIC: &[u8; 4] = b"MSR1";
+
+fn load_repeat(flash: &mut FlashStorage) -> (bool, bool) {
+    let mut buf = [0u8; 5];
+    if flash.read(REPEAT_ADDR, &mut buf).is_ok() && &buf[..4] == REPEAT_MAGIC {
+        return (buf[4] & 1 != 0, buf[4] & 2 != 0);
+    }
+    (true, true)
+}
+
+fn save_repeat(flash: &mut FlashStorage, mt: bool, mc: bool) {
+    let mut buf = [0u8; 5];
+    buf[..4].copy_from_slice(REPEAT_MAGIC);
+    buf[4] = u8::from(mt) | (u8::from(mc) << 1);
+    if let Err(e) = flash.write(REPEAT_ADDR, &buf) {
+        log::warn!("repeat flags save failed {:?}", e);
+    }
+}
+
+/// Airtime used in the last hour, in one-minute buckets (both networks
+/// share the 868.7-869.2 MHz sub-band, so they share one budget).
+struct Duty {
+    minutes: [u32; 60],
+    last_min: u64,
+}
+
+/// Duty-cycle budget per rolling hour: 10 % in all; relays may use 8 % so
+/// our own traffic and ACKs always have room.
+const DUTY_CAP_MS: u32 = 360_000;
+const DUTY_RELAY_CAP_MS: u32 = 288_000;
+
+impl Duty {
+    fn roll(&mut self, now: u64) {
+        let m = now / 60_000;
+        if m != self.last_min {
+            for i in 1..=(m - self.last_min).min(60) {
+                self.minutes[((self.last_min + i) % 60) as usize] = 0;
+            }
+            self.last_min = m;
+        }
+    }
+    fn add(&mut self, now: u64, ms: u32) {
+        self.roll(now);
+        self.minutes[((now / 60_000) % 60) as usize] += ms;
+    }
+    fn used(&mut self, now: u64) -> u32 {
+        self.roll(now);
+        self.minutes.iter().sum()
+    }
+}
+
+/// A frame waiting for the radio.
+struct TxItem {
+    proto: meshstar_protocols::model::ProtocolId,
+    frame: Vec<u8>,
+    due: u64,
+    /// A relay for somebody else (lowest priority, droppable).
+    relay: bool,
+    /// Meshtastic `(from, id)` of a relay (cancelled when somebody else
+    /// rebroadcasts first).
+    key: Option<(u32, u32)>,
+    /// Companion handle to report the send to.
+    handle: Option<u32>,
+    what: &'static str,
+}
+
+/// Pending transmissions in all (relays beyond this are dropped).
+const TXQ_MAX: usize = 16;
+
+/// How long a frame on `p` may keep the receiver: from a preamble until
+/// its header is due, from a header until the longest frame ends.
+fn rx_limits(p: &LoRaProfile) -> (u64, u64) {
+    let header_by = (p.preamble_symbols as u64 + 12) * p.symbol_time_us() as u64 / 1000 + 20;
+    (header_by, p.airtime_ms(255) as u64 + 100)
+}
+
 fn profile_for(st: &Settings) -> LoRaProfile {
     let mut p = match st.profile {
         1 => LoRaProfile::MESHSTAR_EU868_LONG,
@@ -280,10 +360,6 @@ fn main() -> ! {
     const MC_CAD_SYMBOLS: u8 = 4;
     let mt_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic);
     let mc_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::MeshCore);
-    // A Meshtastic frame in progress: header due within preamble + 12 symbols
-    // of the preamble detection, the frame within the longest airtime.
-    let mt_header_by = (mt_profile.preamble_symbols as u64 + 12) * mt_profile.symbol_time_us() as u64 / 1000 + 20;
-    let mt_frame_max = mt_profile.airtime_ms(255) as u64 + 100;
     // MeshCore lock-on after a CAD hit: a preamble within ~8 symbols, a
     // header within the preamble + 12 symbols, the frame within its airtime.
     let mc_head_ms = 8 * mc_profile.symbol_time_us() as u64 / 1000 + 10;
@@ -307,8 +383,8 @@ fn main() -> ! {
     println!("radio: {} ({})", if scan { "scan Meshtastic + MeshCore" } else { "single network" }, home);
     // When the receiver last came back to the home profile.
     let mut home_since = 0u64;
-    // Start of the Meshtastic frame being received (0 = none).
-    let mut mt_busy_since = 0u64;
+    // Start of the frame being received on the home profile (0 = none).
+    let mut home_busy_since = 0u64;
     // Locked on MeshCore after a CAD hit: (since, preamble seen).
     let mut mc_lock: Option<(u64, bool)> = None;
     let mut scan_probes = 0u32;
@@ -318,7 +394,16 @@ fn main() -> ! {
     // compat layer keeps their schedule. `announce_now` forces both.
     let mut last_announce_check = 0u64;
     let mut announce_now = false;
-
+    // Repeater: per-network flags (persisted), one transmit queue shared by
+    // relays, ACKs, announcements and our texts, and the duty budget.
+    let (rep_mt, rep_mc) = load_repeat(&mut flash);
+    compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, rep_mt);
+    compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, rep_mc);
+    let mut txq: Vec<TxItem> = Vec::new();
+    let mut duty = Duty { minutes: [0; 60], last_min: 0 };
+    let mut tx_dropped = 0u32;
+    let mut tx_cancelled = 0u32;
+    let mut relays_sent = 0u32;
 
     // Companion app link over BLE (see docs/COMPANION_PROTOCOL.md). The
     // attribute server borrows the controller for its whole life, so every
@@ -383,13 +468,31 @@ fn main() -> ! {
                 }
                 let mut r = [0u8; 32];
                 lbt_rng.fill_bytes(&mut r);
-                let (line, msg) = compat.on_rx(&rx_buf[..n], &meta, now, r);
-                println!("[{} {}] rx {} B rssi {} snr {:.1}: {}", if scan { "scan" } else { "compat" }, on, n, meta.rssi_dbm, meta.snr_db, line);
-                if let Some(m) = msg {
-                    if m.content_type == meshstar_protocols::model::ContentType::Text {
-                        led_until = now + 400;
+                let res = compat.receive(on, &rx_buf[..n], &meta, now, r);
+                println!("[{} {}] rx {} B rssi {} snr {:.1}{}: {}", if scan { "scan" } else { "compat" }, on, n, meta.rssi_dbm, meta.snr_db, if res.duplicate { " dup" } else { "" }, res.line);
+                if let Some(key) = res.cancel {
+                    let before = txq.len();
+                    txq.retain(|t| !(t.relay && t.key == Some(key)));
+                    if txq.len() < before {
+                        tx_cancelled += 1;
+                        println!("[{}] relay of {:08x}/{:08x} cancelled: rebroadcast heard", on, key.0, key.1);
                     }
-                    model.observe_foreign(&m, meta.rssi_dbm, now);
+                }
+                for o in res.tx {
+                    if o.relay && txq.len() >= TXQ_MAX {
+                        tx_dropped += 1;
+                        println!("[{}] relay dropped: queue full", o.proto);
+                        continue;
+                    }
+                    txq.push(TxItem { proto: o.proto, frame: o.frame, due: now + o.delay_ms as u64, relay: o.relay, key: o.key, handle: None, what: if o.relay { "relay" } else { "ack" } });
+                }
+                if let Some(m) = res.msg {
+                    if !res.duplicate {
+                        if m.content_type == meshstar_protocols::model::ContentType::Text {
+                            led_until = now + 400;
+                        }
+                        model.observe_foreign(&m, meta.rssi_dbm, now);
+                    }
                 }
             }
             Ok(None) => {}
@@ -399,11 +502,64 @@ fn main() -> ! {
             // The frame (or its CRC error) is over: forget its preamble, and
             // go back home if we had locked onto MeshCore for it.
             radio.clear_preamble_seen();
-            mt_busy_since = 0;
+            home_busy_since = 0;
             if mc_lock.take().is_some() {
                 if let Err(e) = radio.retune(&home) {
                     log::warn!("retune error {:?}", e);
                     let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                }
+                home_since = now_ms();
+            }
+        }
+        // A frame being received on the home profile is never interrupted
+        // (not by a probe, not by a transmission): from its preamble until
+        // its header is due, from a valid header to its end (both bounded:
+        // the modem reports the odd false preamble).
+        let home_busy = if mc_lock.is_none() && (radio.rx_active() || radio.preamble_seen()) {
+            let now = now_ms();
+            if home_busy_since == 0 {
+                home_busy_since = now;
+            }
+            let (header_by, frame_max) = rx_limits(&home);
+            let el = now.saturating_sub(home_busy_since);
+            let busy = if radio.rx_active() { el < frame_max } else { el < header_by };
+            if !busy {
+                radio.clear_preamble_seen();
+                home_busy_since = 0;
+            }
+            busy
+        } else {
+            home_busy_since = 0;
+            false
+        };
+        // Transmit queue: one due frame per pass, only while not receiving.
+        if mc_lock.is_none() && !home_busy {
+            let now = now_ms();
+            // Our own frames first, then relays, each in due order.
+            let pick = txq.iter().enumerate().filter(|(_, t)| t.due <= now).min_by_key(|(_, t)| (t.relay, t.due)).map(|(i, _)| i);
+            if let Some(i) = pick {
+                let t = txq.remove(i);
+                let fp = compat::Compat::profile(t.proto);
+                let air = fp.airtime_ms(t.frame.len());
+                let used = duty.used(now);
+                let cap = if t.relay { DUTY_RELAY_CAP_MS } else { DUTY_CAP_MS };
+                let ok = if used + air > cap {
+                    tx_dropped += 1;
+                    println!("[{}] {} dropped: duty cycle ({} s used in the last hour)", t.proto, t.what, used / 1000);
+                    false
+                } else {
+                    led.set_high();
+                    let res = transmit_on(&mut radio, &fp, &home, &t.frame, &delay, &mut lbt_rng);
+                    led.set_low();
+                    duty.add(now, air);
+                    if t.relay && res.is_ok() {
+                        relays_sent += 1;
+                    }
+                    println!("[{}] {} sent ({} B, {} ms): {:?}", t.proto, t.what, t.frame.len(), air, res);
+                    res.is_ok()
+                };
+                if let Some(h) = t.handle {
+                    companion.foreign_sent(h, ok);
                 }
                 home_since = now_ms();
             }
@@ -425,44 +581,24 @@ fn main() -> ! {
                     }
                     home_since = now_ms();
                 }
-            } else if now.saturating_sub(home_since) >= MT_LISTEN_MS {
-                // Never interrupt a Meshtastic frame: from its preamble until
-                // its header is due, and from a valid header to its end
-                // (both bounded: the modem reports the odd false preamble).
-                let mt_busy = if radio.rx_active() || radio.preamble_seen() {
-                    if mt_busy_since == 0 {
-                        mt_busy_since = now;
-                    }
-                    let el = now.saturating_sub(mt_busy_since);
-                    let busy = if radio.rx_active() { el < mt_frame_max } else { el < mt_header_by };
-                    if !busy {
-                        radio.clear_preamble_seen();
-                        mt_busy_since = 0;
-                    }
-                    busy
-                } else {
-                    mt_busy_since = 0;
-                    false
-                };
-                if !mt_busy {
-                    scan_probes += 1;
-                    match radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS) {
-                        Ok(true) => {
-                            scan_hits += 1;
-                            if radio.retune(&mc_profile).is_ok() {
-                                mc_lock = Some((now_ms(), false));
-                            }
+            } else if !home_busy && now.saturating_sub(home_since) >= MT_LISTEN_MS {
+                scan_probes += 1;
+                match radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS) {
+                    Ok(true) => {
+                        scan_hits += 1;
+                        if radio.retune(&mc_profile).is_ok() {
+                            mc_lock = Some((now_ms(), false));
                         }
-                        Ok(false) => {}
-                        Err(e) => log::warn!("scan probe error {:?}", e),
                     }
-                    if mc_lock.is_none() {
-                        if let Err(e) = radio.retune(&home) {
-                            log::warn!("retune error {:?}", e);
-                            let _ = radio.configure(&home).and_then(|_| radio.start_receive());
-                        }
-                        home_since = now_ms();
+                    Ok(false) => {}
+                    Err(e) => log::warn!("scan probe error {:?}", e),
+                }
+                if mc_lock.is_none() {
+                    if let Err(e) = radio.retune(&home) {
+                        log::warn!("retune error {:?}", e);
+                        let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                     }
+                    home_since = now_ms();
                 }
             }
         }
@@ -526,10 +662,10 @@ fn main() -> ! {
         }
         // Announcements (Meshtastic NodeInfo, MeshCore advert) for the
         // networks we are on, never in the middle of a reception.
-        if (announce_now || now.saturating_sub(last_announce_check) >= 5_000) && mc_lock.is_none() && !radio.rx_active() {
+        if announce_now || now.saturating_sub(last_announce_check) >= 5_000 {
             last_announce_check = now;
             let force = core::mem::take(&mut announce_now);
-            for (pid, fp) in foreign.iter() {
+            for (pid, _) in foreign.iter() {
                 if compat.mode.is_some_and(|m| m != *pid) {
                     continue;
                 }
@@ -537,13 +673,9 @@ fn main() -> ! {
                 lbt_rng.fill_bytes(&mut r);
                 let frames = if force { compat.announce(*pid, now, r) } else { compat.periodic(*pid, now, r) };
                 for f in frames {
-                    led.set_high();
-                    let res = transmit_on(&mut radio, fp, &home, &f, &delay, &mut lbt_rng);
-                    led.set_low();
-                    println!("[{}] announce sent ({} B): {:?}", pid, f.len(), res);
+                    txq.push(TxItem { proto: *pid, frame: f, due: now, relay: false, key: None, handle: None, what: "announce" });
                 }
             }
-            home_since = now_ms();
         }
         // Console: accumulate a line, then handle compat commands here and the rest
         // through the shared console.
@@ -591,15 +723,40 @@ fn main() -> ! {
                                     let mut r = [0u8; 32];
                                     lbt_rng.fill_bytes(&mut r);
                                     match compat.encode_text(*pid, body.trim(), now_ms(), r) {
-                                        Ok(f) => {
-                                            mc_lock = None;
-                                            let res = transmit_on(&mut radio, &compat::Compat::profile(*pid), &home, &f, &delay, &mut lbt_rng);
-                                            println!("[{}] sent {} B: {:?}", pid, f.len(), res);
-                                        }
+                                        Ok(f) => txq.push(TxItem { proto: *pid, frame: f, due: now_ms(), relay: false, key: None, handle: None, what: "text" }),
                                         Err(e) => println!("encode error {}", e),
                                     }
                                 }
-                                home_since = now_ms();
+                            } else if text == "repeat" || text.starts_with("repeat ") {
+                                // `repeat [mt|mc on|off]`
+                                let mut it = text.split_whitespace().skip(1);
+                                if let (Some(net), Some(v)) = (it.next(), it.next()) {
+                                    let pid = match net {
+                                        "mt" | "meshtastic" => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+                                        "mc" | "meshcore" => Some(meshstar_protocols::model::ProtocolId::MeshCore),
+                                        _ => None,
+                                    };
+                                    let on = match v {
+                                        "on" | "1" => Some(true),
+                                        "off" | "0" => Some(false),
+                                        _ => None,
+                                    };
+                                    match (pid, on) {
+                                        (Some(pid), Some(on)) => {
+                                            compat.set_repeat(pid, on);
+                                            save_repeat(&mut flash, compat.repeat(meshstar_protocols::model::ProtocolId::Meshtastic), compat.repeat(meshstar_protocols::model::ProtocolId::MeshCore));
+                                        }
+                                        _ => println!("usage: repeat [mt|mc on|off]"),
+                                    }
+                                }
+                                let used = duty.used(now_ms());
+                                println!(
+                                    "repeat: mt {} mc {} | relays queued {} sent {} cancelled {} | acks {} | dups {} | queue {} dropped {} | airtime {} s in the last hour ({}.{} %, cap {} %)",
+                                    if compat.repeat(meshstar_protocols::model::ProtocolId::Meshtastic) { "on" } else { "off" },
+                                    if compat.repeat(meshstar_protocols::model::ProtocolId::MeshCore) { "on" } else { "off" },
+                                    compat.relays_queued, relays_sent, tx_cancelled, compat.acks_queued, compat.duplicates, txq.len(), tx_dropped,
+                                    used / 1000, used / 36_000, (used / 3_600) % 10, DUTY_CAP_MS / 36_000
+                                );
                             } else if text == "advert" {
                                 announce_now = true;
                             } else if text == "cadtest" {
@@ -811,26 +968,17 @@ fn main() -> ! {
                     }
                 }
                 for fs in sends {
-                    let fp = compat::Compat::profile(fs.proto);
                     let mut r = [0u8; 32];
                     lbt_rng.fill_bytes(&mut r);
-                    let ok = match compat.encode_text(fs.proto, &fs.text, now, r) {
-                        Ok(f) => {
-                            mc_lock = None;
-                            led.set_high();
-                            let res = transmit_on(&mut radio, &fp, &home, &f, &delay, &mut lbt_rng);
-                            led.set_low();
-                            println!("[companion] {} text on {}: {:?}", fs.proto, fp, res);
-                            res.is_ok()
-                        }
+                    match compat.encode_text(fs.proto, &fs.text, now, r) {
+                        // Reported to the app once it is on air.
+                        Ok(f) => txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: Some(fs.handle), what: "text" }),
                         Err(e) => {
                             println!("[companion] encode error {}", e);
-                            false
+                            companion.foreign_sent(fs.handle, false);
                         }
-                    };
-                    companion.foreign_sent(fs.handle, ok);
+                    }
                 }
-                home_since = now_ms();
             }
             companion.push_new_messages(&model, now);
             if tx_pending.is_empty() && companion.has_outgoing() {
@@ -866,7 +1014,7 @@ fn main() -> ! {
         // integrator). Scanning never sleeps: the probes need the loop.
         let wake = node.next_wakeup();
         let now = now_ms();
-        if wake > now + 5 && !scan && !frame_done {
+        if wake > now + 5 && !scan && !frame_done && txq.is_empty() {
             delay.delay_millis(5);
         }
     }
