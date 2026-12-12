@@ -241,6 +241,33 @@ fn start_meshtastic_trace(compat: &mut compat::Compat, to: u32, now: u64, r: [u8
     compat.meshtastic_traceroute(to, now, r)
 }
 
+/// Position sharing settings: "MSP1" | flags | interval_s:u32le | precision.
+const POSITION_ADDR: u32 = SEED_ADDR + 0x400;
+const POSITION_MAGIC: &[u8; 4] = b"MSP1";
+
+fn load_position_cfg(flash: &mut FlashStorage) -> meshstar_companion::PositionConfig {
+    let mut b = [0u8; 10];
+    let mut c = meshstar_companion::PositionConfig::default();
+    if flash.read(POSITION_ADDR, &mut b).is_ok() && &b[..4] == POSITION_MAGIC {
+        c.mt_broadcast = b[4] & 1 != 0;
+        c.mc_share = b[4] & 2 != 0;
+        c.mt_interval_s = u32::from_le_bytes([b[5], b[6], b[7], b[8]]).max(60);
+        c.mt_precision_bits = b[9].clamp(1, 32);
+    }
+    c
+}
+
+fn save_position_cfg(flash: &mut FlashStorage, c: &meshstar_companion::PositionConfig) {
+    let mut b = [0u8; 10];
+    b[..4].copy_from_slice(POSITION_MAGIC);
+    b[4] = u8::from(c.mt_broadcast) | (u8::from(c.mc_share) << 1);
+    b[5..9].copy_from_slice(&c.mt_interval_s.to_le_bytes());
+    b[9] = c.mt_precision_bits;
+    if let Err(e) = flash.write(POSITION_ADDR, &b) {
+        log::warn!("position settings save failed {:?}", e);
+    }
+}
+
 /// Push repeater settings into the radio layer.
 fn apply_repeat(compat: &mut compat::Compat, c: &meshstar_companion::RepeatConfig) {
     compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, c.meshtastic);
@@ -762,6 +789,8 @@ fn main() -> ! {
     println!("Meshtastic: !{:08x}, PKI key {:02x}{:02x}{:02x}{:02x}.., {} peer keys loaded", compat.meshtastic_num(), mpk[0], mpk[1], mpk[2], mpk[3], mt_peers.len());
     let mut last_mt_peers_save = 0u64;
     let mut last_peers_save = 0u64;
+    let pos_cfg = load_position_cfg(&mut flash);
+    compat.set_position_config(pos_cfg, 0);
     let mut repeat_cfg = load_repeat(&mut flash);
     apply_repeat(&mut compat, &repeat_cfg);
     let mut txq: Vec<TxItem> = Vec::new();
@@ -1264,6 +1293,16 @@ fn main() -> ! {
                 i += 1;
             }
         }
+        // Our Meshtastic position broadcast, when due.
+        {
+            let mut r = [0u8; 32];
+            lbt_rng.fill_bytes(&mut r);
+            if compat.mode.is_none_or(|m| m == meshstar_protocols::model::ProtocolId::Meshtastic) {
+                if let Some(f) = compat.periodic_position(now_ms(), r) {
+                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::Meshtastic, frame: f, due: now_ms(), relay: false, key: None, handle: None, what: "position" });
+                }
+            }
+        }
         // Persist learned MeshCore peer keys (rate-limited: flash wear).
         if compat.peers_dirty && now.saturating_sub(last_peers_save) >= PEERS_SAVE_MIN_INTERVAL_MS {
             compat.peers_dirty = false;
@@ -1395,6 +1434,31 @@ fn main() -> ! {
                                     }
                                     None => println!("usage: trace mc <hex,hex,..> | trace mt !<id>"),
                                 }
+                            } else if let Some(v) = text.strip_prefix("pos ") {
+                                // `pos <lat> <lon>` | `pos mt on|off [interval_s] [bits]` | `pos mc on|off`
+                                let mut it = v.split_whitespace();
+                                let (a0, a1) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
+                                let mut c = compat.position_config();
+                                match a0 {
+                                    "mt" => {
+                                        c.mt_broadcast = a1 == "on";
+                                        if let Some(i) = it.next().and_then(|x| x.parse().ok()) { c.mt_interval_s = core::cmp::max(60, i); }
+                                        if let Some(b) = it.next().and_then(|x| x.parse::<u8>().ok()) { c.mt_precision_bits = b.clamp(1, 32); }
+                                        compat.set_position_config(c, now_ms());
+                                        save_position_cfg(&mut flash, &c);
+                                    }
+                                    "mc" => {
+                                        c.mc_share = a1 == "on";
+                                        compat.set_position_config(c, now_ms());
+                                        save_position_cfg(&mut flash, &c);
+                                    }
+                                    _ => match (a0.parse::<f64>(), a1.parse::<f64>()) {
+                                        (Ok(la), Ok(lo)) => compat.set_my_position((la * 1e7) as i32, (lo * 1e7) as i32, now_ms()),
+                                        _ => println!("usage: pos <lat> <lon> | pos mt on|off [interval_s] [bits] | pos mc on|off"),
+                                    },
+                                }
+                                let c = compat.position_config();
+                                println!("pos: mt {} every {} s {} bits, mc {}", c.mt_broadcast, c.mt_interval_s, c.mt_precision_bits, c.mc_share);
                             } else if text == "poweroff" {
                                 power_off_now = true;
                             } else if text == "regs" {
@@ -1851,7 +1915,18 @@ fn main() -> ! {
                         companion::CompanionAction::GetSettings => companion.settings(&settings),
                         // MeshStar is off the air: position and profile photo
                         // are accepted but not broadcast.
-                        companion::CompanionAction::SetPosition(lat, lon) => println!("[position] {} {} (not broadcast)", lat, lon),
+                        companion::CompanionAction::SetPosition(lat, lon) => {
+                            compat.set_my_position(lat, lon, now);
+                            let c = compat.position_config();
+                            println!("[position] {} {} from the app (Meshtastic broadcast {}, MeshCore adverts {})", lat, lon, c.mt_broadcast, c.mc_share);
+                        }
+                        companion::CompanionAction::GetPositionConfig => companion.position_cfg_info(compat.position_config()),
+                        companion::CompanionAction::SetPositionConfig(c) => {
+                            compat.set_position_config(c, now);
+                            save_position_cfg(&mut flash, &c);
+                            println!("[position] settings: mt {} every {} s, {} bits; mc share {}", c.mt_broadcast, c.mt_interval_s, c.mt_precision_bits, c.mc_share);
+                            companion.position_cfg_info(c);
+                        }
                         companion::CompanionAction::TracePath(path) => {
                             let mut r = [0u8; 32];
                             lbt_rng.fill_bytes(&mut r);

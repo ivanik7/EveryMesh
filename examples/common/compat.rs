@@ -91,6 +91,14 @@ pub struct Compat {
     pub mt_peers_dirty: bool,
     /// Last NodeInfo reply per node (rate limit).
     nodeinfo_replied: Vec<(u32, u64)>,
+    /// Our position from the phone: (lat_e7, lon_e7, set at uptime ms).
+    my_pos: Option<(i32, i32, u64)>,
+    /// How our position goes on air.
+    pos_cfg: meshstar_companion::PositionConfig,
+    /// Next Meshtastic position broadcast (uptime ms).
+    next_mt_pos: u64,
+    /// Last position reply per node (rate limit).
+    pos_replied: Vec<(u32, u64)>,
     /// MeshCore TRACE tags we started (tag, uptime ms), newest last.
     mc_traces: Vec<(u32, u64)>,
     /// Our pending Meshtastic traceroutes: (request id, target, sent at ms).
@@ -283,6 +291,10 @@ impl Compat {
             peers_dirty: false,
             mt_peers_dirty: false,
             nodeinfo_replied: Vec::new(),
+            my_pos: None,
+            pos_cfg: meshstar_companion::PositionConfig::default(),
+            next_mt_pos: 60_000,
+            pos_replied: Vec::new(),
             mc_traces: Vec::new(),
             mt_traces: Vec::new(),
             mode: None,
@@ -624,6 +636,24 @@ impl Compat {
                         }
                     }
                 }
+                // Position request (want_response) to us: answer with ours
+                // (PositionModule::allocReply), rate-limited per node.
+                if let Some(m) = msg.as_ref().filter(|m| m.content_type == meshstar_protocols::model::ContentType::Position && !d.duplicate && m.meta("want_response") == Some("true")) {
+                    if let IdentityRef::Meshtastic(from) = m.source {
+                        let to_us = m.destination == IdentityRef::Meshtastic(self.meshtastic_num());
+                        let recent = self.pos_replied.iter().any(|(n, t)| *n == from && now.saturating_sub(*t) < 300_000);
+                        if to_us && self.pos_cfg.mt_broadcast && !recent {
+                            let req_id = meshtastic::header::PacketHeader::parse_raw(frame).ok().map(|h| h.id).unwrap_or(0);
+                            self.pos_replied.retain(|(n, t)| *n != from && now.saturating_sub(*t) < 300_000);
+                            self.pos_replied.push((from, now));
+                            let mut r = random;
+                            r.rotate_left(12);
+                            if let Some(f) = self.meshtastic_position_frame(from, req_id, now, r) {
+                                out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&self.profile(on), r32 >> 6), relay: false, key: None });
+                            }
+                        }
+                    }
+                }
                 if let Some(f) = self.meshtastic_answer(frame, msg.as_ref(), now, random).filter(|_| !replied) {
                     self.acks_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&self.profile(on), r32 >> 8), relay: false, key: None });
@@ -710,6 +740,68 @@ impl Compat {
         }
         self.mt_traces.push((id, to, now));
         Some((f, id))
+    }
+
+    /// Our position from the phone (0,0 clears it).
+    pub fn set_my_position(&mut self, lat_e7: i32, lon_e7: i32, now: u64) {
+        let first = self.my_pos.is_none();
+        self.my_pos = if lat_e7 == 0 && lon_e7 == 0 { None } else { Some((lat_e7, lon_e7, now)) };
+        if first && self.my_pos.is_some() {
+            // Share soon after the first fix instead of waiting a full interval.
+            self.next_mt_pos = self.next_mt_pos.min(now + 10_000);
+            if self.pos_cfg.mc_share {
+                self.next_announce[1] = self.next_announce[1].min(now + 15_000);
+            }
+        }
+    }
+
+    pub fn position_config(&self) -> meshstar_companion::PositionConfig {
+        self.pos_cfg
+    }
+
+    pub fn set_position_config(&mut self, c: meshstar_companion::PositionConfig, now: u64) {
+        let mc_turned_on = c.mc_share && !self.pos_cfg.mc_share;
+        let mt_turned_on = c.mt_broadcast && !self.pos_cfg.mt_broadcast;
+        self.pos_cfg = c;
+        if mt_turned_on {
+            self.next_mt_pos = now + 10_000;
+        }
+        if mc_turned_on && self.my_pos.is_some() {
+            self.next_announce[1] = self.next_announce[1].min(now + 15_000);
+        }
+    }
+
+    /// Our position truncated to `bits` of precision like stock
+    /// (PositionModule: keep the top bits, then centre in the cell).
+    fn fuzzed(v: i32, bits: u8) -> i32 {
+        if bits == 0 || bits >= 32 {
+            return v;
+        }
+        let mask = u32::MAX << (32 - bits as u32);
+        ((v as u32 & mask).wrapping_add(1u32 << (31 - bits as u32))) as i32
+    }
+
+    /// A Meshtastic POSITION_APP packet with our position to `to`
+    /// (broadcast or a requester; `request_id` != 0 for a reply).
+    fn meshtastic_position_frame(&mut self, to: u32, request_id: u32, now: u64, random: [u8; 32]) -> Option<Vec<u8>> {
+        let (lat, lon, _) = self.my_pos?;
+        self.prepare_meshtastic_ctx(now, random);
+        let bits = self.pos_cfg.mt_precision_bits;
+        let p = meshtastic::proto::Position { latitude_i: Some(Self::fuzzed(lat, bits)), longitude_i: Some(Self::fuzzed(lon, bits)), time: self.ctx.unix_time_s, precision_bits: bits as u32, ..Default::default() };
+        let data = meshtastic::proto::Data { portnum: meshtastic::ports::POSITION_APP, payload: p.encode(), request_id, ..Default::default() };
+        let ch = self.mt_channel.clone();
+        let f = meshtastic::MeshtasticAdapter::new().encode_data(to, &data, Some(&ch), self.mt_hop_limit(), false, &self.ctx).ok()?.bytes;
+        self.remember_sent(ProtocolId::Meshtastic, &f, now);
+        Some(f)
+    }
+
+    /// The periodic Meshtastic position broadcast, when due.
+    pub fn periodic_position(&mut self, now: u64, random: [u8; 32]) -> Option<Vec<u8>> {
+        if !self.pos_cfg.mt_broadcast || self.my_pos.is_none() || now < self.next_mt_pos {
+            return None;
+        }
+        self.next_mt_pos = now + self.pos_cfg.mt_interval_s.max(60) as u64 * 1000;
+        self.meshtastic_position_frame(0xFFFF_FFFF, 0, now, random)
     }
 
     /// Keep the public key of a MeshCore node that adverted (to decrypt and
@@ -915,6 +1007,12 @@ impl Compat {
                 let ts = self.ctx.unix_time_s.max(self.last_advert_ts.saturating_add(1));
                 let mut a = meshcore::MeshCoreAdapter::new();
                 a.node_type = self.radio.meshcore.role;
+                // Location in the advert only when the owner shares it.
+                if self.pos_cfg.mc_share {
+                    if let Some((lat, lon, _)) = self.my_pos {
+                        a.location_e6 = Some((lat / 10, lon / 10));
+                    }
+                }
                 let f = a.build_advert(&self.ctx, ts, None, false);
                 match &f {
                     Ok(_) => self.last_advert_ts = ts,
