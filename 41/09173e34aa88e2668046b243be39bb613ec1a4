@@ -1,0 +1,129 @@
+web/src/i18n.js
+  s_ad24b51d8cefa8::t_9e701c9d5b0ec4 81,165-166
+  s_ad24b51d8cefa8::t_f439aa0932aa45 1-80,82-164,167-178
+web/src/index.html
+  s_ad24b51d8cefa8::t_17017ea1703c19 1-46
+web/scripts/manifest.mjs
+  s_ad24b51d8cefa8::t_52e081660b2a32 1-39,43-88,94-226,228-231
+  s_ad24b51d8cefa8::t_f0b4a2a89b323b 89-93
+  s_ad24b51d8cefa8::t_ac802ccecf5dd0 40-42
+.github/workflows/pages.yml
+  s_ad24b51d8cefa8::t_09b52de8c79cf8 1-37,39-119
+README.md
+  s_ad24b51d8cefa8::t_2d4b59faf764db 37-40
+web/.gitignore
+  s_ad24b51d8cefa8::t_5cdf39eae8abaa 1-2
+web/src/favicon.svg
+  s_ad24b51d8cefa8::t_5b1f288a67752e 1
+docs/WEB_FLASHER.md
+  s_ad24b51d8cefa8::t_9f8271dc46d94e 1-118
+web/package-lock.json
+  s_ad24b51d8cefa8::t_ea8a8a52914748 1-46
+web/src/app.js
+  s_ad24b51d8cefa8::t_be106b48c1b995 1-424
+web/scripts/build.mjs
+  s_ad24b51d8cefa8::t_5cdf39eae8abaa 1-22
+web/src/style.css
+  s_ad24b51d8cefa8::t_b38820a5056546 1-148
+web/package.json
+  s_ad24b51d8cefa8::t_5cdf39eae8abaa 1-15
+web/boards.json
+  s_ad24b51d8cefa8::t_ed3a94fe70aeee 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "4109173e34aa88e2668046b243be39bb613ec1a4",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 644,
+          "output_tokens": 308455,
+          "cache_read_tokens": 46766640,
+          "cache_write_5m_tokens": 1088490,
+          "cache_write_1h_tokens": 34916,
+          "assistant_messages": 315,
+          "turns": 6,
+          "ai_wall_ms": 1442810,
+          "first_ts": "2026-12-12T22:10:46.393Z",
+          "last_ts": "2026-12-12T22:28:29.029Z",
+          "session_total_output_tokens": 4202562
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Agent",
+          "model": "claude-opus-5-5",
+          "calls": 4,
+          "result_chars": 4220,
+          "result_input_tokens": 6,
+          "result_cache_write_5m_tokens": 1250,
+          "result_cache_write_1h_tokens": 8144,
+          "call_output_tokens": 11806
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 173,
+          "result_chars": 677636,
+          "result_input_tokens": 334,
+          "result_cache_write_5m_tokens": 482793,
+          "result_cache_write_1h_tokens": 12739,
+          "call_output_tokens": 121145
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 0,
+          "result_chars": 0,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 1806,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 0
+        },
+        {
+          "tool": "SendMessage",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 433,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 609,
+          "call_output_tokens": 417
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 3323
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 8,
+          "result_chars": 1765,
+          "result_input_tokens": 16,
+          "result_cache_write_5m_tokens": 32459,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 34203
+        }
+      ],
+      "accepted_lines": 1420,
+      "overridden_lines": 2
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
