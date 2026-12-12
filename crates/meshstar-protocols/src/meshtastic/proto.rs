@@ -624,6 +624,11 @@ impl Position {
 
 /// `Routing.Error.NONE`.
 pub const ROUTING_ERROR_NONE: u32 = 0;
+/// `Routing.Error.NO_CHANNEL`: a want_ack packet to us we cannot decode.
+pub const ROUTING_ERROR_NO_CHANNEL: u32 = 6;
+/// `Routing.Error.PKI_UNKNOWN_PUBKEY`: a PKI packet to us from a node whose
+/// key we do not know.
+pub const ROUTING_ERROR_PKI_UNKNOWN_PUBKEY: u32 = 35;
 
 /// `meshtastic.Routing` (payload of ROUTING_APP): oneof `variant`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

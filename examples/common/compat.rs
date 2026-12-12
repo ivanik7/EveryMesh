@@ -10,6 +10,43 @@ use meshstar_protocols::detector::Detector;
 use meshstar_protocols::model::{IdentityRef, ProtocolId, UnifiedMessage};
 use meshstar_protocols::{meshcore, meshtastic};
 
+/// A frame the compat layer wants transmitted (relay or routing answer).
+pub struct OutFrame {
+    pub proto: ProtocolId,
+    pub frame: Vec<u8>,
+    /// Send after this long (contention window / stock answer delay).
+    pub delay_ms: u32,
+    /// A relay for somebody else (droppable when the duty budget is spent);
+    /// false for our own answers (ACK / NAK).
+    pub relay: bool,
+    /// Meshtastic `(from, id)` of a relay, so a pending one can be cancelled.
+    pub key: Option<(u32, u32)>,
+}
+
+/// Outcome of a received frame.
+pub struct RxOutcome {
+    pub line: String,
+    pub msg: Option<UnifiedMessage>,
+    /// Seen before (retransmission or a relayed copy): not a new message.
+    pub duplicate: bool,
+    pub tx: Vec<OutFrame>,
+    /// Cancel our pending Meshtastic relay of this `(from, id)`: somebody
+    /// else rebroadcast it first.
+    pub cancel: Option<(u32, u32)>,
+}
+
+/// `"a1b2c3d4"` -> 4 bytes.
+fn parse_hex4(s: &str) -> Option<[u8; 4]> {
+    if s.len() != 8 {
+        return None;
+    }
+    let v = u32::from_str_radix(s, 16).ok()?;
+    Some(v.to_be_bytes())
+}
+
+/// Remembered peer public keys (MeshCore adverts), for direct messages.
+const MAX_PEER_KEYS: usize = 32;
+
 pub struct Compat {
     pub mode: Option<ProtocolId>,
     pub detector: Detector,
@@ -24,6 +61,13 @@ pub struct Compat {
     next_announce: [u64; 2],
     /// MeshCore replay rule: every advert carries a strictly greater timestamp.
     last_advert_ts: u32,
+    /// Duplicate tables and repeater decisions.
+    pub mt_router: meshtastic::router::Router,
+    pub mc_router: meshcore::router::Router,
+    /// Counters for the `repeat` status line.
+    pub relays_queued: u32,
+    pub acks_queued: u32,
+    pub duplicates: u32,
 }
 
 /// Meshtastic NodeInfo: first 30 s after boot, then every 3 h (the
@@ -46,7 +90,26 @@ impl Compat {
         let num = u32::from_be_bytes([addr.0[4], addr.0[5], addr.0[6], addr.0[7]]);
         let meshtastic_id = meshstar_protocols::adapter::LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(num), display_name: String::from(name), short_name: name.chars().take(4).collect(), secret: Vec::new() };
         ctx.local = Some(meshcore_id.clone());
-        Self { mode: None, detector: Detector::with_all(None, None), ctx, seen: 0, time_base: None, meshcore_id, meshtastic_id, next_announce: [MT_NODEINFO_FIRST_MS, MC_ADVERT_FIRST_MS], last_advert_ts: 0 }
+        let mc_pk = match &meshcore_id.id {
+            IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
+            _ => [0; 32],
+        };
+        Self {
+            mode: None,
+            detector: Detector::with_all(None, None),
+            ctx,
+            seen: 0,
+            time_base: None,
+            meshcore_id,
+            meshtastic_id,
+            next_announce: [MT_NODEINFO_FIRST_MS, MC_ADVERT_FIRST_MS],
+            last_advert_ts: 0,
+            mt_router: meshtastic::router::Router::new(num, 64),
+            mc_router: meshcore::router::Router::new(&mc_pk, 128),
+            relays_queued: 0,
+            acks_queued: 0,
+            duplicates: 0,
+        }
     }
 
     /// Our MeshCore public key (Ed25519, derived from the identity seed).
@@ -156,6 +219,138 @@ impl Compat {
         }
     }
 
+    /// Repeat (relay) packets for others on `proto`.
+    pub fn set_repeat(&mut self, proto: ProtocolId, on: bool) {
+        match proto {
+            ProtocolId::MeshCore => self.mc_router.repeat = on,
+            _ => self.mt_router.repeat = on,
+        }
+    }
+
+    pub fn repeat(&self, proto: ProtocolId) -> bool {
+        match proto {
+            ProtocolId::MeshCore => self.mc_router.repeat,
+            _ => self.mt_router.repeat,
+        }
+    }
+
+    /// Remember a frame we transmitted, so its echoes are duplicates.
+    pub fn remember_sent(&mut self, proto: ProtocolId, frame: &[u8], now: u64) {
+        match proto {
+            ProtocolId::MeshCore => self.mc_router.remember_frame(frame),
+            _ => self.mt_router.remember_frame(frame, now),
+        }
+    }
+
+    /// Receive pipeline for a frame heard on `on`'s profile: duplicate
+    /// check, decode, repeater decision, ACK/NAK for what is addressed to us.
+    pub fn receive(&mut self, on: ProtocolId, frame: &[u8], meta: &RxMeta, now: u64, random: [u8; 32]) -> RxOutcome {
+        let r32 = u32::from_le_bytes([random[8], random[9], random[10], random[11]]);
+        let mut out = RxOutcome { line: String::new(), msg: None, duplicate: false, tx: Vec::new(), cancel: None };
+        // Decode with the identity of the network the frame came from.
+        self.select_identity(on);
+        self.ctx.profile = Self::profile(on);
+        let (line, msg) = self.on_rx(frame, meta, now, random);
+        out.line = line;
+        match on {
+            ProtocolId::MeshCore => {
+                let d = self.mc_router.on_receive(frame, &Self::profile(on), r32);
+                out.duplicate = d.duplicate;
+                if let Some((f, delay_ms)) = d.forward {
+                    self.relays_queued += 1;
+                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms, relay: true, key: None });
+                }
+                if let Some(m) = &msg {
+                    self.learn_meshcore_peer(m);
+                    // A direct text to us: ACK it like the stock chat firmware
+                    // (flood ACK with the 4-byte code; CLI data is not acked).
+                    if !d.duplicate && m.content_type == meshstar_protocols::model::ContentType::Text && m.meta(meshcore::meta::TXT_TYPE).is_some_and(|t| t == "plain" || t == "signed") {
+                        if let Some(code) = m.meta(meshcore::meta::ACK_CODE).and_then(parse_hex4) {
+                            let f = meshcore::router::ack_frame(code);
+                            self.mc_router.remember_frame(&f);
+                            self.acks_queued += 1;
+                            out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshcore::router::ACK_DELAY_MS, relay: false, key: None });
+                        }
+                    }
+                }
+            }
+            _ => {
+                let d = self.mt_router.on_receive(frame, &Self::profile(on), meta.snr_db, r32, now);
+                out.duplicate = d.duplicate;
+                if d.cancel_relay {
+                    out.cancel = Some(d.key);
+                }
+                if let Some((f, delay_ms)) = d.relay {
+                    self.relays_queued += 1;
+                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms, relay: true, key: Some(d.key) });
+                }
+                if let Some(f) = self.meshtastic_answer(frame, msg.as_ref(), now, random) {
+                    self.acks_queued += 1;
+                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 8), relay: false, key: None });
+                }
+            }
+        }
+        if out.duplicate {
+            self.duplicates += 1;
+        }
+        out.msg = msg;
+        out
+    }
+
+    /// `ReliableRouter`: a want_ack packet addressed to us is answered with
+    /// an ACK on its channel (also when it is a retransmission: our first
+    /// ACK was lost), or a NAK on the primary channel when we cannot decode
+    /// it (PKI_UNKNOWN_PUBKEY for PKI, NO_CHANNEL otherwise).
+    fn meshtastic_answer(&mut self, frame: &[u8], msg: Option<&UnifiedMessage>, now: u64, random: [u8; 32]) -> Option<Vec<u8>> {
+        let (h, _) = meshtastic::header::PacketHeader::parse(frame).ok()?;
+        if h.to != self.meshtastic_num() || !h.want_ack {
+            return None;
+        }
+        let undecoded = msg.is_none_or(|m| m.content_type == meshstar_protocols::model::ContentType::Opaque);
+        // Never answer an answer.
+        if msg.is_some_and(|m| matches!(m.content_type, meshstar_protocols::model::ContentType::Ack | meshstar_protocols::model::ContentType::RouteControl)) {
+            return None;
+        }
+        let (err, channel) = if !undecoded {
+            (meshtastic::proto::ROUTING_ERROR_NONE, msg.and_then(|m| m.channel.clone()))
+        } else if h.channel == 0 {
+            (meshtastic::proto::ROUTING_ERROR_PKI_UNKNOWN_PUBKEY, None)
+        } else {
+            (meshtastic::proto::ROUTING_ERROR_NO_CHANNEL, None)
+        };
+        let mode = ProtocolId::Meshtastic;
+        self.ctx.now_ms = now;
+        self.ctx.unix_time_s = self.unix_time(now);
+        // Fresh packet id: other bytes than the ones used for delays.
+        let mut r = random;
+        r.rotate_left(16);
+        self.ctx.random = r;
+        self.ctx.profile = Self::profile(mode);
+        self.select_identity(mode);
+        let hop = meshtastic::router::hop_limit_for_response(h.hop_start, h.hop_limit);
+        let f = meshtastic::MeshtasticAdapter::new().routing_answer(h.from, h.id, err, channel.as_deref(), hop, &self.ctx).ok()?.bytes;
+        self.mt_router.remember_frame(&f, now);
+        Some(f)
+    }
+
+    /// Keep the public key of a MeshCore node that adverted (to decrypt and
+    /// ACK its direct messages).
+    fn learn_meshcore_peer(&mut self, m: &UnifiedMessage) {
+        if m.content_type != meshstar_protocols::model::ContentType::Advert {
+            return;
+        }
+        let IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) = &m.source else { return };
+        if *k == self.meshcore_public_key() {
+            return;
+        }
+        let id = m.source.clone();
+        self.ctx.peer_keys.retain(|(i, _)| *i != id);
+        if self.ctx.peer_keys.len() >= MAX_PEER_KEYS {
+            self.ctx.peer_keys.remove(0);
+        }
+        self.ctx.peer_keys.push((id, k.to_vec()));
+    }
+
     /// Encode a public-channel text for `mode`.
     pub fn encode_text(&mut self, mode: ProtocolId, text: &str, now: u64, random: [u8; 32]) -> Result<Vec<u8>, String> {
         self.ctx.now_ms = now;
@@ -170,7 +365,9 @@ impl Compat {
             ProtocolId::MeshCore => "Public".into(),
             _ => "LongFast".into(),
         });
-        adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e))
+        let f = adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e))?;
+        self.remember_sent(mode, &f, now);
+        Ok(f)
     }
 
     /// Periodic frames for `mode` that are due now (Meshtastic NodeInfo,
@@ -211,7 +408,11 @@ impl Compat {
             }
             _ => None,
         };
-        frame.map(|f| alloc::vec![f.bytes]).unwrap_or_default()
+        let frames: Vec<Vec<u8>> = frame.map(|f| alloc::vec![f.bytes]).unwrap_or_default();
+        for f in frames.iter() {
+            self.remember_sent(mode, f, now);
+        }
+        frames
     }
 
     fn announce_index(mode: ProtocolId) -> usize {
