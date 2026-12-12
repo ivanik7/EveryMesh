@@ -1,0 +1,101 @@
+examples/nrf52840/src/diag.rs
+  s_ad24b51d8cefa8::t_8aad54a86a15de 28,34,39,43
+  s_ad24b51d8cefa8::t_65bdf25e081a28 1-7,13-14,16-22,27,38,45-76,79-120,124-129,131-153,156-158,160-164,167-170,172-174
+  s_ad24b51d8cefa8::t_109621133f83b0 171,176-181,183-184,187-192
+  s_ad24b51d8cefa8::t_40731898e6d5fb 10-12,15,23-26,29-33,35-37,40-42,44,77-78,130,154-155,159,165-166,175,194
+  s_ad24b51d8cefa8::t_193aedc5993bc1 221,223-232,234
+  s_ad24b51d8cefa8::t_7393956951851b 182,185-186,193
+  s_ad24b51d8cefa8::t_26a95abee77042 8-9,121-123
+  s_ad24b51d8cefa8::t_f6c369c24a5ae7 195-220,222,233,235-242
+tools/uf2conv.py
+  s_ad24b51d8cefa8::t_ec50c9ce1db21a 69
+examples/nrf52840/src/platform/ble.rs
+  s_ad24b51d8cefa8::t_60d33d8a66f221 150,161,165,167,176,186,190
+examples/nrf52840/Cargo.toml
+  s_ad24b51d8cefa8::t_26a95abee77042 13-14
+examples/nrf52840/src/platform/storage.rs
+  s_ad24b51d8cefa8::t_0ba8352081eb70 16-17,94-135,137,141-142,164-168,183,188
+examples/nrf52840/src/main.rs
+  s_ad24b51d8cefa8::t_6911abf45942b4 139
+  s_ad24b51d8cefa8::t_f6c369c24a5ae7 144
+  s_ad24b51d8cefa8::t_6219bd3d36ecf0 33,142,156,161,170,194,203,209,211,230,236,253-262,264,269-280
+  s_ad24b51d8cefa8::t_287642e9197d54 114,117,119,121,140-141,263,281-282
+  s_ad24b51d8cefa8::t_109621133f83b0 143,219
+  s_ad24b51d8cefa8::t_0ba8352081eb70 105,111,116,206-207,210,214-218,220-223,225
+examples/nrf52840/src/bringup.rs
+  s_ad24b51d8cefa8::t_b09afb13bbec6d 33,40,42,51,61-62,66-70,92
+  s_ad24b51d8cefa8::t_109621133f83b0 64
+examples/nrf52840/src/platform/power.rs
+  s_ad24b51d8cefa8::t_6911abf45942b4 85-127
+examples/nrf52840/src/port.rs
+  s_ad24b51d8cefa8::t_3e23faf6ecabec 133-144,146-148,150-153
+  s_ad24b51d8cefa8::t_d83a29af3e71fa 145,149
+  s_ad24b51d8cefa8::t_6be72d090c765d 209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "26c2715259e98295ef43ed521d98130a887a6af7",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 396,
+          "output_tokens": 196015,
+          "cache_read_tokens": 68015554,
+          "cache_write_5m_tokens": 10344,
+          "cache_write_1h_tokens": 270331,
+          "assistant_messages": 193,
+          "turns": 2,
+          "ai_wall_ms": 818518,
+          "first_ts": "2026-12-12T20:32:29.655Z",
+          "last_ts": "2026-12-12T21:43:39.033Z",
+          "session_total_output_tokens": 3729069
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 92,
+          "result_chars": 91583,
+          "result_input_tokens": 184,
+          "result_cache_write_5m_tokens": 6046,
+          "result_cache_write_1h_tokens": 119676,
+          "call_output_tokens": 77339
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 4526
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 464,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 5138,
+          "call_output_tokens": 4911
+        }
+      ],
+      "accepted_lines": 447,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
