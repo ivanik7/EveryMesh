@@ -259,7 +259,10 @@ impl Compat {
             ProtocolId::MeshCore => {
                 let d = self.mc_router.on_receive(frame, &Self::profile(on), r32);
                 out.duplicate = d.duplicate;
-                if let Some((f, delay_ms)) = d.forward {
+                // A direct message we decrypted is for us: deliver, don't re-flood
+                // it (stock firmware forwards only what it can't consume).
+                let mine = msg.as_ref().is_some_and(|m| m.content_type == meshstar_protocols::model::ContentType::Text && m.destination == IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(self.meshcore_public_key())));
+                if let Some((f, delay_ms)) = d.forward.filter(|_| !mine) {
                     self.relays_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms, relay: true, key: None });
                 }
