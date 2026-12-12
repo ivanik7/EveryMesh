@@ -925,6 +925,18 @@ mod tests {
     }
 
     #[test]
+    fn advert_location_grows_the_frame() {
+        let c = ctx();
+        let mut a = MeshCoreAdapter::new();
+        let plain = a.build_advert(&c, 1_700_000_000, None, false).unwrap().bytes;
+        a.location_e6 = Some((12_345_678, 23_456_789));
+        let with = a.build_advert(&c, 1_700_000_000, None, false).unwrap().bytes;
+        assert_eq!(with.len(), plain.len() + 8, "plain {} with {}", plain.len(), with.len());
+        let m = a.decode(&with, &RxMeta::new(-80, 5.0, 0), &c).unwrap();
+        assert!(m.meta("lat").is_some(), "lat missing in decoded advert");
+    }
+
+    #[test]
     fn expected_ack_matches_receiver_ack() {
         // A sends a DM to B; B decrypts it and computes the ACK code it will
         // send back. A's prediction must match it.
