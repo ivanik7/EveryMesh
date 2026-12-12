@@ -1,0 +1,78 @@
+examples/esp32-sx1276/Cargo.lock
+  s_ad24b51d8cefa8::t_c114ec209f5d19 767-828
+crates/everymesh-sim/examples/debug.rs
+  s_ad24b51d8cefa8::t_b41c491db5302c 36
+crates/everymesh-protocols/src/meshtastic/proto.rs
+  s_ad24b51d8cefa8::t_b41c491db5302c 741
+app/android/app/build.gradle.kts
+  s_ad24b51d8cefa8::t_537853bdf31e12 34-47,50
+crates/everymesh-protocols/src/meshcore/crypto.rs
+  s_ad24b51d8cefa8::t_b41c491db5302c 81,95
+examples/esp32-sx1276/src/main.rs
+  s_ad24b51d8cefa8::t_bc15cde6180d27 186
+crates/everymesh-core/src/node/rx.rs
+  s_ad24b51d8cefa8::t_b41c491db5302c 845
+.github/workflows/build.yml
+  s_ad24b51d8cefa8::t_bc7785026b3174 1-150
+.github/workflows/release.yml
+  s_ad24b51d8cefa8::t_003f371f5a045b 3-4,15-17,29,37-38
+examples/stm32f1-specter/Cargo.lock
+  s_ad24b51d8cefa8::t_c114ec209f5d19 313-353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "91213a721164f6bbe9d59550564ec0c58618e3f8",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 36,
+          "output_tokens": 15574,
+          "cache_read_tokens": 3413828,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 24771,
+          "assistant_messages": 18,
+          "turns": 0,
+          "ai_wall_ms": 69104,
+          "first_ts": "2026-12-12T19:29:41.315Z",
+          "last_ts": "2026-12-12T19:31:18.159Z",
+          "session_total_output_tokens": 2926203
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 7,
+          "result_chars": 6973,
+          "result_input_tokens": 14,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 8725,
+          "call_output_tokens": 5137
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 356,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 3189,
+          "call_output_tokens": 3042
+        }
+      ],
+      "accepted_lines": 179,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
