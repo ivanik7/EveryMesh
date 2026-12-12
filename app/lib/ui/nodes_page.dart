@@ -14,7 +14,7 @@ class NodesPage extends StatelessWidget {
     final store = context.watch<Store>();
     final nodes = store.sortedNodes;
     if (nodes.isEmpty) {
-      return const EmptyHint(Icons.hub_outlined, 'Listening…', 'Every node heard on MeshStar, Meshtastic and MeshCore will show here, with its network badge and how well it is protected.');
+      return const EmptyHint(Icons.hub_outlined, 'Listening…', 'Every node heard on Meshtastic and MeshCore will show here, with its network badge and how well it is protected.');
     }
     return RefreshIndicator(
       onRefresh: store.refresh,
