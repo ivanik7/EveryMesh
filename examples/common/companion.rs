@@ -6,12 +6,12 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use meshstar_companion::{err, req, Delivery, Event, Framer, Identities, Message, Mode, Network, NodeEntry, NodeId, NodeInfo, Proto, Request, Response, Security, Status, WifiStatus};
-use meshstar_core::identity::Address;
-use meshstar_core::node::{FailReason, Node, NodeEvent};
-use meshstar_core::protocol::Role;
-use meshstar_core::radio::RadioStats;
-use meshstar_protocols::model::{IdentityRef, MeshCoreId, ProtocolId};
+use everymesh_companion::{err, req, Delivery, Event, Framer, Identities, Message, Mode, Network, NodeEntry, NodeId, NodeInfo, Proto, Request, Response, Security, Status, WifiStatus};
+use everymesh_core::identity::Address;
+use everymesh_core::node::{FailReason, Node, NodeEvent};
+use everymesh_core::protocol::Role;
+use everymesh_core::radio::RadioStats;
+use everymesh_protocols::model::{IdentityRef, MeshCoreId, ProtocolId};
 
 use crate::ui::{self, Sec, UiModel};
 
@@ -26,7 +26,7 @@ pub enum CompanionAction {
     SetTime(u32),
     SetName(String),
     GetSettings,
-    SetSettings(meshstar_companion::Settings),
+    SetSettings(everymesh_companion::Settings),
     /// The phone's position (both 0 clears it); kept, not broadcast.
     SetPosition(i32, i32),
     /// A MeshCore contact key from the app.
@@ -34,17 +34,17 @@ pub enum CompanionAction {
     /// The app asks for the repeater settings (answered by `repeat_info`).
     GetRepeat,
     /// New repeater settings from the app.
-    SetRepeat(meshstar_companion::RepeatConfig),
+    SetRepeat(everymesh_companion::RepeatConfig),
     /// The app asks for the position sharing settings.
     GetPositionConfig,
     /// New position sharing settings.
-    SetPositionConfig(meshstar_companion::PositionConfig),
+    SetPositionConfig(everymesh_companion::PositionConfig),
     /// Start a MeshCore trace along these repeater hashes.
     TracePath(Vec<u8>),
     /// Start a Meshtastic traceroute to this node.
     TraceMeshtastic(u32),
     /// New (validated) radio settings: persist, apply, retune, answer RADIO.
-    SetRadio(meshstar_companion::RadioConfig),
+    SetRadio(everymesh_companion::RadioConfig),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -85,14 +85,14 @@ pub struct Companion {
     last_pushed_seq: u32,
     next_foreign_handle: u32,
     /// Current radio settings (GET_RADIO), kept current by the firmware.
-    pub radio: meshstar_companion::RadioConfig,
+    pub radio: everymesh_companion::RadioConfig,
     /// Home profiles reported by GET_INFO: Meshtastic, MeshCore.
-    pub profiles: [meshstar_core::radio::LoRaProfile; 2],
+    pub profiles: [everymesh_core::radio::LoRaProfile; 2],
 }
 
 impl Companion {
     pub fn new(firmware: &'static str) -> Self {
-        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [meshstar_core::radio::LoRaProfile::MESHSTAR_EU868; 2] }
+        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [everymesh_core::radio::LoRaProfile::EVERYMESH_EU868; 2] }
     }
 
     /// Refresh the identities GET_IDENTITIES reports (call at boot and
@@ -172,7 +172,7 @@ impl Companion {
                 };
                 self.push(Response::Info(NodeInfo {
                     name: String::from(model.name.as_str()),
-                    id: NodeId::MeshStar(node.address().0),
+                    id: NodeId::EveryMesh(node.address().0),
                     public_key: node.identity().public().public_key_bytes(),
                     role: node.role() as u8,
                     firmware: String::from(self.firmware),
@@ -202,8 +202,8 @@ impl Companion {
                 self.push(Response::End { kind: req::GET_NODES });
             }
             Request::SendText { to, reliability: _, text } => match to {
-                // MeshStar is off the air in this build.
-                NodeId::MeshStar(_) | NodeId::Broadcast(Proto::MeshStar) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::UNSUPPORTED }),
+                // EveryMesh is off the air in this build.
+                NodeId::EveryMesh(_) | NodeId::Broadcast(Proto::EveryMesh) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::UNSUPPORTED }),
                 NodeId::Broadcast(Proto::Meshtastic) | NodeId::Meshtastic(_) => {
                     let dest = match to {
                         NodeId::Meshtastic(n) if n != 0 && n != 0xFFFF_FFFF => IdentityRef::Meshtastic(n),
@@ -237,7 +237,7 @@ impl Companion {
                 self.push(Response::End { kind: req::GET_NETWORKS });
             }
             Request::SetMode(m) => {
-                // Native (MeshStar) is gone: it means scan.
+                // Native (EveryMesh) is gone: it means scan.
                 let m = if m == Mode::Native { Mode::Scan } else { m };
                 self.mode = m;
                 self.push_status(node, model, radio, battery_mv, uptime_s);
@@ -317,7 +317,7 @@ impl Companion {
                 } else {
                     self.push(Response::End { kind: req::SET_SETTINGS });
                     let mode = if st.mode == Mode::Native { Mode::Scan } else { st.mode };
-                    return (CompanionAction::SetSettings(meshstar_companion::Settings { name, mode, ..st }), None);
+                    return (CompanionAction::SetSettings(everymesh_companion::Settings { name, mode, ..st }), None);
                 }
             }
             Request::Ping(n) => self.push(Response::Pong(n)),
@@ -411,11 +411,11 @@ impl Companion {
             NodeEvent::Delivered { handle, .. } => Response::DeliveryUpdate { handle: *handle, state: Delivery::Delivered, reason: 0 },
             NodeEvent::Stored { handle, .. } => Response::DeliveryUpdate { handle: *handle, state: Delivery::Stored, reason: 0 },
             NodeEvent::Failed { handle, reason, .. } => Response::DeliveryUpdate { handle: *handle, state: Delivery::Failed, reason: fail_code(*reason) },
-            NodeEvent::NeighborUp(a) => Response::Event(Event::NeighborUp(NodeId::MeshStar(a.0))),
-            NodeEvent::NeighborDown(a) => Response::Event(Event::NeighborDown(NodeId::MeshStar(a.0))),
-            NodeEvent::SessionEstablished(a) => Response::Event(Event::SessionEstablished(NodeId::MeshStar(a.0))),
-            NodeEvent::RouteFound { dst, hops, .. } => Response::Event(Event::RouteFound { dst: NodeId::MeshStar(dst.0), hops: *hops }),
-            NodeEvent::RouteLost(a) => Response::Event(Event::RouteLost(NodeId::MeshStar(a.0))),
+            NodeEvent::NeighborUp(a) => Response::Event(Event::NeighborUp(NodeId::EveryMesh(a.0))),
+            NodeEvent::NeighborDown(a) => Response::Event(Event::NeighborDown(NodeId::EveryMesh(a.0))),
+            NodeEvent::SessionEstablished(a) => Response::Event(Event::SessionEstablished(NodeId::EveryMesh(a.0))),
+            NodeEvent::RouteFound { dst, hops, .. } => Response::Event(Event::RouteFound { dst: NodeId::EveryMesh(dst.0), hops: *hops }),
+            NodeEvent::RouteLost(a) => Response::Event(Event::RouteLost(NodeId::EveryMesh(a.0))),
             _ => return,
         };
         self.push(r);
@@ -426,34 +426,34 @@ impl Companion {
     pub fn on_trace(&mut self, node: &Node, dst: Address, reached: bool, hops: &[u16], rtt_ms: u64) {
         let resolve = |s: u16| -> NodeId {
             if let Some(n) = node.neighbors().iter().find(|n| n.addr.short() == s) {
-                return NodeId::MeshStar(n.addr.0);
+                return NodeId::EveryMesh(n.addr.0);
             }
             if let Some(z) = node.zone().iter().find(|z| z.addr.short() == s) {
-                return NodeId::MeshStar(z.addr.0);
+                return NodeId::EveryMesh(z.addr.0);
             }
             if let Some(r) = node.routes().iter().find(|r| r.dst.short() == s) {
-                return NodeId::MeshStar(r.dst.0);
+                return NodeId::EveryMesh(r.dst.0);
             }
             let b = s.to_be_bytes();
-            NodeId::MeshStar([0, 0, 0, 0, 0, 0, b[0], b[1]])
+            NodeId::EveryMesh([0, 0, 0, 0, 0, 0, b[0], b[1]])
         };
-        self.push(Response::Trace { to: NodeId::MeshStar(dst.0), reached, hops: hops.iter().map(|s| resolve(*s)).collect(), rtt_ms: rtt_ms as u32 });
+        self.push(Response::Trace { to: NodeId::EveryMesh(dst.0), reached, hops: hops.iter().map(|s| resolve(*s)).collect(), rtt_ms: rtt_ms as u32 });
     }
 
     /// Report a foreign send as done (sent on air; foreign networks have no
     /// end-to-end ack we can observe).
     /// A trace finished (or timed out).
-    pub fn trace_result(&mut self, proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<meshstar_companion::TraceHop>, back: Vec<meshstar_companion::TraceHop>) {
+    pub fn trace_result(&mut self, proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<everymesh_companion::TraceHop>, back: Vec<everymesh_companion::TraceHop>) {
         self.push(Response::TraceResult { proto, target, reached, rtt_ms, towards, back });
     }
 
     /// Answer GET/SET_POSITION_CFG.
-    pub fn position_cfg_info(&mut self, c: meshstar_companion::PositionConfig) {
+    pub fn position_cfg_info(&mut self, c: everymesh_companion::PositionConfig) {
         self.push(Response::PositionConfig(c));
     }
 
     /// Answer GET_REPEAT.
-    pub fn repeat_info(&mut self, config: meshstar_companion::RepeatConfig, relays_sent: u32, dropped: u32, airtime_permille: u16) {
+    pub fn repeat_info(&mut self, config: everymesh_companion::RepeatConfig, relays_sent: u32, dropped: u32, airtime_permille: u16) {
         self.push(Response::Repeat { config, relays_sent, dropped, airtime_permille });
     }
 
@@ -467,7 +467,7 @@ impl Companion {
     }
 
     /// Answer GET_SETTINGS.
-    pub fn settings(&mut self, st: &meshstar_companion::Settings) {
+    pub fn settings(&mut self, st: &everymesh_companion::Settings) {
         self.push(Response::Settings(st.clone()));
     }
 
@@ -491,7 +491,7 @@ fn fail_code(r: FailReason) -> u8 {
 
 pub fn to_node_id(r: &IdentityRef) -> NodeId {
     match r {
-        IdentityRef::MeshStar(a) => NodeId::MeshStar(a.0),
+        IdentityRef::EveryMesh(a) => NodeId::EveryMesh(a.0),
         IdentityRef::Meshtastic(n) => NodeId::Meshtastic(*n),
         IdentityRef::MeshCore(MeshCoreId::PublicKey(k)) => NodeId::MeshCore(k.to_vec()),
         IdentityRef::MeshCore(MeshCoreId::HashPrefix(h)) => NodeId::MeshCore(h.clone()),
@@ -501,7 +501,7 @@ pub fn to_node_id(r: &IdentityRef) -> NodeId {
 
 fn to_proto(p: ui::Proto) -> Proto {
     match p {
-        ui::Proto::Star => Proto::MeshStar,
+        ui::Proto::Star => Proto::EveryMesh,
         ui::Proto::Meshtastic => Proto::Meshtastic,
         ui::Proto::MeshCore => Proto::MeshCore,
         ui::Proto::Unknown => Proto::Unknown,

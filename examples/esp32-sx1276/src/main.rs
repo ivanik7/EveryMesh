@@ -1,4 +1,4 @@
-//! MeshStar node on a Heltec WiFi LoRa 32 V2 / TTGO LoRa32 (ESP32 + SX1276).
+//! EveryMesh node on a Heltec WiFi LoRa 32 V2 / TTGO LoRa32 (ESP32 + SX1276).
 //!
 //! Pin map (Heltec V2): SCK 5, MISO 19, MOSI 27, NSS 18, RST 14, DIO0 26. Serial console on UART0 (USB). The identity seed lives in the
 //! last flash sector; the first boot generates it from the hardware RNG.
@@ -29,11 +29,11 @@ use esp_hal::uart::Uart;
 use esp_hal::Blocking;
 use esp_println::println;
 use esp_storage::FlashStorage;
-use meshstar_core::identity::Identity;
-use meshstar_core::node::{Node, NodeConfig, NodeEvent};
-use meshstar_core::platform::rng_from_seed;
-use meshstar_core::radio::{LoRaProfile, Radio};
-use meshstar_radio_sx127x::{BoardConfig, Sx127x};
+use everymesh_core::identity::Identity;
+use everymesh_core::node::{Node, NodeConfig, NodeEvent};
+use everymesh_core::platform::rng_from_seed;
+use everymesh_core::radio::{LoRaProfile, Radio};
+use everymesh_radio_sx127x::{BoardConfig, Sx127x};
 use rand_core::RngCore;
 
 /// Where the 32 byte identity seed is stored (last 4 KiB sector of 4 MiB).
@@ -44,9 +44,9 @@ fn now_ms() -> u64 {
     esp_hal::time::now().duration_since_epoch().to_millis()
 }
 
-/// ESP-IDF NVS partition of the original MeshStar firmware (see
+/// ESP-IDF NVS partition of the original EveryMesh firmware (see
 /// docs/research/ORIGINAL_FIRMWARE_NOTES.md): if it still holds the
-/// `meshstar/ed25519_sk` key, the node keeps its original identity.
+/// `everymesh/ed25519_sk` key, the node keeps its original identity.
 const NVS_ADDR: u32 = 0x9000;
 const NVS_LEN: usize = 0x6000;
 
@@ -60,8 +60,8 @@ fn load_or_create_seed(flash: &mut FlashStorage, rng: &mut Rng) -> [u8; 32] {
     }
     let mut nvs = alloc::vec![0u8; NVS_LEN];
     if flash.read(NVS_ADDR, &mut nvs).is_ok() {
-        if let Some(s) = meshstar_core::platform::nvs::original_identity_seed(&nvs) {
-            println!("identity: reusing the original MeshStar firmware's Ed25519 key from NVS");
+        if let Some(s) = everymesh_core::platform::nvs::original_identity_seed(&nvs) {
+            println!("identity: reusing the original EveryMesh firmware's Ed25519 key from NVS");
             return s;
         }
     }
@@ -100,7 +100,7 @@ fn main() -> ! {
     let dev = ExclusiveDevice::new_no_delay(spi, esp_hal::gpio::NoPin).expect("spi device");
     let mut radio = Sx127x::new(dev, nss, rst, dio0, Delay::new(), BoardConfig::HELTEC_V2);
     radio.init().expect("sx1276 init");
-    let profile = LoRaProfile::MESHSTAR_EU868;
+    let profile = LoRaProfile::EVERYMESH_EU868;
     radio.configure(&profile).expect("sx1276 configure");
     radio.start_receive().expect("rx");
 
@@ -109,7 +109,7 @@ fn main() -> ! {
     cfg.profile = profile;
     cfg.name = alloc::string::String::from("heltec-v2");
     let mut node = Node::new(cfg, identity, rng_from_seed(rng_seed), now_ms());
-    println!("MeshStar {} role {} profile {}", node.address(), node.role().name(), profile);
+    println!("EveryMesh {} role {} profile {}", node.address(), node.role().name(), profile);
 
     // OLED (SSD1306 over I2C) and the page button.
     let mut oled_rst = Output::new(peripherals.GPIO16, Level::Low);

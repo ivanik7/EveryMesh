@@ -1,9 +1,9 @@
 # Interoperability: Meshtastic and MeshCore adapters, detection, bridging
 
-MeshStar is a native protocol **and** a protocol-aware LoRa platform. This
-document describes the adapter layer (`crates/meshstar-protocols`), what it
+EveryMesh is a native protocol **and** a protocol-aware LoRa platform. This
+document describes the adapter layer (`crates/everymesh-protocols`), what it
 can and cannot do, and the trust boundary it creates. The native protocol is
-never weakened for compatibility: MeshStar traffic keeps ZRP, Noise XX,
+never weakened for compatibility: EveryMesh traffic keeps ZRP, Noise XX,
 Ed25519 identity, LEAF/ANCHOR, store-and-forward and storm protection.
 
 ## Architecture
@@ -13,7 +13,7 @@ protocols/
     model.rs        UnifiedMessage, IdentityRef, ForeignIdentity, SecurityLevel, ContentType
     adapter.rs      trait RadioProtocol { detect, decode, encode, can_reply, reply_context, capabilities, periodic }
     profiles.rs     NamedProfile (LoRa modem settings per protocol/region), ScanSchedule
-    meshstar/       native adapter (thin; sessions live in meshstar-core::Node)
+    everymesh/       native adapter (thin; sessions live in everymesh-core::Node)
     meshtastic/     header, AES-CTR / PKI-CCM crypto, hand-written protobuf, presets
     meshcore/       packet, identity (Ed25519 adverts), ECDH+AES-ECB+HMAC crypto, messages, presets
     detector/       scores every frame with every adapter; Confirmed / Probable / Unknown
@@ -50,13 +50,13 @@ PC with the `meshcore` Python library):
 * the node reports 869.618 MHz / 62.5 kHz / SF8 / CR 4/8 and the `Public`
   channel with secret `8b3387e9…cd72` and hash `0x11`: exactly the adapter's
   `eu_uk_sf8` profile and `public_channel()`;
-* a MeshStar board in compat mode decoded its flooded ADVERT (Ed25519
+* a EveryMesh board in compat mode decoded its flooded ADVERT (Ed25519
   signature verified, detection score 95-100), a copy of that advert relayed
   by a third-party MeshCore repeater in range (path `[ab]`), and a `Public`
   channel text (MAC verified, decrypted correctly);
 * a `Public` channel text encoded by the adapter and transmitted by the
-  MeshStar board was received and displayed by the MeshCore node
-  (`MeshStar-A: hola Chiripa, soy MeshStar #1`), and was re-flooded by the
+  EveryMesh board was received and displayed by the MeshCore node
+  (`EveryMesh-A: hola Chiripa, soy EveryMesh #1`), and was re-flooded by the
   same repeater.
 
 **Validated on hardware (2026-09-16)** against the second Heltec V3 running
@@ -66,11 +66,11 @@ API):
 
 * the firmware's modem configuration for `LongFast`/`EU_868` matches the
   adapter's `preset("LongFast", Eu868)` (869.525 MHz / 250 kHz / SF11 /
-  CR 4/5 / sync `0x2B`): the MeshStar board decoded the node's periodic
+  CR 4/5 / sync `0x2B`): the EveryMesh board decoded the node's periodic
   `NodeInfo` and a broadcast text (`hola desde Meshtastic-B #1`) with the
   default PSK, detection score 100;
 * three `LongFast` texts encoded by the adapter (16-byte header, node number
-  `!416603a7` derived from the MeshStar address, AES-128-CTR with the
+  `!416603a7` derived from the EveryMesh address, AES-128-CTR with the
   default key) were received and shown by the Meshtastic node with the full
   text and the right sender, SNR ~6 dB at desk range;
 * the Meshtastic node then replied with a directed `NodeInfo` to
@@ -79,7 +79,7 @@ API):
 
 ### One radio, three networks: scan mode (validated 2026-09-16)
 
-`compat scan` (or the Networks screen) keeps the radio on the MeshStar
+`compat scan` (or the Networks screen) keeps the radio on the EveryMesh
 profile and, between native polls, sweeps the foreign profiles with short
 CAD probes (2 symbols at SF11 for Meshtastic, 4 at SF8 for MeshCore, ~32 ms
 per sweep, one sweep every 50 ms). Foreign preambles last 130 ms or more,
@@ -88,7 +88,7 @@ profile (trying both, since a Meshtastic frame also trips the MeshCore
 probe: the channels overlap), waits ~5 symbols for the modem's preamble
 detection, receives the frame through the adapter layer, and retunes. A
 native frame that is already being received (preamble or header seen) is
-never interrupted, and the MeshStar profile's 32 symbol preamble is what
+never interrupted, and the EveryMesh profile's 32 symbol preamble is what
 makes a native frame survive a sweep (SX126x preamble detection needs ~5
 symbols after the radio comes back).
 
@@ -99,11 +99,11 @@ board A scanning, desk range):
 |---|---|---|
 | Meshtastic 2.7.26 `LongFast` texts | 18/20, 20/20 | first hit inside the 131 ms preamble in >90 % of frames |
 | MeshCore v1.17.1 `Public` texts | 9/10, 11/10 | the extra one is a copy relayed by a third-party MeshCore repeater in range |
-| MeshStar texts A>B and B>A with acks (B native) | 10/10 and 10/10 | no loss with the 32 symbol preamble; 0/10 with the old 12 symbol one |
+| EveryMesh texts A>B and B>A with acks (B native) | 10/10 and 10/10 | no loss with the 32 symbol preamble; 0/10 with the old 12 symbol one |
 
 Costs: CAD false positives (~1/s at SF11 with 2 symbols; a MeshCore frame
 also trips it) each cost a ~80 ms lock-on attempt, i.e. ~8 % of listening
-time; the native preamble costs 41 ms per MeshStar frame. What is not done
+time; the native preamble costs 41 ms per EveryMesh frame. What is not done
 yet: replying on the foreign network from scan mode (the fixed compat modes
 do send), Meshtastic `NodeInfo`, and a time source for foreign timestamps.
 
@@ -112,14 +112,14 @@ do send), Meshtastic `NodeInfo`, and a time source for foreign timestamps.
 Meshtastic `LongFast` uses a 16-symbol preamble at 250 kHz (~131 ms). A
 CAD scanner that enters receive mid-preamble cannot lock the demodulator in
 the few symbols that remain, so pure CAD-scan catches only a fraction of
-Meshtastic frames (MeshCore's 32-symbol preamble and MeshStar's 32-symbol
+Meshtastic frames (MeshCore's 32-symbol preamble and EveryMesh's 32-symbol
 preamble are caught reliably). The firmware adds an **adaptive Meshtastic
 dwell**: while Meshtastic has been heard in the last 90 s, the radio sits in
 continuous receive on the Meshtastic profile for 450 ms out of every 1500 ms
 (the modem is then locked before the preamble and decodes the whole frame).
-When no Meshtastic is around the dwell is off and MeshCore/MeshStar
+When no Meshtastic is around the dwell is off and MeshCore/EveryMesh
 reception is at full strength. Measured desk-range in scan: Meshtastic 0 →
-7-10 of 20 with the dwell, MeshCore 6-11 of 12, MeshStar always. Perfect
+7-10 of 20 with the dwell, MeshCore 6-11 of 12, EveryMesh always. Perfect
 simultaneous reception of all three needs two radios; with one radio this
 is the honest best effort. Also: a partial `retune` (modulation only) leaves
 the SX1262 unable to complete a BW250/SF11 reception, so `retune` now does a
@@ -127,7 +127,7 @@ full `configure` (image calibration is still skipped within a band).
 
 The compat firmware has no real-time clock yet: foreign timestamps are
 synthesised from uptime (`1700000000 + uptime`), so MeshCore shows 2023
-dates for MeshStar messages until an RTC/time sync exists.
+dates for EveryMesh messages until an RTC/time sync exists.
 
 ## Detection
 
@@ -139,14 +139,14 @@ Random bytes score 0 in almost all cases (fuzz-tested: < 5 of 3000 random
 frames reach 35). The detector:
 
 * **Confirmed** (≥ 55): decoded by that adapter.
-* **Probable** (35..54): reported (`meshstar scan` shows `Meshtastic?`) but
+* **Probable** (35..54): reported (`everymesh scan` shows `Meshtastic?`) but
   **never decoded automatically**; the operator can decode explicitly.
 * **Unknown** / **ambiguous** (two protocols close): dropped and counted.
 
 ## Radio profiles and time sharing
 
 Meshtastic (250 kHz SF11, sync 0x2B), MeshCore (62.5 kHz SF8, sync 0x12) and
-MeshStar (125 kHz SF8, sync 0x1A) cannot be received simultaneously by one
+EveryMesh (125 kHz SF8, sync 0x1A) cannot be received simultaneously by one
 LoRa modem. Options, all supported by `ScanSchedule` / `RadioSlot`:
 
 | setup | pros | cons |
@@ -158,11 +158,11 @@ LoRa modem. Options, all supported by `ScanSchedule` / `RadioSlot`:
 | **cached network profiles** | after a scan, only dwell on profiles that showed traffic | needs periodic rescans to notice new networks |
 | **compatibility radio** | one radio native, one time-shared among foreign profiles | best of both for a gateway |
 
-`meshstar profiles` lists every known profile with its verification status.
+`everymesh profiles` lists every known profile with its verification status.
 
 ## Modes
 
-* **Native**: only MeshStar. Foreign frames are counted, never decoded.
+* **Native**: only EveryMesh. Foreign frames are counted, never decoded.
 * **Compatibility**: foreign frames are decoded and shown; replies go back
   through the protocol they came from (`reply_context`). Nothing is forwarded
   between networks.
@@ -175,17 +175,17 @@ LoRa modem. Options, all supported by `ScanSchedule` / `RadioSlot`:
 reply_to, timestamp, content_type, payload, encrypted, security, signal, hops,
 wants_ack, bridge_path, bridge_origin, protocol_metadata }`.
 
-Identities are protocol-qualified (`IdentityRef::MeshStar(addr)`,
+Identities are protocol-qualified (`IdentityRef::EveryMesh(addr)`,
 `Meshtastic(u32)`, `MeshCore(pubkey | hash prefix)`); they never compare
-equal across protocols and render as `meshstar:MS-…`, `meshtastic:!4a91c200`,
+equal across protocols and render as `everymesh:MS-…`, `meshtastic:!4a91c200`,
 `meshcore:8b33…`. Foreign nodes are tracked as `ForeignIdentity` records
 (display name, observed keys, signal, metadata); a second key for the same
-native id is flagged as a **key conflict**. No MeshStar identity is ever
+native id is flagged as a **key conflict**. No EveryMesh identity is ever
 fabricated for a foreign node.
 
 ## Capability matrix
 
-| feature | MeshStar | Meshtastic | MeshCore |
+| feature | EveryMesh | Meshtastic | MeshCore |
 |---|---|---|---|
 | text | yes (2048 B) | yes (232 B) | yes (160 B) |
 | binary payload | yes | limited (PRIVATE_APP, 231 B) | limited (GRP_DATA, 165 B) |
@@ -211,17 +211,17 @@ A gateway must **decrypt** to translate. Whatever it forwards has therefore
 been read by the gateway and re-encrypted (or not) with the far network's
 mechanism. So:
 
-* MeshStar **end-to-end** traffic (Noise XX sessions, sealed envelopes) is
+* EveryMesh **end-to-end** traffic (Noise XX sessions, sealed envelopes) is
   **never** translated: the gateway cannot read it, and the policy denies it
   by construction.
-* MeshStar **group** broadcasts and plaintext broadcasts may be bridged if the
+* EveryMesh **group** broadcasts and plaintext broadcasts may be bridged if the
   policy allows.
 * Every bridged message is labelled
   `SecurityLevel::Bridged { via, gateway, original }` in memory and in the
   CLI/UI:
 
   ```
-  Security: MeshStar E2E (Noise XX, forward secrecy)
+  Security: EveryMesh E2E (Noise XX, forward secrecy)
   Security: Bridged via Meshtastic compatibility gateway gw1 (originally: Meshtastic shared channel key (LongFast))
   ```
 * Never silently downgraded: Noise XX, forward secrecy, identity
@@ -246,9 +246,9 @@ mechanism. So:
 Ordered rules, first match wins, **default deny**:
 
 ```
-allow meshtastic -> meshstar channel=LongFast content=text security=public
-allow meshcore -> meshstar content=text security=public
-deny  meshstar -> *                      # never leak native traffic
+allow meshtastic -> everymesh channel=LongFast content=text security=public
+allow meshcore -> everymesh content=text security=public
+deny  everymesh -> *                      # never leak native traffic
 allow * -> * content=position security=public
 deny  * -> *
 ```
@@ -263,22 +263,22 @@ Fields: source protocol, destination protocol, channel, content type
 `Gateway { id, mode, radios: [RadioSlot], detector, policy, dedup, loops,
 stats, cache, networks, identities, rate limiters }`. Single-radio
 time-sharing and multi-radio gateways use the same object; `profile_now()`
-says which profile a radio should be tuned to. `meshstar networks`,
-`meshstar neighbors --all-protocols`, `meshstar bridge status|routes` replay
+says which profile a radio should be tuned to. `everymesh networks`,
+`everymesh neighbors --all-protocols`, `everymesh bridge status|routes` replay
 captures through a gateway to show what it sees and what it would forward.
 
 ## Discovery
 
 ```
-$ meshstar networks --file capture.hex
+$ everymesh networks --file capture.hex
 Protocol     Name/Channel            Signal  Nodes  Frames
-MeshStar     local-zone             -78 dBm     12      40
+EveryMesh     local-zone             -78 dBm     12      40
 Meshtastic   LongFast               -91 dBm      7      15
 MeshCore     Public                 -84 dBm      4       9
 ```
 
 ## Simulator support
 
-`meshstar-sim` models MeshStar nodes; foreign nodes and gateways are modelled
+`everymesh-sim` models EveryMesh nodes; foreign nodes and gateways are modelled
 at the frame level through the adapters (see SIMULATOR.md, "interop
 scenarios" for the current state and limits).

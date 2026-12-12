@@ -1,4 +1,4 @@
-/// MeshStar companion protocol v1 (mirror of `crates/meshstar-companion`).
+/// EveryMesh companion protocol v1 (mirror of `crates/everymesh-companion`).
 /// See `docs/COMPANION_PROTOCOL.md` for the wire format.
 library;
 
@@ -15,7 +15,7 @@ const String txUuid = '4d657368-5374-6172-4d53-000000000102';
 const String advNamePrefix = 'MS-';
 
 enum Proto {
-  meshStar(0, 'MeshStar', '★'),
+  everyMesh(0, 'EveryMesh', '★'),
   meshtastic(1, 'Meshtastic', 'M'),
   meshCore(2, 'MeshCore', 'C'),
   unknown(0xFF, 'unknown', '?');
@@ -48,7 +48,7 @@ enum Security {
   static Security fromCode(int v) => Security.values.firstWhere((s) => s.code == v, orElse: () => Security.none);
 }
 
-/// Radio mode. MeshStar native (wire value 0) is gone: the firmware treats
+/// Radio mode. EveryMesh native (wire value 0) is gone: the firmware treats
 /// 0 as scan, and so does the decoder. Labels live in `l10n/l10n.dart`.
 enum Mode {
   meshCore(1),
@@ -85,12 +85,12 @@ class NodeId {
   /// Meshtastic node number, or null for other networks.
   int? get meshtasticNum => proto == Proto.meshtastic && bytes.length == 4 ? ByteData.sublistView(bytes).getUint32(0, Endian.little) : null;
 
-  /// Canonical text: `meshstar:MS-…`, `meshtastic:!xxxxxxxx`, `meshcore:<hex>`.
+  /// Canonical text: `everymesh:MS-…`, `meshtastic:!xxxxxxxx`, `meshcore:<hex>`.
   String get canonical {
     if (isBroadcast) return '${proto.label.toLowerCase()}:broadcast';
     switch (proto) {
-      case Proto.meshStar:
-        return 'meshstar:MS-${_hex(bytes)}';
+      case Proto.everyMesh:
+        return 'everymesh:MS-${_hex(bytes)}';
       case Proto.meshtastic:
         final n = ByteData.sublistView(bytes).getUint32(0, Endian.little);
         return 'meshtastic:!${n.toRadixString(16).padLeft(8, '0')}';
@@ -105,7 +105,7 @@ class NodeId {
   String get short {
     if (isBroadcast) return 'broadcast';
     switch (proto) {
-      case Proto.meshStar:
+      case Proto.everyMesh:
         if (bytes.sublist(0, 6).every((b) => b == 0)) return '~${_hex(bytes.sublist(6, 8)).toUpperCase()}';
         return '${_hex(bytes.sublist(4, 6))}.${_hex(bytes.sublist(6, 8))}'.toUpperCase();
       case Proto.meshtastic:
@@ -657,7 +657,7 @@ class SetPosition extends Request {
   Uint8List encode() => (_W(Req.setPosition)..i32(latE7)..i32(lonE7)).finish();
 }
 
-/// Trace the route to a node. MeshStar → TRACE (0x8A); a Meshtastic node
+/// Trace the route to a node. EveryMesh → TRACE (0x8A); a Meshtastic node
 /// (`NodeId.meshtastic`) → Meshtastic traceroute, answered by TRACE_RESULT.
 class Trace extends Request {
   Trace(this.to);
@@ -850,7 +850,7 @@ sealed class Response {
             throw FormatException('event $k');
         }
       case Resp.legacyImage:
-        // Old MeshStar firmware may still push IMAGE frames; images are
+        // Old EveryMesh firmware may still push IMAGE frames; images are
         // gone from the app, so accept and drop them without parsing.
         return IgnoredResponse(t);
       case Resp.trace:

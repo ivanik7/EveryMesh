@@ -1,0 +1,10 @@
+[package]
+name = "everymesh-companion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "EveryMesh companion protocol: the binary frames a phone/PC app exchanges with a node over BLE or serial"
+
+[dependencies]
+
+[dev-dependencies]

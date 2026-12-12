@@ -1,4 +1,4 @@
-/// BLE transport to a MeshStar node: scan, connect, subscribe, write, and
+/// BLE transport to a EveryMesh node: scan, connect, subscribe, write, and
 /// reassemble companion frames. Reconnects with backoff while enabled.
 library;
 
@@ -126,7 +126,7 @@ class BleLink extends ChangeNotifier {
         mtu = 23;
       }
       final services = await device.discoverServices();
-      final svc = services.firstWhere((s) => s.uuid.str128.toLowerCase() == p.serviceUuid, orElse: () => throw Exception('MeshStar service not found'));
+      final svc = services.firstWhere((s) => s.uuid.str128.toLowerCase() == p.serviceUuid, orElse: () => throw Exception('EveryMesh service not found'));
       _rx = svc.characteristics.firstWhere((c) => c.uuid.str128.toLowerCase() == p.rxUuid);
       final tx = svc.characteristics.firstWhere((c) => c.uuid.str128.toLowerCase() == p.txUuid);
       await _notifySub?.cancel();

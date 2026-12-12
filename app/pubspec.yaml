@@ -1,5 +1,5 @@
-name: meshstar
-description: MeshStar companion app — one mesh client for MeshStar, Meshtastic and MeshCore nodes over BLE.
+name: everymesh
+description: EveryMesh companion app — one mesh client for EveryMesh, Meshtastic and MeshCore nodes over BLE.
 publish_to: 'none'
 version: 0.1.0+1
 
@@ -44,4 +44,4 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
-    - assets/meshstar-logo.png
+    - assets/everymesh-logo.png

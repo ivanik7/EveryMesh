@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/protocol/companion.dart';
+import 'package:everymesh/protocol/companion.dart';
 
 /// Byte vectors are the output of the Rust reference codec
-/// (crates/meshstar-companion `Request::encode` / `Response::encode`) for
+/// (crates/everymesh-companion `Request::encode` / `Response::encode`) for
 /// the same PositionConfig values.
 Response decodeFrame(List<int> f) {
   final frames = Framer().push(f);

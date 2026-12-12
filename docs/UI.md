@@ -1,7 +1,7 @@
-# MeshStar device UI
+# EveryMesh device UI
 
 Goal: a single-button, 128×64 OLED interface that a MeshCore or Meshtastic
-user finds immediately familiar, and that shows the one thing only MeshStar
+user finds immediately familiar, and that shows the one thing only EveryMesh
 has: **every network in one list**, with an honest security badge on every
 node and message. Rich interaction (typing, maps, settings forms) happens in
 the companion app over BLE, as on both competitors; the device UI is for
@@ -18,7 +18,7 @@ as the radio and identity take to come up.
 
 ```
 +---------------------------------+
-|* MeshStar-A N [C]   [mail]3 Y5 [==]|   inverted status bar
+|* EveryMesh-A N [C]   [mail]3 Y5 [==]|   inverted status bar
 | * 6E61.1234  |||| -71   [anchor]|   Home: nodes from all networks
 | C Chiripa    |||  -84  o CH     |   badge, name, bars, RSSI, security
 | M Meshtasti  ||   -91  o CH     |
@@ -32,9 +32,9 @@ to the next screen; long press acts):
 
 | screen | rows | long press |
 |---|---|---|
-| Home | every node heard: MeshStar neighbours and zone members, Meshtastic and MeshCore nodes seen in compat mode; sorted by signal | node card (protocol, role, RSSI/hops, security label spelled out, last seen) |
+| Home | every node heard: EveryMesh neighbours and zone members, Meshtastic and MeshCore nodes seen in compat mode; sorted by signal | node card (protocol, role, RSSI/hops, security label spelled out, last seen) |
 | Chats | last 8 messages, newest first, badge + sender + text + age, unread dot | message view: wrapped text, security label, RSSI/hops; marks it read |
-| Networks | one row per network: MeshStar zone, LongFast (M), Public (C): node count, bars, RSSI, plus the compat state | cycle compat: off > MeshCore > Meshtastic > scan (all three, see INTEROP.md) > off |
+| Networks | one row per network: EveryMesh zone, LongFast (M), Public (C): node count, bars, RSSI, plus the compat state | cycle compat: off > MeshCore > Meshtastic > scan (all three, see INTEROP.md) > off |
 | Signal | big RSSI, bars, SNR, rx/tx/crc/airtime, sparkline of the last 54 frames | - |
 | Node | name, role, id, zone size, battery (mV and %), uptime | - |
 | Settings | Compat, Advert now, Screen off, Role (read-only), Reboot | act on the row |
@@ -42,7 +42,7 @@ to the next screen; long press acts):
 A message that arrives (from any network) pops up Meshtastic-style for
 30 s or until a press: inverted title bar with the protocol badge, sender,
 channel and age, the text wrapped below, security label and RSSI/hops at
-the bottom. The splash is the MeshStar logo (`assets/meshstar-logo.png`,
+the bottom. The splash is the EveryMesh logo (`assets/everymesh-logo.png`,
 rendered to `examples/common/logo.rs` by `tools/logo_to_rs.py`), followed
 by name, id and version. The white LED (GPIO35) is on during the splash,
 then gives a short heartbeat every 3 s, a 400 ms flash on every message
@@ -85,7 +85,7 @@ a "‹ back" entry at the end of every list returns to the ring.
 ```
 ★A 6E61  ▮▮▮  -87  ⌂5 ✉2
 ```
-protocol/role badge (★ MeshStar, A anchor / L leaf / N normal), short id,
+protocol/role badge (★ EveryMesh, A anchor / L leaf / N normal), short id,
 battery bars, last RSSI, neighbour count, unread count. A `⇄` marks bridge
 mode active, `≈` compatibility mode.
 
@@ -98,7 +98,7 @@ C Relay-17     -84 🔑ch
 ★ Sensor-08    -95 💤 via A
 +3 more            ‹ back
 ```
-Badges: ★ MeshStar, M Meshtastic, C MeshCore. Security column: `E2E`
+Badges: ★ EveryMesh, M Meshtastic, C MeshCore. Security column: `E2E`
 (Noise XX session), `env` (sealed envelope), `grp` (group key), `ch`
 (foreign shared channel), `br` (bridged), `?` (undecryptable). `💤 via A` =
 sleeping LEAF hosted by anchor A. Long press → Node card (identity, role,
@@ -117,7 +117,7 @@ Public     11:40 C ch ⇄
  [Relay-17] bridged...
 ```
 Long press opens the thread: messages, each with time, hops, RSSI and the
-security label spelled out (`MeshStar E2E · forward secrecy` /
+security label spelled out (`EveryMesh E2E · forward secrecy` /
 `Bridged via Meshtastic gateway gw1`). Reply always goes through the
 network the message came from (the app composes; the device shows delivery
 state: sent → hop-acked → delivered / stored at anchor / failed).
@@ -126,7 +126,7 @@ state: sent → hop-acked → delivered / stored at anchor / failed).
 
 ```
 NETWORKS        scanning
-★ MeshStar zone   12  -78
+★ EveryMesh zone   12  -78
 M LongFast         7  -91
 C Public           4  -84
 ? unknown          2
@@ -153,4 +153,4 @@ for a long-press confirmation and shows `*unsaved` until saved to NVS.
 (nodes, chats, networks, own state) that the firmware fills from
 `Node` events and the gateway's `identities`/`networks`, and the screen
 ring above. The model is protocol-agnostic: it takes `ProtocolId`-tagged
-entries, so the same screens show MeshStar, Meshtastic and MeshCore nodes.
+entries, so the same screens show EveryMesh, Meshtastic and MeshCore nodes.

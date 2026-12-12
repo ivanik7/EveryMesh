@@ -1,14 +1,14 @@
 [package]
-name = "meshstar-esp32-sx1276"
+name = "everymesh-esp32-sx1276"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-description = "MeshStar node firmware for Heltec WiFi LoRa 32 V2 / TTGO LoRa32 (ESP32 + SX1276)"
+description = "EveryMesh node firmware for Heltec WiFi LoRa 32 V2 / TTGO LoRa32 (ESP32 + SX1276)"
 
 [dependencies]
-meshstar-core = { path = "../../crates/meshstar-core", default-features = false }
-meshstar-protocols = { path = "../../crates/meshstar-protocols", default-features = false, features = ["meshcore", "meshtastic"] }
-meshstar-radio-sx127x = { path = "../../crates/meshstar-radio-sx127x" }
+everymesh-core = { path = "../../crates/everymesh-core", default-features = false }
+everymesh-protocols = { path = "../../crates/everymesh-protocols", default-features = false, features = ["meshcore", "meshtastic"] }
+everymesh-radio-sx127x = { path = "../../crates/everymesh-radio-sx127x" }
 esp-hal = { version = "0.23", features = ["esp32", "unstable"] }
 esp-backtrace = { version = "0.15", features = ["esp32", "panic-handler", "exception-handler", "println"] }
 esp-println = { version = "0.13", features = ["esp32", "log"] }

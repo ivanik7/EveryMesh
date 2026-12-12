@@ -1,4 +1,4 @@
-# Benchmarks: MeshStar ZRP versus flooding
+# Benchmarks: EveryMesh ZRP versus flooding
 
 All numbers come from `benchmarks/run.sh` (simulator described in
 SIMULATOR.md); `benchmarks/out/*.json` and `*.txt` hold the raw metrics.
@@ -7,8 +7,8 @@ have evolved since the first run, so absolute numbers differ from older
 snapshots; the relative story is unchanged. Every comparison runs the three
 strategies on the **same world** (placement, links, traffic, seeds):
 
-* **zrp**: MeshStar as shipped.
-* **flood-protected**: every unicast flooded, with MeshStar's storm protection.
+* **zrp**: EveryMesh as shipped.
+* **flood-protected**: every unicast flooded, with EveryMesh's storm protection.
 * **flood**: naive flooding (duplicate cache + TTL only).
 
 Common settings: SF8 / 125 kHz / 4/5 at 14 dBm, 1 % regulatory duty cycle
@@ -42,7 +42,7 @@ to 55 percent and its cost per message grows several fold. Naive flooding only
 matches ZRP's delivery at 1000 nodes (70 percent) by transmitting about 25x more
 (322 transmissions per message, 2025 percent network airtime): it ignores the
 duty-cycle budget, runs 1.5 to 4x the latency, and burns every node's battery
-for every message. That is the broadcast storm MeshStar exists to avoid.
+for every message. That is the broadcast storm EveryMesh exists to avoid.
 
 ## B. Random partners across the whole network, the worst case for any protocol
 
@@ -58,7 +58,7 @@ strategies degrade. ZRP still beats protected flooding roughly 2 to 4x. Naive
 flooding reaches a similar delivery ratio only at 300 nodes, and only by
 transmitting about 22x more (702 transmissions per delivered message).
 Deployments look like case A far more often than case B (people talk to people
-nearby), and MeshStar's roadmap for case B is hierarchical zones (STATUS.md).
+nearby), and EveryMesh's roadmap for case B is hierarchical zones (STATUS.md).
 
 ## C. Load sweep, 100 nodes, local traffic
 
@@ -118,22 +118,22 @@ second, delivering the stored envelope inside a sleeping node's short 4 s wake
 window, where collisions dominate. The path works reliably in the integration
 tests over good links. Next steps are in STATUS.md.
 
-## G. Interoperability: 30 MeshStar + 10 Meshtastic + 10 MeshCore nodes, two gateways
+## G. Interoperability: 30 EveryMesh + 10 Meshtastic + 10 MeshCore nodes, two gateways
 
 Foreign nodes send 2 messages/min per ecosystem on their own modem profiles;
-MeshStar nodes broadcast 1/min; gateways bridge public text under the default
-policy (`meshstar sim interop`).
+EveryMesh nodes broadcast 1/min; gateways bridge public text under the default
+policy (`everymesh sim interop`).
 
-| gateway radios | foreign msgs bridged into MeshStar | reach into MeshStar | added latency | native broadcasts reaching foreign nodes |
+| gateway radios | foreign msgs bridged into EveryMesh | reach into EveryMesh | added latency | native broadcasts reaching foreign nodes |
 |---|---:|---:|---:|---:|
 | 1 (time shared across profiles) | 29 / 48 | 47 % | 2.5 s | 8 / 25 |
 | 2 (dedicated foreign radios) | 30 / 51 | 62 % | 1.5 s | 5 / 24 |
 
 A single time-shared radio hears roughly half of the foreign traffic (it is
 tuned elsewhere the rest of the time, whatever the dwell time) and adds about a
-second of latency; a second dedicated radio lifts reach into MeshStar to around
+second of latency; a second dedicated radio lifts reach into EveryMesh to around
 62 percent and cuts latency. In practice the firmware also sweeps profiles with
-CAD sniffing (locking on a detected preamble, what the original MeshStar
+CAD sniffing (locking on a detected preamble, what the original EveryMesh
 firmware approximated with a 15 s SF8/SF9 scan), which recovers more of the
 one-radio case. Foreign networks are modelled at the frame level with a generic
 managed flood; see SIMULATOR.md.

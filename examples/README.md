@@ -5,7 +5,7 @@
 | `esp32-sx1262` | Heltec WiFi LoRa 32 V3 (ESP32-S3) | SX1262 |
 | `esp32-sx1276` | Heltec WiFi LoRa 32 V2, TTGO LoRa32 (ESP32) | SX1276 |
 
-Both share `common/console.rs` (serial console with the `meshstar shell`
+Both share `common/console.rs` (serial console with the `everymesh shell`
 vocabulary) and the same main loop:
 
 ```
@@ -20,7 +20,7 @@ cargo install espup espflash && espup install && . ~/export-esp.sh
 cd examples/esp32-sx1262
 mkdir -p .cargo && cp .cargo-config.toml .cargo/config.toml
 cargo build --release
-espflash flash --monitor target/xtensa-esp32s3-none-elf/release/meshstar-esp32-sx1262
+espflash flash --monitor target/xtensa-esp32s3-none-elf/release/everymesh-esp32-sx1262
 ```
 
 The `esp-hal` API moves quickly; the examples target esp-hal 0.23 and may

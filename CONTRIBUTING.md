@@ -1,6 +1,6 @@
-# Contributing to MeshStar
+# Contributing to EveryMesh
 
-Thanks for wanting to help. MeshStar is a LoRa mesh protocol that carries
+Thanks for wanting to help. EveryMesh is a LoRa mesh protocol that carries
 private messages over a public band, so the bar for correctness and honesty is
 high. These rules keep it that way.
 
@@ -11,11 +11,11 @@ high. These rules keep it that way.
   from the simulator.
 - **The core is `#![no_std]` + `alloc` and `#![forbid(unsafe_code)]`.** It does
   no I/O: the `Node` engine takes frames and time, and returns frames and
-  events. Never put Meshtastic or MeshCore logic into `meshstar-core`.
+  events. Never put Meshtastic or MeshCore logic into `everymesh-core`.
 - **Never trust bytes from the air.** All validation lives in `Packet::decode`
   and in each codec's `decode`, which return `Err` and never panic. Every new
   codec ships with a "random garbage does not panic" test, and ideally a fuzz
-  target in `crates/meshstar-core/fuzz`.
+  target in `crates/everymesh-core/fuzz`.
 - **Real cryptography only**, from audited crates (`ed25519-dalek`,
   `x25519-dalek`, `chacha20poly1305`, `sha2`, `hmac`, `aes`, `ctr`, `ccm`).
   Noise is implemented to spec in `crypto/noise.rs`; do not change primitives
@@ -34,14 +34,14 @@ Run the same checks CI runs:
 ```
 cargo test --workspace                               # all tests
 cargo clippy --workspace --all-targets               # must be clean
-cargo build -p meshstar-core --no-default-features   # no_std still builds
+cargo build -p everymesh-core --no-default-features   # no_std still builds
 cargo fmt                                            # long lines are allowed; match existing style
 ```
 
 If you touched a decoder, also run its fuzz target for a while:
 
 ```
-cd crates/meshstar-core
+cd crates/everymesh-core
 cargo +nightly fuzz run <target> -- -max_total_time=120
 ```
 
@@ -49,7 +49,7 @@ If you changed protocol behaviour, back it with the simulator and, where it
 matters, update `docs/BENCHMARKS.md` with reproducible numbers:
 
 ```
-target/release/meshstar sim ...        # see docs/SIMULATOR.md
+target/release/everymesh sim ...        # see docs/SIMULATOR.md
 benchmarks/run.sh                      # reproduces BENCHMARKS.md
 ```
 

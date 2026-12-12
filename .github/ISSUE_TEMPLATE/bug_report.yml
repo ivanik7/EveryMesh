@@ -28,10 +28,10 @@ body:
     attributes:
       label: Area
       options:
-        - meshstar-core (protocol)
-        - meshstar-protocols (Meshtastic / MeshCore interop)
-        - meshstar-sim (simulator)
-        - meshstar-cli
+        - everymesh-core (protocol)
+        - everymesh-protocols (Meshtastic / MeshCore interop)
+        - everymesh-sim (simulator)
+        - everymesh-cli
         - companion app / BLE
         - firmware (ESP32 / Specter)
         - docs / website

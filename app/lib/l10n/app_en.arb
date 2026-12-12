@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "MeshStar",
+  "appTitle": "EveryMesh",
   "cancel": "Cancel",
   "save": "Save",
   "ok": "OK",
@@ -54,7 +54,7 @@
   "connectReconnecting": "Reconnecting to your node…",
   "connectConnecting": "Connecting…",
   "connectStop": "Stop",
-  "connectEmptyTitle": "No MeshStar nodes yet",
+  "connectEmptyTitle": "No EveryMesh nodes yet",
   "connectEmptyBody": "Power the node: it advertises as MS-xxxx.\nMake sure Bluetooth and location are on.",
   "language": "Language",
   "languageSystem": "System",
@@ -184,9 +184,9 @@
   },
   "secShortOpaque": "?",
   "secNone": "No session yet",
-  "secE2e": "MeshStar E2E · Noise XX, forward secrecy",
-  "secEnvelope": "MeshStar sealed envelope (Noise X)",
-  "secGroup": "MeshStar network group key",
+  "secE2e": "EveryMesh E2E · Noise XX, forward secrecy",
+  "secEnvelope": "EveryMesh sealed envelope (Noise X)",
+  "secGroup": "EveryMesh network group key",
   "secChannel": "Shared channel key only (anyone with the key reads it)",
   "secDirect": "Direct message, per-node keys",
   "secBridged": "Crossed a compatibility gateway",
@@ -433,7 +433,7 @@
     }
   },
   "traceNoAnswer": "No answer (no route or the node is asleep)",
-  "repliesGoOut": "Replies go out on {network} with its own security ({security}), never re-encrypted as MeshStar.",
+  "repliesGoOut": "Replies go out on {network} with its own security ({security}), never re-encrypted as EveryMesh.",
   "@repliesGoOut": {
     "placeholders": {
       "network": {

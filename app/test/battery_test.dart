@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/protocol/battery.dart';
+import 'package:everymesh/protocol/battery.dart';
 
 void main() {
   test('OCV interpolation like Meshtastic', () {

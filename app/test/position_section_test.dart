@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/ble/link.dart';
-import 'package:meshstar/l10n/l10n.dart';
-import 'package:meshstar/protocol/companion.dart';
-import 'package:meshstar/state/store.dart';
-import 'package:meshstar/ui/position_section.dart';
+import 'package:everymesh/ble/link.dart';
+import 'package:everymesh/l10n/l10n.dart';
+import 'package:everymesh/protocol/companion.dart';
+import 'package:everymesh/state/store.dart';
+import 'package:everymesh/ui/position_section.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

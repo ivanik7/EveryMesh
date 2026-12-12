@@ -9,7 +9,7 @@ import 'map_layers.dart';
 import 'nodes_page.dart';
 import 'widgets.dart';
 
-/// Every node with a known position (own MeshStar position broadcasts,
+/// Every node with a known position (own EveryMesh position broadcasts,
 /// Meshtastic positions, MeshCore adverts) and traced routes between them.
 class MapPage extends StatefulWidget {
   const MapPage({super.key});
@@ -81,7 +81,7 @@ class _MapPageState extends State<MapPage> {
           GraticuleLayer(north: l.latNorth, south: l.latSouth),
           TileLayer(
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-            userAgentPackageName: 'org.meshstar.meshstar',
+            userAgentPackageName: 'org.everymesh.everymesh',
             tileProvider: NetworkTileProvider(),
             keepBuffer: 6,
             panBuffer: 3,

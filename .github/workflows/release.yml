@@ -30,17 +30,17 @@ jobs:
         run: |
           mkdir -p .cargo && cp -n .cargo-config.toml .cargo/config.toml 2>/dev/null || true
           cargo build --release
-          ELF=target/xtensa-esp32s3-none-elf/release/meshstar-esp32-sx1262
+          ELF=target/xtensa-esp32s3-none-elf/release/everymesh-esp32-sx1262
           esptool.py --chip esp32s3 elf2image --flash-mode dio --flash-freq 80m --flash-size 8MB -o app.bin "$ELF"
-          esptool.py --chip esp32s3 merge-bin -o meshstar-esp32s3-full.bin \
+          esptool.py --chip esp32s3 merge-bin -o everymesh-esp32s3-full.bin \
             --flash-mode dio --flash-freq 80m --flash-size 8MB \
             0x0 ../../firmware/bootloader-esp32s3.bin \
             0x8000 ../../firmware/partitions-8mb.bin \
             0x10000 app.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: meshstar-esp32s3-full
-          path: examples/esp32-sx1262/meshstar-esp32s3-full.bin
+          name: everymesh-esp32s3-full
+          path: examples/esp32-sx1262/everymesh-esp32s3-full.bin
 
   firmware-specter:
     name: Specter relay image
@@ -56,14 +56,14 @@ jobs:
         run: |
           mkdir -p .cargo && cp -n .cargo-config.toml .cargo/config.toml 2>/dev/null || true
           cargo build --release
-          ELF=target/thumbv7m-none-eabi/release/meshstar-specter-relay
+          ELF=target/thumbv7m-none-eabi/release/everymesh-specter-relay
           HOST="$(rustc -vV | sed -n 's/^host: //p')"
           OBJCOPY="$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-objcopy"
-          "$OBJCOPY" -O binary "$ELF" meshstar-specter-relay.bin
+          "$OBJCOPY" -O binary "$ELF" everymesh-specter-relay.bin
       - uses: actions/upload-artifact@v4
         with:
-          name: meshstar-specter-relay
-          path: examples/stm32f1-specter/meshstar-specter-relay.bin
+          name: everymesh-specter-relay
+          path: examples/stm32f1-specter/everymesh-specter-relay.bin
 
   cli:
     name: CLI (linux x86_64)
@@ -73,14 +73,14 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build the CLI
-        run: cargo build --release -p meshstar-cli
+        run: cargo build --release -p everymesh-cli
       - name: Package
         run: |
-          tar -czf meshstar-cli-linux-x86_64.tar.gz -C target/release meshstar
+          tar -czf everymesh-cli-linux-x86_64.tar.gz -C target/release everymesh
       - uses: actions/upload-artifact@v4
         with:
-          name: meshstar-cli-linux-x86_64
-          path: meshstar-cli-linux-x86_64.tar.gz
+          name: everymesh-cli-linux-x86_64
+          path: everymesh-cli-linux-x86_64.tar.gz
 
   publish:
     name: Publish release

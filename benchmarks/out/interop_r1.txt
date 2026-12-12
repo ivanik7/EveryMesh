@@ -1,4 +1,4 @@
-MeshStar side
+EveryMesh side
 metric                                   value
 ----------------------------------------------
 nodes                                       30

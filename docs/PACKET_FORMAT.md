@@ -1,8 +1,8 @@
-# MeshStar binary packet format (v1)
+# EveryMesh binary packet format (v1)
 
 All multi-byte integers are big endian. Frames never exceed 255 bytes (the
 SX126x/SX127x FIFO). Everything received from the radio is validated by
-`meshstar_core::packet::Packet::decode` before any other module sees it.
+`everymesh_core::packet::Packet::decode` before any other module sees it.
 
 ## Frame
 
@@ -73,7 +73,7 @@ entry sliding window rejects replays; the counter must be rekeyed before 2^24.
  envelope id u32 | e(32) | enc(s)(48) | enc(sender Ed25519 pubkey ‖ body)(+16)
 ```
 `Noise_X_25519_ChaChaPoly_SHA256` with prologue
-`"MeshStar/env/v1" ‖ dst ‖ envelope id`. Anyone can relay or store it; only
+`"EveryMesh/env/v1" ‖ dst ‖ envelope id`. Anyone can relay or store it; only
 the destination can open it and learn the sender.
 
 ### Fragmentation

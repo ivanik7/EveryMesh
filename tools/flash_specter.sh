@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the MeshStar relay for the Specter DX-LR30 (STM32F103C8T6) and flash
+# Build the EveryMesh relay for the Specter DX-LR30 (STM32F103C8T6) and flash
 # it through the CH340 with the STM32 ROM bootloader:
 #   tools/flash_specter.sh /dev/ttyUSB1
 # Put the board in bootloader mode first: hold BOOT0, press and release
@@ -11,7 +11,7 @@ PORT="${1:-/dev/ttyUSB1}"
 cd "$(dirname "$0")/../examples/stm32f1-specter"
 mkdir -p .cargo && cp -n .cargo-config.toml .cargo/config.toml 2>/dev/null || true
 cargo +stable build --release
-ELF=target/thumbv7m-none-eabi/release/meshstar-specter-relay
+ELF=target/thumbv7m-none-eabi/release/everymesh-specter-relay
 OBJCOPY="$(rustc +stable --print sysroot)/lib/rustlib/$(rustc +stable -vV | sed -n 's/^host: //p')/bin/llvm-objcopy"
 "$OBJCOPY" -O binary "$ELF" target/relay.bin
 ls -la target/relay.bin

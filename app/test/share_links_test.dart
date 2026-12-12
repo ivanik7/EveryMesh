@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/protocol/companion.dart';
-import 'package:meshstar/protocol/share_links.dart';
+import 'package:everymesh/protocol/companion.dart';
+import 'package:everymesh/protocol/share_links.dart';
 
 Uint8List unhex(String s) => Uint8List.fromList([for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)]);
 

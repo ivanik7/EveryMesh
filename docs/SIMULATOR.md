@@ -1,6 +1,6 @@
 # Simulator
 
-`crates/meshstar-sim` runs real `meshstar_core::Node` engines (the same code
+`crates/everymesh-sim` runs real `everymesh_core::Node` engines (the same code
 as the firmware) over a simulated LoRa channel. Nothing protocol-related is
 mocked; only radio, clock and topology are.
 
@@ -46,8 +46,8 @@ energy per node and per role (mAh from a simple current model).
 
 ## Strategies
 
-* `zrp`: MeshStar as shipped.
-* `flood-protected`: every unicast is flooded, with MeshStar's storm
+* `zrp`: EveryMesh as shipped.
+* `flood-protected`: every unicast is flooded, with EveryMesh's storm
   protection (seen cache, jitter, cancellation, density suppression).
 * `flood`: naive flooding, duplicate cache and TTL only.
 
@@ -57,16 +57,16 @@ differences come from the forwarding strategy alone.
 ## Usage
 
 ```
-meshstar sim run     --nodes 100 --pattern local --rate 2 --duration 1800
-meshstar sim compare --nodes 100 --strategies zrp,flood-protected,flood --seeds 3
-meshstar sim sweep   --sizes 30,100,300,1000 --pattern local --seeds 3 --json out.json
-meshstar sim inspect --nodes 50 --node 7          # diagnostics JSON of one node after the run
-meshstar sim template > scenario.json && meshstar sim from-json scenario.json
-meshstar shell --nodes 12                         # interactive inspection and manual sends
+everymesh sim run     --nodes 100 --pattern local --rate 2 --duration 1800
+everymesh sim compare --nodes 100 --strategies zrp,flood-protected,flood --seeds 3
+everymesh sim sweep   --sizes 30,100,300,1000 --pattern local --seeds 3 --json out.json
+everymesh sim inspect --nodes 50 --node 7          # diagnostics JSON of one node after the run
+everymesh sim template > scenario.json && everymesh sim from-json scenario.json
+everymesh shell --nodes 12                         # interactive inspection and manual sends
 benchmarks/run.sh                                 # reproduces docs/BENCHMARKS.md
 ```
 
-`cargo run --release -p meshstar-sim --example debug -- 100 1800 2 zrp`
+`cargo run --release -p everymesh-sim --example debug -- 100 1800 2 zrp`
 prints packet-type breakdowns, hop confirmation outcomes, per-role delivery
 and can trace individual route replies (`RREP=1`), failures (`FAIL=1`) and
 timelines (`TL=1`): the tool that drove most protocol fixes.
@@ -74,10 +74,10 @@ timelines (`TL=1`): the tool that drove most protocol fixes.
 ## Interop scenarios
 
 Foreign nodes are modelled at the frame level: the adapters in
-`meshstar-protocols` encode and decode real Meshtastic / MeshCore frames, and
+`everymesh-protocols` encode and decode real Meshtastic / MeshCore frames, and
 `Gateway` objects can be driven with simulated receptions
-(`tests/interop.rs` does exactly this: MeshStar ↔ Meshtastic, MeshStar ↔
-MeshCore, Meshtastic → MeshStar → MeshCore chains, two gateways hearing the
+(`tests/interop.rs` does exactly this: EveryMesh ↔ Meshtastic, EveryMesh ↔
+MeshCore, Meshtastic → EveryMesh → MeshCore chains, two gateways hearing the
 same frame, storms through a bridge). A full foreign *routing* model
 (Meshtastic managed flooding, MeshCore repeaters) inside the world is not
 implemented: those nodes are represented by their frames, not by their

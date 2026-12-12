@@ -352,6 +352,94 @@ dependencies = [
 ]
 
 [[package]]
+name = "everymesh-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "env_logger",
+ "everymesh-core",
+ "everymesh-protocols",
+ "everymesh-sim",
+ "hex",
+ "log",
+ "rand_core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "everymesh-companion"
+version = "0.1.0"
+
+[[package]]
+name = "everymesh-core"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hex",
+ "hmac",
+ "log",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "serde_json",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-protocols"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "ccm",
+ "cipher",
+ "ctr",
+ "ed25519-dalek",
+ "everymesh-core",
+ "hex",
+ "hmac",
+ "log",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-radio-sx126x"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal",
+ "everymesh-core",
+]
+
+[[package]]
+name = "everymesh-radio-sx127x"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal",
+ "everymesh-core",
+]
+
+[[package]]
+name = "everymesh-sim"
+version = "0.1.0"
+dependencies = [
+ "everymesh-core",
+ "everymesh-protocols",
+ "hex",
+ "log",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -475,94 +563,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "meshstar-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "env_logger",
- "hex",
- "log",
- "meshstar-core",
- "meshstar-protocols",
- "meshstar-sim",
- "rand_core",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "meshstar-companion"
-version = "0.1.0"
-
-[[package]]
-name = "meshstar-core"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "rand_chacha",
- "rand_core",
- "serde",
- "serde_json",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "meshstar-protocols"
-version = "0.1.0"
-dependencies = [
- "aes",
- "ccm",
- "cipher",
- "ctr",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "meshstar-core",
- "rand_chacha",
- "rand_core",
- "serde",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "meshstar-radio-sx126x"
-version = "0.1.0"
-dependencies = [
- "embedded-hal",
- "meshstar-core",
-]
-
-[[package]]
-name = "meshstar-radio-sx127x"
-version = "0.1.0"
-dependencies = [
- "embedded-hal",
- "meshstar-core",
-]
-
-[[package]]
-name = "meshstar-sim"
-version = "0.1.0"
-dependencies = [
- "hex",
- "log",
- "meshstar-core",
- "meshstar-protocols",
- "rand_chacha",
- "rand_core",
- "serde",
- "serde_json",
- "sha2",
-]
 
 [[package]]
 name = "once_cell_polyfill"

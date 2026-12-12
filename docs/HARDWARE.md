@@ -8,14 +8,14 @@
 | ESP32 | SX1276 / SX1278 | Heltec V2, TTGO LoRa32, T-Beam v1.x | driver crate + example, not yet flashed |
 | host (Linux/macOS) | none | simulator, CLI | working |
 
-`meshstar-core` is `no_std` + `alloc`, `#![forbid(unsafe_code)]`, and needs
+`everymesh-core` is `no_std` + `alloc`, `#![forbid(unsafe_code)]`, and needs
 about 40-90 KiB of RAM with default bounds (neighbour table 48, zone 96,
 routes 128 × 2, seen cache 256, reassembly 8 KiB, mailbox 16 KiB on anchors,
 tx queue 32). All bounds are configuration.
 
 ## Radio HAL
 
-`meshstar_core::radio::Radio` is the only interface the core uses:
+`everymesh_core::radio::Radio` is the only interface the core uses:
 
 ```rust
 trait Radio {
@@ -40,12 +40,12 @@ traits works.
 
 | name | settings | notes |
 |---|---|---|
-| `MESHSTAR_EU868` | 869.525 MHz, 125 kHz, SF8, 4/5, sync 0x1A, 14 dBm | balanced; ~2.9 kbps raw |
-| `MESHSTAR_US915` | 915 MHz, same modem, 20 dBm | |
-| `MESHSTAR_EU868_LONG` | SF10, 4/6 | ~6 dB more budget, 1/4 throughput |
-| `MESHSTAR_EU868_FAST` | SF7, 250 kHz | dense / urban |
+| `EVERYMESH_EU868` | 869.525 MHz, 125 kHz, SF8, 4/5, sync 0x1A, 14 dBm | balanced; ~2.9 kbps raw |
+| `EVERYMESH_US915` | 915 MHz, same modem, 20 dBm | |
+| `EVERYMESH_EU868_LONG` | SF10, 4/6 | ~6 dB more budget, 1/4 throughput |
+| `EVERYMESH_EU868_FAST` | SF7, 250 kHz | dense / urban |
 
-Sync word 0x1A keeps MeshStar apart from Meshtastic (0x2B), MeshCore (0x12)
+Sync word 0x1A keeps EveryMesh apart from Meshtastic (0x2B), MeshCore (0x12)
 and LoRaWAN (0x34). The EU 869.4-869.65 MHz g3 sub-band allows 10 % duty
 cycle at 27 dBm ERP; the default budget in the core is a conservative 1 %.
 
@@ -66,7 +66,7 @@ loop {
 }
 ```
 
-The serial console exposes the same vocabulary as `meshstar shell`
+The serial console exposes the same vocabulary as `everymesh shell`
 (`id`, `nb`, `rt`, `zone`, `ss`, `cnt`, `store`, `radio`, `power`, `send`),
 plus `compat meshcore|meshtastic|off`, `csend <text>` and `advert` on the
 Heltec V3 example.
@@ -95,7 +95,7 @@ Notes learned on real boards:
 * Opening the serial port with DTR/RTS asserted resets the board; use
   `--dtr 0 --rts 0` (or `dtr=False, rts=False` in pyserial) to monitor
   without rebooting it.
-* A board that ran the original MeshStar firmware keeps its Ed25519
+* A board that ran the original EveryMesh firmware keeps its Ed25519
   identity: the example reads it from the NVS partition.
 * Build with `-j 2` on machines with less than ~8 GB free; the first build
   compiles esp-hal and takes a few minutes.
@@ -106,8 +106,8 @@ with a fake SPI bus.
 
 ## Specter DX-LR30 relay (STM32F103C8T6 + SX1262)
 
-`examples/stm32f1-specter` is a **MeshStar relay**: the forwarding half of a
-node (`meshstar_core::relay`) for a part with 64 KB of flash and 20 KB of
+`examples/stm32f1-specter` is a **EveryMesh relay**: the forwarding half of a
+node (`everymesh_core::relay`) for a part with 64 KB of flash and 20 KB of
 RAM. It beacons, keeps the neighbour/zone/route tables, relays ROUTE_REQUEST
 floods with the storm rules, forwards unicasts it is the next hop of with
 hop-by-hop reliability, repairs routes for sources and holds a couple of
@@ -158,7 +158,7 @@ tools/flash_specter.sh /dev/ttyUSB1
 
 ## The original firmware
 
-A Heltec board with the *original* MeshStar firmware is kept as reference.
+A Heltec board with the *original* EveryMesh firmware is kept as reference.
 It must never be overwritten. `tools/dump_heltec.sh` makes a read-only backup
 (`firmware-dump/`), after which the on-air format and console commands of
 that firmware can be studied and, where useful, merged into this rebuild.

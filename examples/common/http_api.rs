@@ -1,7 +1,7 @@
 //! HTTP/1.1 JSON API on port 80 (docs/COMPANION_EXTENSIONS.md). Hand-written and
 //! bounded: two sockets, requests up to `MAX_REQUEST` bytes, `Connection:
 //! close` on every answer. Every endpoint is answered by building a
-//! `meshstar_companion::Request`, running it through the same dispatch the
+//! `everymesh_companion::Request`, running it through the same dispatch the
 //! BLE link uses (`Companion::dispatch`) and rendering the `Response`s as
 //! JSON; there is no second copy of the message logic here.
 
@@ -9,9 +9,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-use meshstar_companion::{Mode, NodeId, Proto, Request, Response};
-use meshstar_core::node::Node;
-use meshstar_core::radio::RadioStats;
+use everymesh_companion::{Mode, NodeId, Proto, Request, Response};
+use everymesh_core::node::Node;
+use everymesh_core::radio::RadioStats;
 use smoltcp::iface::{SocketHandle, SocketSet};
 use smoltcp::socket::tcp;
 
@@ -80,7 +80,7 @@ impl Backend for CompanionBackend<'_> {
         resps
     }
 
-    // INTEGRATION POINT (GET_IDENTITIES): once meshstar_companion has
+    // INTEGRATION POINT (GET_IDENTITIES): once everymesh_companion has
     // `Request::GetIdentities` / `Response::Identities`, replace the body with
     //     for r in self.request(Request::GetIdentities) {
     //         if let Response::Identities(i) = r { return Some(Identities { .. from i .. }); }
@@ -391,7 +391,7 @@ fn api_identities(b: &mut dyn Backend) -> Vec<u8> {
 }
 
 fn api_messages(after: u32, b: &mut dyn Backend) -> Vec<u8> {
-    let mut msgs: Vec<meshstar_companion::Message> = b.request(Request::GetMessages { after_seq: after }).into_iter().filter_map(|r| if let Response::Message(m) = r { Some(m) } else { None }).collect();
+    let mut msgs: Vec<everymesh_companion::Message> = b.request(Request::GetMessages { after_seq: after }).into_iter().filter_map(|r| if let Response::Message(m) = r { Some(m) } else { None }).collect();
     msgs.sort_by_key(|m| m.seq);
     let mut last = after;
     let mut o = String::with_capacity(64 + msgs.len() * 220);
@@ -515,7 +515,7 @@ fn network(id: &NodeId) -> &'static str {
     match id.proto() {
         Proto::Meshtastic => "meshtastic",
         Proto::MeshCore => "meshcore",
-        Proto::MeshStar => "meshstar",
+        Proto::EveryMesh => "everymesh",
         Proto::Unknown => "unknown",
     }
 }
@@ -531,7 +531,7 @@ fn node_id(o: &mut String, id: &NodeId) {
             hex(o, k);
             o.push('"');
         }
-        NodeId::MeshStar(a) => {
+        NodeId::EveryMesh(a) => {
             o.push('"');
             hex(o, a);
             o.push('"');
@@ -658,9 +658,9 @@ fn hex4(b: &[u8], at: usize) -> Option<u32> {
 
 // ------------------------------------------------------------------ test page
 
-const INDEX_HTML: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MeshStar</title>
+const INDEX_HTML: &str = r#"<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EveryMesh</title>
 <style>body{font:15px system-ui,sans-serif;margin:0 auto;max-width:640px;padding:12px}#st{color:#666;font-size:13px}.m{border-bottom:1px solid #ddd;padding:6px 0}.h{color:#666;font-size:12px}form{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}input[name=text]{flex:1;min-width:160px}</style></head><body>
-<h3>MeshStar</h3><div id="st">...</div>
+<h3>EveryMesh</h3><div id="st">...</div>
 <form id="f"><select name="network"><option>meshcore</option><option>meshtastic</option></select><input name="to" placeholder="to (empty = channel)" size="12"><input name="text" placeholder="message" maxlength="200"><button>Send</button></form>
 <div id="r"></div><div id="ms"></div>
 <script>

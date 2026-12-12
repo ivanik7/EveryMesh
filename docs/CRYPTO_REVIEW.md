@@ -1,10 +1,10 @@
 # Cryptography review guide
 
-This document is for anyone reviewing or auditing MeshStar's cryptography. It
-states exactly what is standard, what is MeshStar-specific, where the code is,
+This document is for anyone reviewing or auditing EveryMesh's cryptography. It
+states exactly what is standard, what is EveryMesh-specific, where the code is,
 and how it is tested, so a reviewer can go straight to what matters.
 
-MeshStar carries private messages over a public radio band, so the handshake
+EveryMesh carries private messages over a public radio band, so the handshake
 and transport crypto are the most security-critical code in the project. The
 only hand-written piece is the Noise state machine; every primitive comes from
 an audited crate.
@@ -18,10 +18,10 @@ an audited crate.
 - AEAD: **ChaCha20-Poly1305** (`chacha20poly1305`).
 - Hash and KDF: **SHA-256** with **HMAC** (`sha2`, `hmac`).
 - Meshtastic / MeshCore interop uses `aes`, `ctr`, `ccm` in the adapters only,
-  never for MeshStar's own traffic.
+  never for EveryMesh's own traffic.
 
 The protocol names are pinned as `PROTOCOL_NAME_XX` / `PROTOCOL_NAME_X` in
-`crates/meshstar-core/src/crypto/noise.rs`; the primitives must not change
+`crates/everymesh-core/src/crypto/noise.rs`; the primitives must not change
 without changing those names.
 
 ## What is standard Noise XX
@@ -40,7 +40,7 @@ standard `MixKey` / `MixHash` / `EncryptAndHash` operations on a
 `CipherState` transport keys. Nonces are the Noise layout: a 12-byte nonce of
 four zero bytes followed by the 64-bit counter in little-endian.
 
-## What is MeshStar-specific (and why)
+## What is EveryMesh-specific (and why)
 
 1. **Identity binding in the handshake payload.** The X25519 static key used in
    the DH is derived from the node's Ed25519 identity by the standard
@@ -64,11 +64,11 @@ schedule, DH and AEAD are standard and are checked separately (below).
 
 ## Where the code is
 
-- `crates/meshstar-core/src/crypto/noise.rs`: `CipherState`, `SymmetricState`,
+- `crates/everymesh-core/src/crypto/noise.rs`: `CipherState`, `SymmetricState`,
   `hkdf2`, `HandshakeXX`, Noise X helpers, transport key derivation.
-- `crates/meshstar-core/src/identity/mod.rs`: Ed25519 identity and the
+- `crates/everymesh-core/src/identity/mod.rs`: Ed25519 identity and the
   Ed25519 to X25519 static derivation.
-- `crates/meshstar-core/src/packet/mod.rs`: how sealed frames are framed and
+- `crates/everymesh-core/src/packet/mod.rs`: how sealed frames are framed and
   decoded (the untrusted entry point).
 
 ## Test coverage
@@ -88,7 +88,7 @@ In `noise.rs` unit tests:
 Project-wide:
 
 - Continuous fuzzing of every decoder, including the sealed-frame path
-  (`crates/meshstar-core/fuzz`), in CI and nightly.
+  (`crates/everymesh-core/fuzz`), in CI and nightly.
 - The rule that `decode` never panics on hostile input, with a
   garbage-does-not-panic test per codec.
 
@@ -108,10 +108,10 @@ Project-wide:
 
 ## Known limitations and non-goals
 
-- MeshStar does not implement post-quantum key exchange.
+- EveryMesh does not implement post-quantum key exchange.
 - Metadata (who is talking to whom, and that a message exists) is visible to
   relays by design; only content is protected.
-- Foreign networks (Meshtastic, MeshCore) use shared channel keys; MeshStar
+- Foreign networks (Meshtastic, MeshCore) use shared channel keys; EveryMesh
   never presents those as end-to-end encryption and labels them honestly.
 
 ## Reporting

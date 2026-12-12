@@ -6,10 +6,10 @@
                                   application / UI / gateway policy
                                                │
                     ┌──────────────────────────┴───────────────────────────┐
-                    │              meshstar-protocols                      │
+                    │              everymesh-protocols                      │
                     │  UnifiedMessage · IdentityRef · SecurityLevel        │
                     │  ┌──────────┐ ┌─────────────┐ ┌───────────┐          │
-                    │  │ MeshStar │ │ Meshtastic  │ │ MeshCore  │ adapters │
+                    │  │ EveryMesh │ │ Meshtastic  │ │ MeshCore  │ adapters │
                     │  │ adapter  │ │ adapter     │ │ adapter   │          │
                     │  └────┬─────┘ └──────┬──────┘ └─────┬─────┘          │
                     │       └──────── Detector ───────────┘                │
@@ -18,7 +18,7 @@
                     └──────────────┬───────────────────────┬───────────────┘
                                    │ frames                │ frames
                     ┌──────────────┴───────────┐   ┌───────┴──────────────┐
-                    │      meshstar-core       │   │  foreign radio slot  │
+                    │      everymesh-core       │   │  foreign radio slot  │
                     │  Node (the engine)       │   │  (time-shared or     │
                     └──────────────┬───────────┘   │   dedicated radio)   │
                                    │ Radio trait   └──────────────────────┘
@@ -27,7 +27,7 @@
                     └──────────────────────────┘
 ```
 
-## meshstar-core module graph
+## everymesh-core module graph
 
 ```
                  ┌──────────────────────────── node ────────────────────────────┐
@@ -78,9 +78,9 @@ Message to a sleeping LEAF L attached to ANCHOR N: sealed envelope → N stores
 
 | crate | may depend on | never contains |
 |---|---|---|
-| meshstar-core | crypto crates, serde | I/O, foreign protocol knowledge |
-| meshstar-protocols | core (types, packet codec, LoRaProfile) | routing or session logic |
-| meshstar-sim | core, (protocols for interop scenarios) | production code paths |
-| meshstar-cli | all | protocol logic |
-| meshstar-radio-* | core::radio, embedded-hal | protocol logic |
+| everymesh-core | crypto crates, serde | I/O, foreign protocol knowledge |
+| everymesh-protocols | core (types, packet codec, LoRaProfile) | routing or session logic |
+| everymesh-sim | core, (protocols for interop scenarios) | production code paths |
+| everymesh-cli | all | protocol logic |
+| everymesh-radio-* | core::radio, embedded-hal | protocol logic |
 | examples/esp32-* | core, a driver | anything the host cannot also run |

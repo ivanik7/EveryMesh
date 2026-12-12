@@ -969,7 +969,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
 
 [[package]]
-name = "meshstar-core"
+name = "everymesh-core"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
@@ -985,7 +985,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "meshstar-esp32-sx1276"
+name = "everymesh-esp32-sx1276"
 version = "0.1.0"
 dependencies = [
  "embedded-hal 1.0.0",
@@ -998,14 +998,14 @@ dependencies = [
  "esp-storage",
  "heapless",
  "log",
- "meshstar-core",
- "meshstar-protocols",
- "meshstar-radio-sx127x",
+ "everymesh-core",
+ "everymesh-protocols",
+ "everymesh-radio-sx127x",
  "rand_core",
 ]
 
 [[package]]
-name = "meshstar-protocols"
+name = "everymesh-protocols"
 version = "0.1.0"
 dependencies = [
  "aes",
@@ -1016,7 +1016,7 @@ dependencies = [
  "hex",
  "hmac",
  "log",
- "meshstar-core",
+ "everymesh-core",
  "rand_core",
  "serde",
  "sha2",
@@ -1024,11 +1024,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "meshstar-radio-sx127x"
+name = "everymesh-radio-sx127x"
 version = "0.1.0"
 dependencies = [
  "embedded-hal 1.0.0",
- "meshstar-core",
+ "everymesh-core",
 ]
 
 [[package]]

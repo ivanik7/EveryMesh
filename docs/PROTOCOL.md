@@ -1,18 +1,18 @@
-# MeshStar protocol specification (v1)
+# EveryMesh protocol specification (v1)
 
 This document ties the pieces together: identities, sessions, packet
 handling, reliability classes, store-and-forward and power behaviour.
 Companion documents: [PACKET_FORMAT.md](PACKET_FORMAT.md) (bytes),
 [ZRP.md](ZRP.md) (routing), [THREAT_MODEL.md](THREAT_MODEL.md) (security),
 [NODE_ROLES.md](NODE_ROLES.md) (LEAF / ANCHOR), [INTEROP.md](INTEROP.md).
-Reference implementation: `crates/meshstar-core`.
+Reference implementation: `crates/everymesh-core`.
 
 ## 1. Identity and addressing
 
 * A node's identity is an **Ed25519** key pair. The only secret to persist is
   the 32-byte seed. The private key is never transmitted and never leaves
   `identity`/`crypto`.
-* **Address** = `SHA-256("MeshStar/addr/v1" ‖ pubkey)[0..8]`, written
+* **Address** = `SHA-256("EveryMesh/addr/v1" ‖ pubkey)[0..8]`, written
   `MS-xxxxxxxxxxxxxxxx`. `00..00` is NULL (never valid), `FF..FF` is
   BROADCAST. Anyone can derive the address of a key; nobody can pick an
   address without holding the key: this is **open addressing**. Collisions
@@ -27,7 +27,7 @@ Reference implementation: `crates/meshstar-core`.
 
 ## 2. Sessions (Noise XX)
 
-`Noise_XX_25519_ChaChaPoly_SHA256`, prologue `"MeshStar/xx/v1" ‖ initiator ‖ responder`.
+`Noise_XX_25519_ChaChaPoly_SHA256`, prologue `"EveryMesh/xx/v1" ‖ initiator ‖ responder`.
 
 ```
 initiator                              responder

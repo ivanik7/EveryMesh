@@ -1,4 +1,4 @@
-//! Serial console: the same vocabulary as `meshstar shell`.
+//! Serial console: the same vocabulary as `everymesh shell`.
 //!
 //! Commands (one per line): `id`, `nb`, `rt`, `zone`, `ss`, `cnt`, `store`,
 //! `radio`, `power`, `send <MS-addr> <text>`, `bcast <text>`, `log <level>`,
@@ -6,10 +6,10 @@
 
 use core::fmt::Write;
 
-use meshstar_core::identity::Address;
-use meshstar_core::node::Node;
-use meshstar_core::protocol::Reliability;
-use meshstar_core::radio::RadioStats;
+use everymesh_core::identity::Address;
+use everymesh_core::node::Node;
+use everymesh_core::protocol::Reliability;
+use everymesh_core::radio::RadioStats;
 
 pub struct Console {
     line: heapless::String<160>,
