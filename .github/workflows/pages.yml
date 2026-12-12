@@ -1,0 +1,119 @@
+name: Pages
+
+# Web flasher (web/) on GitHub Pages, with the firmware of the latest
+# successful "Build" run on main served from the same origin (firmware/),
+# so esptool-js can fetch the images (GitHub release assets send no CORS
+# headers). firmware/manifest.json is generated from the artifacts, so new
+# boards appear without touching this file; web/boards.json adds names/notes.
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Build run id to publish (empty = latest successful push build on main)"
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build site
+    # Only builds of pushes to main in this repo (a fork PR can have a branch
+    # called "main" too).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pick the Build run
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
+          INPUT_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          RUN_ID="${EVENT_RUN_ID:-$INPUT_RUN_ID}"
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh run list -R "$GITHUB_REPOSITORY" --workflow build.yml --branch main --event push \
+              --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          [ -n "$RUN_ID" ] && [ "$RUN_ID" != "null" ] || { echo "no successful Build run on main"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" \
+            --jq '"run_id=\(.id)\nsha=\(.head_sha)\nbranch=\(.head_branch)\ndate=\(.updated_at)\nconclusion=\(.conclusion)"' >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.run.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Version
+        id: ver
+        run: |
+          echo "version=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+          echo "tag=$(git tag --points-at HEAD --sort=-v:refname | head -n1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the site
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/build.mjs "$GITHUB_WORKSPACE/_site"
+
+      - name: Download the firmware of the Build run
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ steps.run.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          pattern: everymesh-*
+          path: artifacts
+
+      - name: Lay out firmware/ and write the manifest
+        run: |
+          node web/scripts/manifest.mjs --artifacts artifacts --site _site \
+            --repo "$GITHUB_REPOSITORY" \
+            --commit "${{ steps.run.outputs.sha }}" \
+            --version "${{ steps.ver.outputs.version }}" \
+            --tag "${{ steps.ver.outputs.tag }}" \
+            --run-id "${{ steps.run.outputs.run_id }}" \
+            --branch "${{ steps.run.outputs.branch }}" \
+            --date "${{ steps.run.outputs.date }}"
+          du -sh _site _site/firmware
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

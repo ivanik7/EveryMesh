@@ -1,0 +1,114 @@
+{
+  "$comment": "Hand-maintained board metadata for the web flasher. Keys of 'boards' are the board ids from the firmware file names (everymesh-<id>-app-0x10000.bin, everymesh-<id>-full.bin, everymesh-<id>.uf2). Boards built by CI but missing here still appear, with a name derived from the id and the defaults of their chip family. 'bootloader' selects the instruction text in web/src/i18n.js (boot.<key>). 'verified': runs on real hardware.",
+  "families": {
+    "esp32s3": { "name": "ESP32-S3", "kind": "esp", "chip": "ESP32-S3", "bootloader": "esp", "order": 10 },
+    "esp32": { "name": "ESP32", "kind": "esp", "chip": "ESP32", "bootloader": "esp", "order": 20 },
+    "esp32c3": { "name": "ESP32-C3", "kind": "esp", "chip": "ESP32-C3", "bootloader": "esp", "order": 30 },
+    "esp32c6": { "name": "ESP32-C6", "kind": "esp", "chip": "ESP32-C6", "bootloader": "esp", "order": 40 },
+    "nrf52840": { "name": "nRF52840", "kind": "uf2", "bootloader": "uf2", "order": 50 },
+    "stm32f1": { "name": "STM32F1", "kind": "download", "bootloader": "download", "order": 90 },
+    "other": { "name": "Other", "kind": "download", "bootloader": "download", "order": 99 }
+  },
+  "boards": {
+    "heltec-v3-esp32s3-sx1262": {
+      "name": "Heltec WiFi LoRa 32 V3",
+      "vendor": "Heltec",
+      "family": "esp32s3",
+      "verified": true,
+      "aliases": ["heltec v3", "wifi lora 32"],
+      "bootloader": "esp-heltec"
+    },
+    "esp32-sx1276": {
+      "name": "Heltec V2 / TTGO LoRa32 (SX1276)",
+      "vendor": "Heltec, LilyGO",
+      "family": "esp32",
+      "verified": false,
+      "aliases": ["heltec v2", "ttgo", "lora32"],
+      "notes": {
+        "ru": "Только образ приложения (0x10000): загрузчик и таблица разделов на плате должны уже быть (например, от Meshtastic).",
+        "en": "App image only (0x10000): the board must already have a bootloader and partition table (e.g. from Meshtastic)."
+      }
+    },
+    "rak4631": {
+      "name": "RAK4631 (WisBlock)",
+      "vendor": "RAKwireless",
+      "family": "nrf52840",
+      "verified": false,
+      "aliases": ["wisblock", "rak4630", "wismesh"],
+      "bootloader": "rak4631"
+    },
+    "t-echo": {
+      "name": "T-Echo",
+      "vendor": "LilyGO",
+      "family": "nrf52840",
+      "verified": false,
+      "aliases": ["techo", "lilygo"],
+      "bootloader": "t-echo"
+    },
+    "heltec-t114": {
+      "name": "Mesh Node T114",
+      "vendor": "Heltec",
+      "family": "nrf52840",
+      "verified": false,
+      "aliases": ["t114"],
+      "bootloader": "t114"
+    },
+    "xiao-nrf52840-kit": {
+      "name": "XIAO nRF52840 Kit (Wio-SX1262)",
+      "vendor": "Seeed",
+      "family": "nrf52840",
+      "verified": false,
+      "aliases": ["xiao", "wio-sx1262"],
+      "bootloader": "xiao"
+    },
+    "thinknode-m1": {
+      "name": "ThinkNode M1",
+      "vendor": "Elecrow",
+      "family": "nrf52840",
+      "verified": false,
+      "bootloader": "uf2"
+    },
+    "nano-g2-ultra": {
+      "name": "Nano G2 Ultra",
+      "vendor": "B&Q Consulting",
+      "family": "nrf52840",
+      "verified": false,
+      "bootloader": "uf2"
+    },
+    "wio-tracker-l1": {
+      "name": "Wio Tracker L1",
+      "vendor": "Seeed",
+      "family": "nrf52840",
+      "verified": false,
+      "bootloader": "uf2"
+    },
+    "promicro-diy": {
+      "name": "nRF52 Pro Micro DIY (nice!nano)",
+      "vendor": "DIY",
+      "family": "nrf52840",
+      "verified": true,
+      "aliases": ["nice!nano", "nicenano", "supermini", "promicro"],
+      "bootloader": "promicro",
+      "notes": {
+        "ru": "Проверено: загрузка, USB-консоль, приём SX1262. Модуль SX1262 с TCXO (E22-900M22S и т.п.).",
+        "en": "Verified: boot, USB console, SX1262 receive. SX1262 module with a TCXO (E22-900M22S etc.)."
+      }
+    },
+    "specter-stm32f1": {
+      "name": "Specter relay (STM32F103)",
+      "vendor": "DIY",
+      "family": "stm32f1",
+      "verified": false,
+      "notes": {
+        "ru": "Прошивается через ST-Link или UART-загрузчик (stm32flash), не из браузера.",
+        "en": "Flash with an ST-Link or the UART bootloader (stm32flash), not from the browser."
+      }
+    }
+  },
+  "variants": {
+    "bringup": {
+      "ru": "Диагностическая сборка (bring-up): приём LongFast, эхо BLE, счётчик загрузок. Только для проверки платы.",
+      "en": "Bring-up build: LongFast receive, BLE echo, boot counter. Only for checking the board."
+    }
+  }
+}
