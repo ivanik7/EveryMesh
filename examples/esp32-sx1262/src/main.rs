@@ -376,15 +376,13 @@ fn main() -> ! {
         let connector = BleConnector::new(&wifi_init, &mut bluetooth);
         let hci = HciConnector::new(connector, now_ms);
         let mut ble = Ble::new(&hci);
-        if let Err(e) = ble.init() {
-            log::warn!("ble init {:?}", e);
-        }
+        let r_init = ble.init();
         // Advertise once a second (bleps' default is ~160 ms): every BLE
         // transmission of the ESP32 disturbs the SX1262 next to it (CRC errors
         // on long SF11 frames), so keep the 2.4 GHz duty low.
         // bleps encodes the interval big-endian: 0x4006 goes out as 0x0640
         // (1600 x 0.625 ms = 1 s).
-        let _ = ble.cmd_set_le_advertising_parameters_custom(&bleps::AdvertisingParameters {
+        let r_par = ble.cmd_set_le_advertising_parameters_custom(&bleps::AdvertisingParameters {
             advertising_interval_min: 0x4006,
             advertising_interval_max: 0x4006,
             advertising_type: bleps::AdvertisingType::AdvInd,
@@ -396,11 +394,13 @@ fn main() -> ! {
         });
         match create_advertising_data(&[AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED), AdStructure::ServiceUuids128(&[bleps::att::Uuid::Uuid128(everymesh_companion::SERVICE_UUID_LE)]), AdStructure::CompleteLocalName(&adv_name)]) {
             Ok(adv) => {
-                let _ = ble.cmd_set_le_advertising_data(adv);
+                let r = ble.cmd_set_le_advertising_data(adv);
+                println!("ble: adv data {:?}", r.map(|_| ()));
             }
             Err(e) => log::warn!("adv data {:?}", e),
         }
-        let _ = ble.cmd_set_le_advertise_enable(BLE_ADVERTISE);
+        let r_en = ble.cmd_set_le_advertise_enable(BLE_ADVERTISE);
+        println!("ble: init {:?} params {:?} enable {:?}", r_init.map(|_| ()), r_par.map(|_| ()), r_en.map(|_| ()));
         println!("ble: advertising as {}", adv_name);
         let mut wf = |_offset: usize, data: &[u8]| {
             ble_rx.borrow_mut().extend_from_slice(data);
