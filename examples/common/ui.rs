@@ -499,8 +499,6 @@ pub struct UiNode {
 pub const APP_POSITION: u8 = 0x01;
 /// Application payload markers: image attachment / profile photo (the rest
 /// is a `meshstar_companion::thumb` blob).
-pub const APP_IMAGE: u8 = 0x02;
-pub const APP_PROFILE: u8 = 0x03;
 
 #[allow(dead_code)] // MeshStar position payloads (off the air in this build)
 pub fn encode_position(lat_e7: i32, lon_e7: i32) -> [u8; 9] {
