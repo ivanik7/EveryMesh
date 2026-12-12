@@ -37,7 +37,7 @@ class NodeTile extends StatelessWidget {
     final c = protoColor(n.proto);
     final l = context.l10n;
     return ListTile(
-      leading: Avatar(n.proto, photo: context.watch<Store>().avatars[n.id]),
+      leading: ProtoBadge(n.proto),
       title: Row(children: [
         Flexible(child: Text(n.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
         if (n.anchor) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.anchor, size: 15)),

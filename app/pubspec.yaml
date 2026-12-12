@@ -44,4 +44,3 @@ flutter:
   uses-material-design: true
   assets:
     - assets/meshstar-logo.png
-    - assets/samples/

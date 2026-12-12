@@ -204,11 +204,11 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, sendImage = 0x12, setProfilePhoto = 0x13, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16;
 }
 
 class Resp {
-  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, image = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, error = 0xFF;
+  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, error = 0xFF;
 }
 
 /// Persistent node settings (role, profile and beacon interval apply after
@@ -362,22 +362,6 @@ class SetSettings extends Request {
   }
 }
 
-class SendImage extends Request {
-  SendImage(this.to, this.data, {this.reliability = 1});
-  final NodeId to;
-  final Uint8List data;
-  final int reliability;
-  @override
-  Uint8List encode() => (_W(Req.sendImage)..id(to)..u8(reliability)..blob16(data)).finish();
-}
-
-class SetProfilePhoto extends Request {
-  SetProfilePhoto(this.data);
-  final Uint8List data;
-  @override
-  Uint8List encode() => (_W(Req.setProfilePhoto)..blob16(data)).finish();
-}
-
 class SetPosition extends Request {
   SetPosition(this.latE7, this.lonE7);
   final int latE7, lonE7;
@@ -513,8 +497,10 @@ sealed class Response {
           default:
             throw FormatException('event $k');
         }
-      case Resp.image:
-        return ImageResponse(seq: r.u32(), from: r.id(), fromName: r.str(), kind: r.u8(), rssiDbm: r.i16(), hops: r.u8(), ageS: r.u32(), data: Uint8List.fromList(r.blob16()));
+      case Resp.legacyImage:
+        // Old MeshStar firmware may still push IMAGE frames; images are
+        // gone from the app, so accept and drop them without parsing.
+        return IgnoredResponse(t);
       case Resp.trace:
         final to = r.id();
         final reached = r.u8() != 0;
@@ -596,12 +582,10 @@ class Pong extends Response {
   final int n;
 }
 
-class ImageResponse extends Response {
-  ImageResponse({required this.seq, required this.from, required this.fromName, required this.kind, required this.rssiDbm, required this.hops, required this.ageS, required this.data});
-  final int seq, kind, rssiDbm, hops, ageS;
-  final NodeId from;
-  final String fromName;
-  final Uint8List data;
+/// A known frame type the app deliberately ignores (e.g. legacy IMAGE).
+class IgnoredResponse extends Response {
+  IgnoredResponse(this.type);
+  final int type;
 }
 
 class TraceResponse extends Response {
