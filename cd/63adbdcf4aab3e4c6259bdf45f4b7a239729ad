@@ -1,0 +1,72 @@
+crates/meshstar-radio-sx126x/src/lib.rs
+  s_ad24b51d8cefa8::t_7f5ca8fa72070a 203-207
+  s_ad24b51d8cefa8::t_ac8d7b6e11b7ba 286-302
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_d82ec473c9fbd8 503-505,539,875-886,1269
+  s_ad24b51d8cefa8::t_6369a6ef66baa3 897
+  s_ad24b51d8cefa8::t_424fea75df4eaf 282-294,572,690-702,831-836,971-993,1134-1137,1526-1534
+  s_ad24b51d8cefa8::t_7f5ca8fa72070a 1087-1101
+  s_ad24b51d8cefa8::t_e141e6ee322a81 56,58,631
+  s_ad24b51d8cefa8::t_e0062ae26e2ca3 540,888-896,1067-1069
+  s_ad24b51d8cefa8::t_ac8d7b6e11b7ba 908-909
+  s_ad24b51d8cefa8::t_834d25febab0d5 610-624
+examples/common/companion.rs
+  s_ad24b51d8cefa8::t_424fea75df4eaf 393-397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "cd63adbdcf4aab3e4c6259bdf45f4b7a239729ad",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 186,
+          "output_tokens": 138050,
+          "cache_read_tokens": 56038233,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 178658,
+          "assistant_messages": 90,
+          "turns": 1,
+          "ai_wall_ms": 494167,
+          "first_ts": "2026-12-12T14:33:03.716Z",
+          "last_ts": "2026-12-12T15:15:38.149Z",
+          "session_total_output_tokens": 1542457
+        }
+      ],
+      "tools": [
+        {
+          "tool": "AskUserQuestion",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 633,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 4350,
+          "call_output_tokens": 1966
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 34,
+          "result_chars": 32144,
+          "result_input_tokens": 68,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 67669,
+          "call_output_tokens": 48792
+        }
+      ],
+      "accepted_lines": 162,
+      "overridden_lines": 1
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
