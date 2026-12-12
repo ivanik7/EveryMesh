@@ -102,3 +102,11 @@ stricter (EU_868 10 %, UA_868 1 %).
 Flash: own sector 0x7FC000: "MRC1" | len:u16le | RADIO frame (0xAA|len|0x94|RadioConfig) | fnv1a32(frame):u32le.
 Serial console: `radio` (print both), `radio reset`, `radio mt freq|region|preset|slot|power|hop|channel <v>`,
 `radio mc freq|bw|sf|cr|power <v>` (freq in MHz, bw in kHz; `radio mt freq 0` = computed, `radio mt channel -` = preset name).
+
+## OK to MQTT + MeshCore role (round 4)
+
+RadioConfig gets two TRAILING bytes after mt_effective_cr (optional on decode; older frames end before them):
+`mt_ok_to_mqtt:u8` (Meshtastic `config.lora.config_ok_to_mqtt`: our own Data packets carry bitfield bit0 OK_TO_MQTT)
+and `mc_role:u8` (MeshCore advertised node type ADV_TYPE: 1 chat/companion (default), 2 repeater, 3 room server,
+4 sensor). The role only changes what we advertise; relaying stays controlled by REPEAT (MeshCore repeat flag).
+Rust: MeshtasticRadio.ok_to_mqtt, MeshCoreRadio.role.

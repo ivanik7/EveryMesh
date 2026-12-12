@@ -341,6 +341,10 @@ pub struct MeshtasticRadio {
     /// Primary channel PSK: 0 bytes = none, 1 byte = default key index
     /// (1 = the well-known "AQ==" key), 16/32 bytes = AES key.
     pub psk: Vec<u8>,
+    /// `config.lora.config_ok_to_mqtt`: our own packets carry the
+    /// Data.bitfield OK_TO_MQTT bit, so MQTT gateways may upload them.
+    /// (Trailing field on the wire.)
+    pub ok_to_mqtt: bool,
 }
 
 /// A MeshCore group channel (name + 16/32-byte secret).
@@ -360,6 +364,10 @@ pub struct MeshCoreRadio {
     pub tx_power_dbm: i8,
     /// Group channels; the first is normally "Public".
     pub channels: Vec<MeshCoreChannel>,
+    /// Advertised node role (`ADV_TYPE_*`): 1 chat/companion, 2 repeater,
+    /// 3 room server, 4 sensor. Independent of whether we actually relay.
+    /// (Trailing field on the wire.)
+    pub role: u8,
 }
 
 /// All radio settings, plus (in answers) the effective Meshtastic modem
@@ -603,6 +611,9 @@ impl W {
         self.u32(c.mt_effective_bandwidth_hz);
         self.u8(c.mt_effective_sf);
         self.u8(c.mt_effective_cr);
+        // Trailing, optional on decode (older frames end above).
+        self.u8(u8::from(m.ok_to_mqtt));
+        self.u8(k.role);
     }
 
     fn repeat(&mut self, c: &RepeatConfig) {
@@ -712,6 +723,7 @@ impl<'a> R<'a> {
             hop_limit: self.u8()?,
             channel_name: self.str()?,
             psk: self.bytes()?.to_vec(),
+            ok_to_mqtt: false,
         };
         let (freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm) = (self.u32()?, self.u32()?, self.u8()?, self.u8()?, self.i8()?);
         let n = self.u8()? as usize;
@@ -720,8 +732,16 @@ impl<'a> R<'a> {
             let name = self.str()?;
             channels.push(MeshCoreChannel { name, secret: self.bytes()?.to_vec() });
         }
-        let meshcore = MeshCoreRadio { freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm, channels };
-        Ok(RadioConfig { meshtastic, meshcore, mt_effective_freq_khz: self.u32()?, mt_effective_bandwidth_hz: self.u32()?, mt_effective_sf: self.u8()?, mt_effective_cr: self.u8()? })
+        let mut meshtastic = meshtastic;
+        let mut meshcore = MeshCoreRadio { freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm, channels, role: 1 };
+        let (mt_effective_freq_khz, mt_effective_bandwidth_hz, mt_effective_sf, mt_effective_cr) = (self.u32()?, self.u32()?, self.u8()?, self.u8()?);
+        if !self.0.is_empty() {
+            meshtastic.ok_to_mqtt = self.u8()? != 0;
+        }
+        if !self.0.is_empty() {
+            meshcore.role = self.u8()?;
+        }
+        Ok(RadioConfig { meshtastic, meshcore, mt_effective_freq_khz, mt_effective_bandwidth_hz, mt_effective_sf, mt_effective_cr })
     }
 
     fn repeat(&mut self) -> Result<RepeatConfig, DecodeError> {
@@ -1353,8 +1373,8 @@ mod tests {
         roundtrip_req(Request::AddPeer { public_key: vec![0x42; 32] });
         roundtrip_req(Request::GetRepeat);
         let rc = RadioConfig {
-            meshtastic: MeshtasticRadio { region: 9, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 5, channel_num: 2, override_freq_khz: 0, tx_power_dbm: 20, hop_limit: 3, channel_name: String::new(), psk: vec![1] },
-            meshcore: MeshCoreRadio { freq_khz: 869_618, bandwidth_hz: 62_500, spreading_factor: 8, coding_rate: 6, tx_power_dbm: 20, channels: vec![MeshCoreChannel { name: "Public".into(), secret: vec![0x8b; 16] }, MeshCoreChannel { name: "#тестовый".into(), secret: vec![7; 16] }] },
+            meshtastic: MeshtasticRadio { region: 9, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 5, channel_num: 2, override_freq_khz: 0, tx_power_dbm: 20, hop_limit: 3, channel_name: String::new(), psk: vec![1], ok_to_mqtt: true },
+            meshcore: MeshCoreRadio { freq_khz: 869_618, bandwidth_hz: 62_500, spreading_factor: 8, coding_rate: 6, tx_power_dbm: 20, channels: vec![MeshCoreChannel { name: "Public".into(), secret: vec![0x8b; 16] }, MeshCoreChannel { name: "#тестовый".into(), secret: vec![7; 16] }], role: 2 },
             mt_effective_freq_khz: 869_075,
             mt_effective_bandwidth_hz: 250_000,
             mt_effective_sf: 11,
