@@ -925,6 +925,22 @@ mod tests {
     }
 
     #[test]
+    fn second_identity_repeater_advert_verifies() {
+        let mut c = ctx();
+        c.local = Some(local_identity_from_seed(&[0x77; 32], "BBF6-RPT"));
+        let mut a = MeshCoreAdapter::new();
+        a.node_type = identity::node_type::REPEATER;
+        let f = a.build_advert(&c, 1_700_000_001, None, false).unwrap().bytes;
+        // Decode as another node would (signature checked in decode).
+        let mut other = ctx();
+        other.local = Some(local_identity_from_seed(&[0x11; 32], "Other"));
+        let m = MeshCoreAdapter::new().decode(&f, &RxMeta::new(-80, 5.0, 0), &other).unwrap();
+        assert_eq!(m.content_type, crate::model::ContentType::Advert);
+        let dbg = alloc::format!("{:?}", m);
+        assert!(dbg.contains("BBF6-RPT"), "{}", dbg);
+    }
+
+    #[test]
     fn advert_location_grows_the_frame() {
         let c = ctx();
         let mut a = MeshCoreAdapter::new();
