@@ -633,6 +633,10 @@ fn main() -> ! {
     let mut ui = ui::Ui::new();
     let button = Input::new(peripherals.GPIO0, Pull::Up);
     let mut btn = ui::Button::new();
+    // Power off by holding the button this long (Meshtastic: a few seconds).
+    const POWER_OFF_HOLD_MS: u64 = 5_000;
+    let mut power_hold_since = 0u64;
+    let mut power_off_now = false;
     let mut led = Output::new(peripherals.GPIO35, Level::High);
     let mut led_until = 0u64;
     let mut led_beat = 0u64;
@@ -1389,6 +1393,8 @@ fn main() -> ! {
                                     }
                                     None => println!("usage: trace mc <hex,hex,..> | trace mt !<id>"),
                                 }
+                            } else if text == "poweroff" {
+                                power_off_now = true;
                             } else if text == "regs" {
                                 let r = radio.dump_regs();
                                 println!("regs {:04x?}", r);
@@ -1611,6 +1617,55 @@ fn main() -> ! {
         }
         // UI: one button (short = next, long = act); redraw at 4 Hz.
         let now = now_ms();
+        // Very long hold = power off (deep sleep until the button is pressed
+        // again), like Meshtastic. `poweroff` on the console does the same.
+        if button.is_low() {
+            if power_hold_since == 0 {
+                power_hold_since = now.max(1);
+            }
+            if now.saturating_sub(power_hold_since) >= POWER_OFF_HOLD_MS {
+                power_off_now = true;
+            }
+        } else {
+            power_hold_since = 0;
+        }
+        if power_off_now {
+            println!("power: off (deep sleep; press the button to wake)");
+            if compat.peers_dirty {
+                save_peers(&mut flash, &compat.meshcore_peers());
+            }
+            if compat.mt_peers_dirty {
+                save_mt_peers(&mut flash, &compat.meshtastic_peers());
+            }
+            if have_oled {
+                let _ = oled.power(true);
+                oled.clear();
+                oled.text(10, 28, if ui::LANG_RU { "Выключение…" } else { "Powering off…" });
+                let _ = oled.flush();
+            }
+            let _ = radio.sleep_cold();
+            led.set_low();
+            delay.delay_millis(1500);
+            if have_oled {
+                let _ = oled.power(false);
+            }
+            vext.set_high();
+            // Wait for the release, or the still-pressed button wakes us at once.
+            while button.is_low() {
+                delay.delay_millis(20);
+            }
+            delay.delay_millis(100);
+            // SAFETY: we never return; nothing else uses these afterwards.
+            let p = unsafe { esp_hal::peripherals::Peripherals::steal() };
+            let mut gpio0 = p.GPIO0;
+            {
+                use esp_hal::gpio::RtcPinWithResistors;
+                gpio0.rtcio_pullup(true);
+            }
+            let mut rtc = esp_hal::rtc_cntl::Rtc::new(p.LPWR);
+            let wake = esp_hal::rtc_cntl::sleep::Ext0WakeupSource::new(gpio0, esp_hal::rtc_cntl::sleep::WakeupLevel::Low);
+            rtc.sleep_deep(&[&wake]);
+        }
         if let Some(press) = btn.update(button.is_low(), now) {
             model.last_activity = now;
             msg_wake_until = None;
