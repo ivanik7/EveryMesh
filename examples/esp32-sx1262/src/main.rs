@@ -234,11 +234,17 @@ fn save_mt_peers(flash: &mut FlashStorage, keys: &[(u32, [u8; 32])]) {
     }
 }
 
+/// Meshtastic traceroute: wired when the traceroute branch is merged.
+fn start_meshtastic_trace(_compat: &mut compat::Compat, _to: u32, _now: u64, _r: [u8; 32]) -> Option<(Vec<u8>, u32)> {
+    None
+}
+
 /// Push repeater settings into the radio layer.
 fn apply_repeat(compat: &mut compat::Compat, c: &meshstar_companion::RepeatConfig) {
     compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, c.meshtastic);
     compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, c.meshcore);
-    // Delay factors: wired after the trace/delay branches are merged.
+    compat.set_mc_delay_factors(c.mc_tx_delay_x100, c.mc_direct_tx_delay_x100);
+    // Meshtastic delay factor: wired after the traceroute branch is merged.
 }
 
 /// Screen auto-off timeout (own record, settings has no spare byte):
@@ -325,6 +331,25 @@ struct PendingMcDm {
     retry_at: u64,
 }
 const MC_DM_RETRY_MS: u64 = 8_000;
+
+/// A trace we started (Meshtastic traceroute / MeshCore TRACE).
+struct PendingTrace {
+    proto: meshstar_protocols::model::ProtocolId,
+    key: u32,
+    target: meshstar_companion::NodeId,
+    started: u64,
+}
+const TRACE_TIMEOUT_MS: u64 = 30_000;
+
+fn ref_to_node_id(r: &meshstar_protocols::model::IdentityRef) -> meshstar_companion::NodeId {
+    use meshstar_protocols::model::{IdentityRef, MeshCoreId};
+    match r {
+        IdentityRef::Meshtastic(n) => meshstar_companion::NodeId::Meshtastic(*n),
+        IdentityRef::MeshCore(MeshCoreId::PublicKey(k)) => meshstar_companion::NodeId::MeshCore(k.to_vec()),
+        IdentityRef::MeshCore(MeshCoreId::HashPrefix(h)) => meshstar_companion::NodeId::MeshCore(h.clone()),
+        _ => meshstar_companion::NodeId::Broadcast(meshstar_companion::Proto::Unknown),
+    }
+}
 const DM_MAX_SENDS: u8 = 3;
 
 struct TxItem {
@@ -610,6 +635,9 @@ fn main() -> ! {
     let mut txq: Vec<TxItem> = Vec::new();
     let mut pending_dms: Vec<PendingDm> = Vec::new();
     let mut pending_mc: Vec<PendingMcDm> = Vec::new();
+    let mut pending_traces: Vec<PendingTrace> = Vec::new();
+    // Companion actions raised from the serial console (handled with the app ones).
+    let mut console_actions: Vec<companion::CompanionAction> = Vec::new();
     let mut duty = Duty { minutes: [0; 60], last_min: 0 };
     let mut tx_dropped = 0u32;
     let mut tx_cancelled = 0u32;
@@ -709,6 +737,15 @@ fn main() -> ! {
                 let mut r = [0u8; 32];
                 lbt_rng.fill_bytes(&mut r);
                 let res = compat.receive(on, &rx_buf[..n], &meta, now, r);
+                if let Some(t) = res.trace.as_ref() {
+                    if let Some(i) = pending_traces.iter().position(|p| p.proto == t.proto && p.key == t.key) {
+                        let p = pending_traces.remove(i);
+                        let hops = |v: &Vec<(meshstar_protocols::model::IdentityRef, i8)>| v.iter().map(|(id, q)| meshstar_companion::TraceHop { id: ref_to_node_id(id), snr_q: *q }).collect::<Vec<_>>();
+                        println!("[{}] trace {:08x}: {} hops there, {} back, {} ms", t.proto, t.key, t.towards.len(), t.back.len(), now.saturating_sub(p.started));
+                        let proto = if t.proto == meshstar_protocols::model::ProtocolId::MeshCore { meshstar_companion::Proto::MeshCore } else { meshstar_companion::Proto::Meshtastic };
+                        companion.trace_result(proto, p.target, true, now.saturating_sub(p.started) as u32, hops(&t.towards), hops(&t.back));
+                    }
+                }
                 if on == meshstar_protocols::model::ProtocolId::MeshCore && !pending_mc.is_empty() {
                     if let Some(code) = compat.meshcore_ack_in(&rx_buf[..n]) {
                         if let Some(i) = pending_mc.iter().position(|p| p.code == code) {
@@ -1048,6 +1085,16 @@ fn main() -> ! {
                 i += 1;
             }
         }
+        // Traces that never came back.
+        {
+            let now = now_ms();
+            while let Some(i) = pending_traces.iter().position(|p| now.saturating_sub(p.started) > TRACE_TIMEOUT_MS) {
+                let p = pending_traces.remove(i);
+                println!("[{}] trace {:08x}: no answer", p.proto, p.key);
+                let proto = if p.proto == meshstar_protocols::model::ProtocolId::MeshCore { meshstar_companion::Proto::MeshCore } else { meshstar_companion::Proto::Meshtastic };
+                companion.trace_result(proto, p.target, false, 0, Vec::new(), Vec::new());
+            }
+        }
         // Our unacknowledged MeshCore DMs: resend with attempt+1, then give up.
         {
             let now = now_ms();
@@ -1194,6 +1241,26 @@ fn main() -> ! {
                                     a += 16;
                                 }
                                 let _ = radio.start_receive();
+                            } else if let Some(v) = text.strip_prefix("trace ") {
+                                // `trace mc ab,cd,ab` / `trace mt !296f45ab`: same path as the app.
+                                let v = v.trim();
+                                let req = if let Some(p) = v.strip_prefix("mc ") {
+                                    let path: Vec<u8> = p.split(',').filter_map(|h| u8::from_str_radix(h.trim(), 16).ok()).collect();
+                                    Some(meshstar_companion::Request::TracePath { path })
+                                } else if let Some(n) = v.strip_prefix("mt ") {
+                                    u32::from_str_radix(n.trim().trim_start_matches('!'), 16).ok().map(|n| meshstar_companion::Request::Trace { to: meshstar_companion::NodeId::Meshtastic(n) })
+                                } else {
+                                    None
+                                };
+                                match req {
+                                    Some(req) => {
+                                        let stats = radio.stats();
+                                        let (_, act, _) = companion.dispatch(req, &mut node, &model, &stats, model.battery_mv, (now_ms() - boot_ms) / 1000);
+                                        console_actions.push(act);
+                                        println!("trace: started");
+                                    }
+                                    None => println!("usage: trace mc <hex,hex,..> | trace mt !<id>"),
+                                }
                             } else if text == "regs" {
                                 let r = radio.dump_regs();
                                 println!("regs {:04x?}", r);
@@ -1552,10 +1619,11 @@ fn main() -> ! {
         // the server truncates to the negotiated MTU and we cannot read it).
         {
             let rx: Vec<u8> = core::mem::take(&mut *ble_rx.borrow_mut());
-            if !rx.is_empty() || !http_actions.is_empty() || !http_sends.is_empty() {
+            if !rx.is_empty() || !http_actions.is_empty() || !http_sends.is_empty() || !console_actions.is_empty() {
                 let stats = radio.stats();
                 let (mut actions, mut sends) = companion.feed(&rx, &mut node, &model, &stats, model.battery_mv, (now - boot_ms) / 1000);
                 actions.append(&mut http_actions);
+                actions.append(&mut console_actions);
                 sends.append(&mut http_sends);
                 for a in actions {
                     match a {
@@ -1588,6 +1656,29 @@ fn main() -> ! {
                         // MeshStar is off the air: position and profile photo
                         // are accepted but not broadcast.
                         companion::CompanionAction::SetPosition(lat, lon) => println!("[position] {} {} (not broadcast)", lat, lon),
+                        companion::CompanionAction::TracePath(path) => {
+                            let mut r = [0u8; 32];
+                            lbt_rng.fill_bytes(&mut r);
+                            match compat.meshcore_trace(&path, now, r) {
+                                Some((f, tag)) => {
+                                    let target = meshstar_companion::NodeId::MeshCore(path.last().map(|h| alloc::vec![*h]).unwrap_or_default());
+                                    pending_traces.push(PendingTrace { proto: meshstar_protocols::model::ProtocolId::MeshCore, key: tag, target, started: now });
+                                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::MeshCore, frame: f, due: now, relay: false, key: None, handle: None, what: "trace" });
+                                }
+                                None => companion.trace_result(meshstar_companion::Proto::MeshCore, meshstar_companion::NodeId::MeshCore(Vec::new()), false, 0, Vec::new(), Vec::new()),
+                            }
+                        }
+                        companion::CompanionAction::TraceMeshtastic(to) => {
+                            let mut r = [0u8; 32];
+                            lbt_rng.fill_bytes(&mut r);
+                            match start_meshtastic_trace(&mut compat, to, now, r) {
+                                Some((f, id)) => {
+                                    pending_traces.push(PendingTrace { proto: meshstar_protocols::model::ProtocolId::Meshtastic, key: id, target: meshstar_companion::NodeId::Meshtastic(to), started: now });
+                                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::Meshtastic, frame: f, due: now, relay: false, key: None, handle: None, what: "traceroute" });
+                                }
+                                None => companion.trace_result(meshstar_companion::Proto::Meshtastic, meshstar_companion::NodeId::Meshtastic(to), false, 0, Vec::new(), Vec::new()),
+                            }
+                        }
                         companion::CompanionAction::GetRepeat => {
                             let air = duty.used(now_ms());
                             companion.repeat_info(repeat_cfg, relays_sent, tx_dropped, (air * 1000 / 3_600_000) as u16);

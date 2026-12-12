@@ -35,6 +35,10 @@ pub enum CompanionAction {
     GetRepeat,
     /// New repeater settings from the app.
     SetRepeat(meshstar_companion::RepeatConfig),
+    /// Start a MeshCore trace along these repeater hashes.
+    TracePath(Vec<u8>),
+    /// Start a Meshtastic traceroute to this node.
+    TraceMeshtastic(u32),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -265,10 +269,11 @@ impl Companion {
                 self.push(Response::End { kind: req::SET_REPEAT });
                 return (CompanionAction::SetRepeat(c), None);
             }
-            Request::TracePath { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "not wired yet".into() }),
+            Request::TracePath { path } => return (CompanionAction::TracePath(path), None),
             // Images are not part of Meshtastic / MeshCore.
             Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
-            Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace needs MeshStar, which is off the air".into() }),
+            Request::Trace { to: NodeId::Meshtastic(n) } => return (CompanionAction::TraceMeshtastic(n), None),
+            Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace: Meshtastic node, or TRACE_PATH for MeshCore".into() }),
             Request::SetSettings(st) => {
                 let name: String = st.name.chars().filter(|c| !c.is_control()).take(31).collect();
                 if name.trim().is_empty() || st.role > 2 || st.profile > 3 || !(-9..=22).contains(&st.tx_power_dbm) || !(30..=3600).contains(&st.beacon_interval_s) {
@@ -401,6 +406,11 @@ impl Companion {
 
     /// Report a foreign send as done (sent on air; foreign networks have no
     /// end-to-end ack we can observe).
+    /// A trace finished (or timed out).
+    pub fn trace_result(&mut self, proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<meshstar_companion::TraceHop>, back: Vec<meshstar_companion::TraceHop>) {
+        self.push(Response::TraceResult { proto, target, reached, rtt_ms, towards, back });
+    }
+
     /// Answer GET_REPEAT.
     pub fn repeat_info(&mut self, config: meshstar_companion::RepeatConfig, relays_sent: u32, dropped: u32, airtime_permille: u16) {
         self.push(Response::Repeat { config, relays_sent, dropped, airtime_permille });
