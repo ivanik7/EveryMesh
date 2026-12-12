@@ -327,7 +327,7 @@ pub struct PositionConfig {
     pub mt_broadcast: bool,
     /// Seconds between Meshtastic position broadcasts (stock 900).
     pub mt_interval_s: u32,
-    /// Meshtastic `position_precision` bits: 32 = exact, 13 ≈ 1.5 km
+    /// Meshtastic `position_precision` bits: 32 = exact, 13 ≈ 2.9 km
     /// (stock for the default channel), lower = coarser.
     pub mt_precision_bits: u8,
     /// Put our position into MeshCore adverts (`advert_loc_policy` share).
