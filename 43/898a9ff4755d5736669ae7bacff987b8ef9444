@@ -1,0 +1,104 @@
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_258c4516eafe99 21-24,160-168,335-350,762-782,901-911,916,918-920
+examples/esp32-sx1262/Cargo.lock
+  s_ad24b51d8cefa8::t_fb06c317b32d23 61-64,382-421,524-529,790,918,922,937,1200-1205,1252,1261,1653-1666,1749-1766
+examples/esp32-sx1262/Cargo.toml
+  s_ad24b51d8cefa8::t_725bdd570b76eb 18-22
+examples/common/wifi.rs
+  s_ad24b51d8cefa8::t_e87bcf17be6ee5 88-89
+  s_ad24b51d8cefa8::t_258c4516eafe99 324-337
+  s_ad24b51d8cefa8::t_fc79d9ec8a62d1 35,37
+  s_ad24b51d8cefa8::t_98fbf6be29514c 1-13,15-34,36,38-87,90-140,142-323
+  s_ad24b51d8cefa8::t_00cf31e8991e8e 14,141
+examples/common/companion.rs
+  s_ad24b51d8cefa8::t_3b1bc03235ec7b 255-281
+examples/common/http_api.rs
+  s_ad24b51d8cefa8::t_20fc0b6e2bdee7 1-662
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "43898a9ff4755d5736669ae7bacff987b8ef9444",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 222,
+          "output_tokens": 134294,
+          "cache_read_tokens": 12213582,
+          "cache_write_5m_tokens": 300943,
+          "cache_write_1h_tokens": 5246,
+          "assistant_messages": 101,
+          "turns": 2,
+          "ai_wall_ms": 562665,
+          "first_ts": "2026-12-12T11:10:11.240Z",
+          "last_ts": "2026-12-12T11:18:07.376Z",
+          "session_total_output_tokens": 412476
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 52,
+          "result_chars": 130700,
+          "result_input_tokens": 98,
+          "result_cache_write_5m_tokens": 109769,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 48877
+        },
+        {
+          "tool": "Edit",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 172,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 1037,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 943
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 55067,
+          "result_input_tokens": 6,
+          "result_cache_write_5m_tokens": 45622,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 353
+        },
+        {
+          "tool": "SendMessage",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 433,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1553,
+          "call_output_tokens": 1395
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 450,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 16909,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 16691
+        }
+      ],
+      "accepted_lines": 1096,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
