@@ -1,0 +1,50 @@
+examples/common/compat.rs
+  s_ad24b51d8cefa8::t_8e57a38c88c9d7 36-51,288
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "f189dc49ffdf7fad68abfb04955967f2cb393434",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 8,
+          "output_tokens": 3742,
+          "cache_read_tokens": 3067713,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 5622,
+          "assistant_messages": 4,
+          "turns": 0,
+          "ai_wall_ms": 18457,
+          "first_ts": "2026-12-12T17:43:59.135Z",
+          "last_ts": "2026-12-12T17:44:09.286Z",
+          "session_total_output_tokens": 1906742
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 1262,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 2780,
+          "call_output_tokens": 1880
+        }
+      ],
+      "accepted_lines": 17,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
