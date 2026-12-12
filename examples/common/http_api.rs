@@ -345,7 +345,7 @@ fn mode_name(m: Mode) -> &'static str {
     match m {
         Mode::MeshCore => "meshcore",
         Mode::Meshtastic => "meshtastic",
-        // companion: the native mode is gone, 0 is treated as scan.
+        // The native mode is gone, 0 is treated as scan.
         Mode::Scan | Mode::Native => "scan",
     }
 }

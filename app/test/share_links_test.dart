@@ -73,7 +73,7 @@ void main() {
     });
 
     test('accepts no padding, no scheme, and round-trips a public key', () {
-      final c = SharedContact.meshtastic(nodeNum: 0xdeadbeef, name: 'Тестовый', shortName: 'MG', publicKey: Uint8List.fromList(List.filled(32, 7)));
+      final c = SharedContact.meshtastic(nodeNum: 0xdeadbeef, name: 'Тестовый', shortName: 'TS', publicKey: Uint8List.fromList(List.filled(32, 7)));
       final link = c.toLink().replaceAll('=', '').replaceFirst('https://', '');
       final back = (parseShareLink(link) as ContactLink).contact;
       expect(back.nodeNum, 0xdeadbeef);

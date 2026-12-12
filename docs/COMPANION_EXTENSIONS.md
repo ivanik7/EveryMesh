@@ -1,4 +1,4 @@
-# Regional fork: shared contract (firmware <-> app <-> Wi-Fi API)
+# Companion extensions: shared contract (firmware <-> app <-> Wi-Fi API)
 
 All three workstreams code against this file. Do not change it without telling the integrator.
 
@@ -85,8 +85,6 @@ MT region EU_868(3), use_preset 1, LongFast(0), coding_rate 0, channel_num 0 (sl
 869.525 MHz), override 0, tx_power 0 (region limit 27 → clamped to the SX1262 max 22), hop 3, name "" (→ "LongFast"),
 psk [1]; MC 869618 kHz, 62.5 kHz, SF8, CR 4/5 (5), 20 dBm (MeshCore repo-wide build default: platformio.ini
 LORA_FREQ/BW/SF, example fallback LORA_CR 5 / LORA_TX_POWER 20), channels [Public 8b3387e9c5cdea6ac9e5edbaa115cd72].
-(The previous Regional values, now set via the app: MT RU(9) LongFast channel_num 2 → 869.075 MHz, 20 dBm;
-MC 869618 kHz BW 62.5 SF8 CR 6, 20 dBm.)
 
 Semantics (firmware, follows stock `RadioInterface::applyModemConfig`): use_preset=1 takes bw/sf/cr from the preset and
 ignores bandwidth_hz/sf; a coding_rate 5..8 that differs from the preset's overrides it (stock), 0 = preset's.
