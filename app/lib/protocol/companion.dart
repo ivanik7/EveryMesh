@@ -280,7 +280,7 @@ bool _bytesEq(List<int> a, List<int> b) {
 /// Meshtastic radio settings (numbers as in meshtastic config.proto). The
 /// defaults are stock Meshtastic ones (LongFast, default key, region unset).
 class MeshtasticRadio {
-  MeshtasticRadio({this.region = 0, this.usePreset = true, this.preset = 0, this.bandwidthHz = 0, this.spreadingFactor = 0, this.codingRate = 0, this.channelNum = 0, this.overrideFreqKhz = 0, this.txPowerDbm = 0, this.hopLimit = 3, this.channelName = '', List<int>? psk}) : psk = Uint8List.fromList(psk ?? const [1]);
+  MeshtasticRadio({this.region = 0, this.usePreset = true, this.preset = 0, this.bandwidthHz = 0, this.spreadingFactor = 0, this.codingRate = 0, this.channelNum = 0, this.overrideFreqKhz = 0, this.txPowerDbm = 0, this.hopLimit = 3, this.channelName = '', List<int>? psk, this.okToMqtt = false}) : psk = Uint8List.fromList(psk ?? const [1]);
 
   /// `Config.LoRaConfig.RegionCode` (RU = 9, EU_868 = 3 ...).
   int region;
@@ -304,13 +304,16 @@ class MeshtasticRadio {
   /// 0 bytes = no encryption, 1 byte = default key index (1 = "AQ=="),
   /// 16 / 32 bytes = AES key.
   Uint8List psk;
+  /// `config.lora.config_ok_to_mqtt`: our own packets carry the OK_TO_MQTT
+  /// bit, so MQTT gateways may upload them (trailing field on the wire).
+  bool okToMqtt;
 
-  MeshtasticRadio copy() => MeshtasticRadio(region: region, usePreset: usePreset, preset: preset, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, channelNum: channelNum, overrideFreqKhz: overrideFreqKhz, txPowerDbm: txPowerDbm, hopLimit: hopLimit, channelName: channelName, psk: psk);
+  MeshtasticRadio copy() => MeshtasticRadio(region: region, usePreset: usePreset, preset: preset, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, channelNum: channelNum, overrideFreqKhz: overrideFreqKhz, txPowerDbm: txPowerDbm, hopLimit: hopLimit, channelName: channelName, psk: psk, okToMqtt: okToMqtt);
 
   @override
-  bool operator ==(Object other) => other is MeshtasticRadio && other.region == region && other.usePreset == usePreset && other.preset == preset && other.bandwidthHz == bandwidthHz && other.spreadingFactor == spreadingFactor && other.codingRate == codingRate && other.channelNum == channelNum && other.overrideFreqKhz == overrideFreqKhz && other.txPowerDbm == txPowerDbm && other.hopLimit == hopLimit && other.channelName == channelName && _bytesEq(other.psk, psk);
+  bool operator ==(Object other) => other is MeshtasticRadio && other.region == region && other.usePreset == usePreset && other.preset == preset && other.bandwidthHz == bandwidthHz && other.spreadingFactor == spreadingFactor && other.codingRate == codingRate && other.channelNum == channelNum && other.overrideFreqKhz == overrideFreqKhz && other.txPowerDbm == txPowerDbm && other.hopLimit == hopLimit && other.channelName == channelName && other.okToMqtt == okToMqtt && _bytesEq(other.psk, psk);
   @override
-  int get hashCode => Object.hash(region, usePreset, preset, bandwidthHz, spreadingFactor, codingRate, channelNum, overrideFreqKhz, txPowerDbm, hopLimit, channelName, Object.hashAll(psk));
+  int get hashCode => Object.hash(region, usePreset, preset, bandwidthHz, spreadingFactor, codingRate, channelNum, overrideFreqKhz, txPowerDbm, hopLimit, channelName, okToMqtt, Object.hashAll(psk));
 }
 
 /// A MeshCore group channel: name + 16 / 32-byte secret.
@@ -331,29 +334,36 @@ class MeshCoreChannel {
   int get hashCode => Object.hash(name, Object.hashAll(secret));
 }
 
+/// MeshCore advertised node types (`ADV_TYPE_*`).
+const mcRoleChat = 1, mcRoleRepeater = 2, mcRoleRoom = 3, mcRoleSensor = 4;
+
 /// MeshCore radio settings.
 class MeshCoreRadio {
-  MeshCoreRadio({required this.freqKhz, required this.bandwidthHz, required this.spreadingFactor, required this.codingRate, required this.txPowerDbm, List<MeshCoreChannel>? channels}) : channels = channels ?? [MeshCoreChannel.public()];
+  MeshCoreRadio({required this.freqKhz, required this.bandwidthHz, required this.spreadingFactor, required this.codingRate, required this.txPowerDbm, List<MeshCoreChannel>? channels, this.role = mcRoleChat}) : channels = channels ?? [MeshCoreChannel.public()];
   int freqKhz, bandwidthHz, spreadingFactor;
   /// 5..8 = 4/5..4/8.
   int codingRate;
   int txPowerDbm;
   /// Group channels; the first is normally "Public".
   List<MeshCoreChannel> channels;
+  /// Advertised node role (`ADV_TYPE_*`, [mcRoleChat] ...). Only what other
+  /// MeshCore nodes see in our adverts; relaying is the REPEAT setting
+  /// (trailing field on the wire).
+  int role;
 
-  MeshCoreRadio copy() => MeshCoreRadio(freqKhz: freqKhz, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, txPowerDbm: txPowerDbm, channels: [for (final c in channels) c.copy()]);
+  MeshCoreRadio copy() => MeshCoreRadio(freqKhz: freqKhz, bandwidthHz: bandwidthHz, spreadingFactor: spreadingFactor, codingRate: codingRate, txPowerDbm: txPowerDbm, channels: [for (final c in channels) c.copy()], role: role);
 
   @override
   bool operator ==(Object other) {
     final o = other;
-    if (o is! MeshCoreRadio || o.freqKhz != freqKhz || o.bandwidthHz != bandwidthHz || o.spreadingFactor != spreadingFactor || o.codingRate != codingRate || o.txPowerDbm != txPowerDbm || o.channels.length != channels.length) return false;
+    if (o is! MeshCoreRadio || o.freqKhz != freqKhz || o.bandwidthHz != bandwidthHz || o.spreadingFactor != spreadingFactor || o.codingRate != codingRate || o.txPowerDbm != txPowerDbm || o.role != role || o.channels.length != channels.length) return false;
     for (var i = 0; i < channels.length; i++) {
       if (o.channels[i] != channels[i]) return false;
     }
     return true;
   }
   @override
-  int get hashCode => Object.hash(freqKhz, bandwidthHz, spreadingFactor, codingRate, txPowerDbm, Object.hashAll(channels));
+  int get hashCode => Object.hash(freqKhz, bandwidthHz, spreadingFactor, codingRate, txPowerDbm, role, Object.hashAll(channels));
 }
 
 /// Radio settings of both networks (GET_RADIO / SET_RADIO / RADIO). The
@@ -436,6 +446,9 @@ class _W {
     u32(c.mtEffectiveBandwidthHz);
     u8(c.mtEffectiveSf);
     u8(c.mtEffectiveCr);
+    // Trailing, optional on decode (older frames end above).
+    u8(m.okToMqtt ? 1 : 0);
+    u8(k.role);
   }
   Uint8List finish() {
     final len = _b.length - headerLen;
@@ -502,7 +515,11 @@ class _R {
       chans.add(MeshCoreChannel(name, bytes()));
     }
     final k = MeshCoreRadio(freqKhz: freq, bandwidthHz: bw, spreadingFactor: sf, codingRate: cr, txPowerDbm: tx, channels: chans);
-    return RadioConfig(meshtastic: m, meshCore: k, mtEffectiveFreqKhz: u32(), mtEffectiveBandwidthHz: u32(), mtEffectiveSf: u8(), mtEffectiveCr: u8());
+    final c = RadioConfig(meshtastic: m, meshCore: k, mtEffectiveFreqKhz: u32(), mtEffectiveBandwidthHz: u32(), mtEffectiveSf: u8(), mtEffectiveCr: u8());
+    // Trailing fields, absent in frames from older firmware.
+    if (more) m.okToMqtt = u8() != 0;
+    if (more) k.role = u8();
+    return c;
   }
   List<TraceHop> hops() {
     final n = u8();
