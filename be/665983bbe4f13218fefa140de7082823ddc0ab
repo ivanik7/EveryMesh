@@ -1,0 +1,50 @@
+crates/meshstar-protocols/src/meshcore/mod.rs
+  s_ad24b51d8cefa8::t_d2ea1dc478ff2e 928-938
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "be665983bbe4f13218fefa140de7082823ddc0ab",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 22,
+          "output_tokens": 11445,
+          "cache_read_tokens": 9202136,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 10560,
+          "assistant_messages": 10,
+          "turns": 1,
+          "ai_wall_ms": 98731,
+          "first_ts": "2026-12-12T18:43:29.114Z",
+          "last_ts": "2026-12-12T18:47:11.691Z",
+          "session_total_output_tokens": 2689187
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 4,
+          "result_chars": 1775,
+          "result_input_tokens": 8,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 4699,
+          "call_output_tokens": 3977
+        }
+      ],
+      "accepted_lines": 11,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
