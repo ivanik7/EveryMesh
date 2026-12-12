@@ -204,7 +204,7 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17;
 }
 
 class Resp {
@@ -434,6 +434,15 @@ class SetWifi extends Request {
 class GetWifi extends Request {
   @override
   Uint8List encode() => _W(Req.getWifi).finish();
+}
+
+/// A MeshCore contact's 32-byte public key, so the node can decrypt and ACK
+/// its direct messages (persisted on the node). Answered by END.
+class AddPeer extends Request {
+  AddPeer(this.publicKey);
+  final List<int> publicKey;
+  @override
+  Uint8List encode() => (_W(Req.addPeer)..bytes(publicKey)).finish();
 }
 
 class Ping extends Request {

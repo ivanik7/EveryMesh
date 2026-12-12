@@ -29,6 +29,8 @@ pub enum CompanionAction {
     SetSettings(meshstar_companion::Settings),
     /// The phone's position (both 0 clears it); kept, not broadcast.
     SetPosition(i32, i32),
+    /// A MeshCore contact key from the app.
+    AddPeer([u8; 32]),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -245,6 +247,13 @@ impl Companion {
                 self.push(Response::End { kind: req::SET_POSITION });
                 return (CompanionAction::SetPosition(lat_e7, lon_e7), None);
             }
+            Request::AddPeer { public_key } => match <[u8; 32]>::try_from(public_key.as_slice()) {
+                Ok(k) => {
+                    self.push(Response::End { kind: req::ADD_PEER });
+                    return (CompanionAction::AddPeer(k), None);
+                }
+                Err(_) => self.push(Response::Error { code: err::BAD_FRAME, text: "public key must be 32 bytes".into() }),
+            },
             // Images are not part of Meshtastic / MeshCore.
             Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
             Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace needs MeshStar, which is off the air".into() }),

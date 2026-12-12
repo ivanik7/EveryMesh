@@ -279,6 +279,7 @@ class Store extends ChangeNotifier {
       await link.send(p.GetNodes());
       await link.send(p.GetNetworks());
       await link.send(p.GetMessages(lastSeq));
+      await _pushPeerKeys();
       await _save();
     } catch (e) {
       debugPrint('sync: $e');
@@ -509,7 +510,22 @@ class Store extends ChangeNotifier {
       contacts.add(c);
     }
     await _saveContacts();
+    await _pushPeerKeys([c]);
     return i < 0;
+  }
+
+  /// Give the node the MeshCore keys of our contacts: it needs the sender's
+  /// key to decrypt (and ACK) a direct message.
+  Future<void> _pushPeerKeys([Iterable<sl.SharedContact>? only]) async {
+    for (final c in (only ?? contacts)) {
+      if (c.proto == p.Proto.meshCore && c.key.length == 32) {
+        try {
+          await link.send(p.AddPeer(c.key));
+        } catch (e) {
+          debugPrint('addPeer: $e');
+        }
+      }
+    }
   }
 
   Future<void> deleteContact(sl.SharedContact c) async {
