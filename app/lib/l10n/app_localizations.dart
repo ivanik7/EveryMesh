@@ -2120,6 +2120,18 @@ abstract class AppLocalizations {
   /// **'Hop limit must be 1–{max}'**
   String mtHopInvalid(String max);
 
+  /// No description provided for @mtOkToMqtt.
+  ///
+  /// In en, this message translates to:
+  /// **'OK to MQTT'**
+  String get mtOkToMqtt;
+
+  /// No description provided for @mtOkToMqttHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow MQTT gateways to upload my messages to the internet'**
+  String get mtOkToMqttHint;
+
   /// No description provided for @mtPsk.
   ///
   /// In en, this message translates to:
@@ -2467,6 +2479,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'With stock settings Meshtastic EU_868 LongFast and MeshCore 869.618 MHz overlap: in scan mode move one of the networks to another frequency.'**
   String get mcOverlapHint;
+
+  /// No description provided for @mcRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Node role'**
+  String get mcRole;
+
+  /// No description provided for @mcRoleChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Client (chat)'**
+  String get mcRoleChat;
+
+  /// No description provided for @mcRoleRepeater.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater'**
+  String get mcRoleRepeater;
+
+  /// No description provided for @mcRoleRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Room server'**
+  String get mcRoleRoom;
+
+  /// No description provided for @mcRoleSensor.
+  ///
+  /// In en, this message translates to:
+  /// **'Sensor'**
+  String get mcRoleSensor;
+
+  /// No description provided for @mcRoleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The role is only what other MeshCore nodes see in our adverts. Keep \"Client (chat)\" on a chat node even if it relays, so MeshCore routing is not confused. Relaying itself is switched in Settings → Repeater.'**
+  String get mcRoleHint;
+
+  /// No description provided for @mcRoleOpenRepeater.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater settings'**
+  String get mcRoleOpenRepeater;
 
   /// No description provided for @mcChannelsMax.
   ///

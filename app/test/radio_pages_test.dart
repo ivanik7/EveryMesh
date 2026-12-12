@@ -255,4 +255,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Private'), findsOneWidget);
   });
+
+  testWidgets('Meshtastic OK to MQTT switch (ru) is sent', (tester) async {
+    _phone(tester);
+    final link = FakeLink(nodeCfg());
+    await tester.pumpWidget(_app(link, const MeshtasticRadioPage(), const Locale('ru')));
+    await tester.pumpAndSettle();
+    final sw = find.byKey(const ValueKey('mt-ok-to-mqtt'));
+    await tester.scrollUntilVisible(sw, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Разрешить шлюзам MQTT выгружать мои сообщения в интернет'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    await _saveAndConfirm(tester, 'Сохранить на узле', 'Применить');
+    final set = link.sent.whereType<SetRadio>().single.config;
+    expect(set.meshtastic.okToMqtt, isTrue);
+    expect(set.meshCore, nodeCfg().meshCore);
+  });
+
+  testWidgets('MeshCore node role (ru): selector, hint, link to the repeater settings', (tester) async {
+    _phone(tester);
+    final link = FakeLink(nodeCfg());
+    await tester.pumpWidget(_app(link, const MeshCoreRadioPage(), const Locale('ru')));
+    await tester.pumpAndSettle();
+    final role = find.text('Клиент (чат)');
+    await tester.scrollUntilVisible(role, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.textContaining('Настройки → Ретранслятор'), findsOneWidget);
+    await tester.tap(role);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Комнатный сервер').last);
+    await tester.pumpAndSettle();
+    await _saveAndConfirm(tester, 'Сохранить на узле', 'Применить');
+    final set = link.sent.whereType<SetRadio>().single.config;
+    expect(set.meshCore.role, mcRoleRoom);
+    expect(set.meshtastic, nodeCfg().meshtastic);
+
+    final open = find.byKey(const ValueKey('mc-role-repeater-link'));
+    await tester.scrollUntilVisible(open, -200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(open);
+    // The fake link does not answer GET_REPEAT: the section keeps loading.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(RepeaterSettingsPage), findsOneWidget);
+    expect(find.text('Загрузка настроек ретранслятора…'), findsOneWidget);
+    expect(link.sent.whereType<GetRepeat>(), hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
 }
