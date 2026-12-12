@@ -6,9 +6,11 @@
 //!
 //! Build: see docs/HARDWARE.md ("Building the examples").
 //!
-//! Regional build: MeshStar's own protocol is off the air. The node keeps
-//! its identity seed (the MeshCore and Meshtastic identities derive from it)
-//! and time-shares one radio between Meshtastic and MeshCore (see "Scan").
+//! MeshStar's own protocol is off the air. The node keeps its identity seed
+//! (the MeshCore and Meshtastic identities derive from it) and time-shares
+//! one radio between Meshtastic and MeshCore (see "Scan"). Both networks'
+//! radio settings come from the app (GET_RADIO / SET_RADIO, flash record at
+//! `RADIO_ADDR`); stock defaults when none is saved.
 #![no_std]
 #![no_main]
 
@@ -247,6 +249,125 @@ fn apply_repeat(compat: &mut compat::Compat, c: &meshstar_companion::RepeatConfi
     compat.set_mt_delay_factor(c.mt_delay_x100);
 }
 
+/// Radio / network settings of both networks (own sector):
+/// "MRC1" | len:u16le | RADIO companion frame (0xAA | len | 0x94 | RadioConfig,
+/// docs/COMPANION_EXTENSIONS.md) | fnv1a32(frame):u32le. Missing / invalid record
+/// = stock defaults (`compat::default_radio`). A new layout gets a new magic.
+const RADIO_ADDR: u32 = 0x7F_C000;
+const RADIO_MAGIC: &[u8; 4] = b"MRC1";
+const RADIO_MAX_LEN: usize = 1024;
+
+fn fnv1a32(b: &[u8]) -> u32 {
+    b.iter().fold(0x811c_9dc5u32, |h, &x| (h ^ x as u32).wrapping_mul(0x0100_0193))
+}
+
+fn load_radio(flash: &mut FlashStorage) -> Option<meshstar_companion::RadioConfig> {
+    let mut head = [0u8; 6];
+    flash.read(RADIO_ADDR, &mut head).ok()?;
+    if &head[..4] != RADIO_MAGIC {
+        return None;
+    }
+    let n = u16::from_le_bytes([head[4], head[5]]) as usize;
+    if !(3..=RADIO_MAX_LEN).contains(&n) {
+        return None;
+    }
+    let mut buf = alloc::vec![0u8; n + 4];
+    flash.read(RADIO_ADDR + 6, &mut buf).ok()?;
+    let (frame, sum) = buf.split_at(n);
+    if fnv1a32(frame) != u32::from_le_bytes([sum[0], sum[1], sum[2], sum[3]]) {
+        return None;
+    }
+    match meshstar_companion::Response::decode(&frame[3..]).ok()? {
+        meshstar_companion::Response::Radio(c) if compat::validate_radio(&c).is_ok() => Some(c),
+        _ => None,
+    }
+}
+
+fn save_radio(flash: &mut FlashStorage, c: &meshstar_companion::RadioConfig) {
+    let frame = meshstar_companion::Response::Radio(c.clone()).encode();
+    if frame.len() > RADIO_MAX_LEN {
+        log::warn!("radio settings too large to save");
+        return;
+    }
+    let mut buf = Vec::with_capacity(frame.len() + 10);
+    buf.extend_from_slice(RADIO_MAGIC);
+    buf.extend_from_slice(&(frame.len() as u16).to_le_bytes());
+    buf.extend_from_slice(&frame);
+    buf.extend_from_slice(&fnv1a32(&frame).to_le_bytes());
+    if let Err(e) = flash.write(RADIO_ADDR, &buf) {
+        log::warn!("radio settings save failed {:?}", e);
+    }
+}
+
+/// MeshCore lock-on after a CAD hit: a preamble within ~8 symbols, a header
+/// within the preamble + 12 symbols, the frame within its airtime.
+fn mc_lock_timings(p: &LoRaProfile) -> (u64, u64, u64) {
+    let head = 8 * p.symbol_time_us() as u64 / 1000 + 10;
+    let header_by = (p.preamble_symbols as u64 + 12) * p.symbol_time_us() as u64 / 1000 + 30;
+    (head, header_by, p.airtime_ms(255) as u64 + 100)
+}
+
+/// Name the networks screen after the configured channels.
+fn ui_net_names(model: &mut ui::UiModel, compat: &compat::Compat) {
+    for n in model.nets.iter_mut() {
+        match n.proto {
+            ui::Proto::Meshtastic => n.name = ui::fit(compat.mt_channel_name(), 12),
+            ui::Proto::MeshCore => n.name = ui::fit(compat.mc_default_channel().unwrap_or("MeshCore"), 12),
+            _ => {}
+        }
+    }
+}
+
+/// One line per network for the `radio` console command.
+fn print_radio(compat: &compat::Compat) {
+    let c = compat.radio();
+    let m = &c.meshtastic;
+    let region = meshstar_protocols::meshtastic::profiles::region_by_code(m.region).map(|r| r.name).unwrap_or("?");
+    println!(
+        "radio mt: region {} ({}) {} bw {} sf {} cr {} slot {} override {} kHz power {} hop {} channel \"{}\" psk {} B -> {} kHz bw {} sf {} cr {} | {}",
+        region, m.region, if m.use_preset { meshstar_protocols::meshtastic::profiles::preset_display_name(m.preset, true) } else { "custom" }, m.bandwidth_hz, m.spreading_factor, m.coding_rate, m.channel_num, m.override_freq_khz, m.tx_power_dbm, m.hop_limit, compat.mt_channel_name(), m.psk.len(),
+        c.mt_effective_freq_khz, c.mt_effective_bandwidth_hz, c.mt_effective_sf, c.mt_effective_cr, compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic)
+    );
+    let mc = &c.meshcore;
+    let names: Vec<&str> = mc.channels.iter().map(|ch| ch.name.as_str()).collect();
+    println!("radio mc: {} kHz bw {} sf {} cr {} power {} channels {:?} | duty cap {} %", mc.freq_khz, mc.bandwidth_hz, mc.spreading_factor, mc.coding_rate, mc.tx_power_dbm, names, compat.duty_percent());
+}
+
+/// `radio mt|mc <key> <value>` / `radio reset`: the changed settings, or a usage error.
+fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_companion::RadioConfig, alloc::string::String> {
+    let mut c = compat.radio();
+    let mut it = args.split_whitespace();
+    let net = it.next().unwrap_or("");
+    if net == "reset" {
+        return Ok(compat::default_radio());
+    }
+    let (key, val) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
+    let khz = |v: &str| v.parse::<f64>().ok().filter(|f| *f > 0.0).map(|f| (f * 1000.0 + 0.5) as u32);
+    let num = |v: &str| v.parse::<i32>().ok();
+    let bad = || alloc::string::String::from("usage: radio | radio reset | radio mt freq|region|preset|slot|power|hop|channel <v> | radio mc freq|bw|sf|cr|power <v> (freq MHz, bw kHz; mt freq 0 = computed, channel - = preset name)");
+    match (net, key) {
+        ("mt", "freq") => c.meshtastic.override_freq_khz = if val == "0" { 0 } else { khz(val).ok_or_else(bad)? },
+        ("mt", "region") => c.meshtastic.region = num(val).map(|n| n as u8).or_else(|| meshstar_protocols::meshtastic::profiles::region_by_name(val).map(|r| r.code)).ok_or_else(bad)?,
+        ("mt", "preset") => {
+            c.meshtastic.preset = num(val).map(|n| n as u8).or_else(|| meshstar_protocols::meshtastic::profiles::preset_params(val).map(|p| p.value)).ok_or_else(bad)?;
+            c.meshtastic.use_preset = true;
+            c.meshtastic.coding_rate = 0;
+        }
+        ("mt", "slot") => c.meshtastic.channel_num = num(val).ok_or_else(bad)? as u16,
+        ("mt", "power") => c.meshtastic.tx_power_dbm = num(val).ok_or_else(bad)? as i8,
+        ("mt", "hop") => c.meshtastic.hop_limit = num(val).ok_or_else(bad)? as u8,
+        ("mt", "channel") => c.meshtastic.channel_name = alloc::string::String::from(if val == "-" { "" } else { val }),
+        ("mc", "freq") => c.meshcore.freq_khz = khz(val).ok_or_else(bad)?,
+        ("mc", "bw") => c.meshcore.bandwidth_hz = khz(val).ok_or_else(bad)?,
+        ("mc", "sf") => c.meshcore.spreading_factor = num(val).ok_or_else(bad)? as u8,
+        ("mc", "cr") => c.meshcore.coding_rate = num(val).ok_or_else(bad)? as u8,
+        ("mc", "power") => c.meshcore.tx_power_dbm = num(val).ok_or_else(bad)? as i8,
+        _ => return Err(bad()),
+    }
+    compat::validate_radio(&c)?;
+    Ok(c)
+}
+
 /// Screen auto-off timeout (own record, settings has no spare byte):
 /// "MSD1" | seconds:u16le (0 = never). Missing record = `SCREEN_TIMEOUT_DEFAULT_S`.
 const SCREEN_ADDR: u32 = SEED_ADDR + 0x380;
@@ -274,16 +395,19 @@ fn save_screen_timeout(flash: &mut FlashStorage, s: u32) {
 }
 
 /// Airtime used in the last hour, in one-minute buckets (both networks
-/// share the 868.7-869.2 MHz sub-band, so they share one budget).
+/// usually share one sub-band, so they share one budget).
 struct Duty {
     minutes: [u32; 60],
     last_min: u64,
 }
 
-/// Duty-cycle budget per rolling hour: 10 % in all; relays may use 8 % so
-/// our own traffic and ACKs always have room.
-const DUTY_CAP_MS: u32 = 360_000;
-const DUTY_RELAY_CAP_MS: u32 = 288_000;
+/// Duty-cycle budget per rolling hour: 10 % in all (or the Meshtastic
+/// region's limit when stricter, `Compat::duty_percent`); relays may use
+/// 80 % of it so our own traffic and ACKs always have room.
+fn duty_caps_ms(percent: u8) -> (u32, u32) {
+    let cap = 36_000 * percent as u32;
+    (cap, cap / 10 * 8)
+}
 
 impl Duty {
     fn roll(&mut self, now: u64) {
@@ -465,7 +589,6 @@ fn main() -> ! {
     let settings = load_settings(&mut flash, &identity.address());
     // MeshStar profile: only the (off-air) node's configuration uses it.
     let profile = profile_for(&settings);
-    radio.configure(&compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic)).expect("sx1262 configure");
 
     // Node.
     let mut cfg = match settings.role {
@@ -538,12 +661,18 @@ fn main() -> ! {
     let mut cline: heapless::String<160> = heapless::String::new();
     let mut lbt_rng = rng_from_seed(rng_seed);
     let mut compat = compat::Compat::new(&seed, &node.config().name);
+    // Radio settings of both networks (app-configurable; stock defaults).
+    match load_radio(&mut flash) {
+        Some(c) => compat.apply_radio(c),
+        None => println!("radio: no saved settings, stock defaults"),
+    }
+    print_radio(&compat);
+    ui_net_names(&mut model, &compat);
 
     // Scan: MeshStar is off the air; the radio time-shares Meshtastic and
-    // MeshCore (the two channels do not overlap: 869.075 MHz / 250 kHz vs
-    // 869.618 MHz / 62.5 kHz).
+    // MeshCore (on their configured channels, which should not overlap).
     //
-    // The receiver parks in continuous RX on Meshtastic LongFast. Its
+    // The receiver parks in continuous RX on Meshtastic (e.g. LongFast). Its
     // 16-symbol preamble at SF11/250 kHz (131 ms) cannot be caught reliably
     // by a CAD probe, but a parked receiver catches every frame. Every
     // MT_LISTEN_MS of Meshtastic listening it makes one 4-symbol CAD probe on
@@ -570,14 +699,11 @@ fn main() -> ! {
     // Periodic AGC reset while idle (Meshtastic does it too).
     const AGC_RESET_INTERVAL_MS: u64 = 60_000;
     const MC_CAD_SYMBOLS: u8 = 4;
-    let mt_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::Meshtastic);
-    let mc_profile = compat::Compat::profile(meshstar_protocols::model::ProtocolId::MeshCore);
-    // MeshCore lock-on after a CAD hit: a preamble within ~8 symbols, a
-    // header within the preamble + 12 symbols, the frame within its airtime.
-    let mc_head_ms = 8 * mc_profile.symbol_time_us() as u64 / 1000 + 10;
-    let mc_header_by = (mc_profile.preamble_symbols as u64 + 12) * mc_profile.symbol_time_us() as u64 / 1000 + 30;
-    let mc_frame_max = mc_profile.airtime_ms(255) as u64 + 100;
-    let foreign = [
+    // Recomputed when the app changes the radio settings (SET_RADIO).
+    let mut mt_profile = compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic);
+    let mut mc_profile = compat.profile(meshstar_protocols::model::ProtocolId::MeshCore);
+    let (mut mc_head_ms, mut mc_header_by, mut mc_frame_max) = mc_lock_timings(&mc_profile);
+    let mut foreign = [
         (meshstar_protocols::model::ProtocolId::Meshtastic, mt_profile),
         (meshstar_protocols::model::ProtocolId::MeshCore, mc_profile),
     ];
@@ -588,7 +714,7 @@ fn main() -> ! {
     compat.mode = mode_proto(settings.mode);
     let mut scan = compat.mode.is_none();
     // The profile the receiver sits on (Meshtastic in scan).
-    let mut home = compat::Compat::home_profile(compat.mode);
+    let mut home = compat.home_profile(compat.mode);
     if let Err(e) = radio.configure(&home).and_then(|_| radio.start_receive()) {
         println!("radio error {:?}", e);
     }
@@ -650,6 +776,7 @@ fn main() -> ! {
     let mut companion = companion::Companion::new(concat!("v", env!("CARGO_PKG_VERSION")));
     companion.mode = settings.mode;
     companion.set_identities(&compat);
+    companion.set_radio(&compat);
     // Wi-Fi station + HTTP API (docs/COMPANION_EXTENSIONS.md); BLE keeps running (coex).
     let mut wifi = match wifi::Wifi::new(&wifi_init, peripherals.WIFI, wifi::load_credentials(&mut flash), now_ms()) {
         Ok(w) => Some(w),
@@ -867,10 +994,11 @@ fn main() -> ! {
             let pick = txq.iter().enumerate().filter(|(_, t)| t.due <= now).min_by_key(|(_, t)| (t.relay, t.due)).map(|(i, _)| i);
             if let Some(i) = pick {
                 let t = txq.remove(i);
-                let fp = compat::Compat::profile(t.proto);
+                let fp = compat.profile(t.proto);
                 let air = fp.airtime_ms(t.frame.len());
                 let used = duty.used(now);
-                let cap = if t.relay { DUTY_RELAY_CAP_MS } else { DUTY_CAP_MS };
+                let (cap_all, cap_relay) = duty_caps_ms(compat.duty_percent());
+                let cap = if t.relay { cap_relay } else { cap_all };
                 let ok = if used + air > cap {
                     tx_dropped += 1;
                     println!("[{}] {} dropped: duty cycle ({} s used in the last hour)", t.proto, t.what, used / 1000);
@@ -969,7 +1097,7 @@ fn main() -> ! {
             } else if !home_busy && rx_rearm_at == 0 && now.saturating_sub(home_since) >= MT_LISTEN_MS && {
                 // Energy on the Meshtastic channel: a frame is (about to be)
                 // there. Don't leave: a strong Meshtastic signal also trips the
-                // MeshCore CAD next door (312 kHz away) and the lock-on would
+                // MeshCore CAD on a nearby channel and the lock-on would
                 // make us miss the Meshtastic frame.
                 let hot = radio.rssi_inst().map(|r| r > SCAN_HOME_BUSY_DBM).unwrap_or(false);
                 if hot {
@@ -1189,7 +1317,7 @@ fn main() -> ! {
                                 };
                                 save_settings(&mut flash, &settings);
                                 companion.mode_changed(settings.mode);
-                                home = compat::Compat::home_profile(mode);
+                                home = compat.home_profile(mode);
                                 mc_lock = None;
                                 match radio.configure(&home).and_then(|_| radio.start_receive()) {
                                     Ok(()) => println!("compat {}: radio {}", if scan { "scan (Meshtastic + MeshCore CAD)" } else { "single network" }, home),
@@ -1367,8 +1495,19 @@ fn main() -> ! {
                                     if compat.repeat(meshstar_protocols::model::ProtocolId::Meshtastic) { "on" } else { "off" },
                                     if compat.repeat(meshstar_protocols::model::ProtocolId::MeshCore) { "on" } else { "off" },
                                     compat.relays_queued, relays_sent, tx_cancelled, compat.acks_queued, compat.duplicates, txq.len(), tx_dropped,
-                                    used / 1000, used / 36_000, (used / 3_600) % 10, DUTY_CAP_MS / 36_000
+                                    used / 1000, used / 36_000, (used / 3_600) % 10, compat.duty_percent()
                                 );
+                            } else if text == "radio" || text.starts_with("radio ") {
+                                // `radio` / `radio reset` / `radio mt freq 869.075` ...: same path as SET_RADIO.
+                                let args = text[5..].trim();
+                                if args.is_empty() {
+                                    print_radio(&compat);
+                                } else {
+                                    match radio_console(&compat, args) {
+                                        Ok(c) => console_actions.push(companion::CompanionAction::SetRadio(c)),
+                                        Err(e) => println!("radio: {}", e),
+                                    }
+                                }
                             } else if text == "advert" {
                                 announce_now = true;
                             } else if text == "cadtest" {
@@ -1496,7 +1635,7 @@ fn main() -> ! {
                             None => Mode::Scan,
                         };
                         save_settings(&mut flash, &settings);
-                        home = compat::Compat::home_profile(compat.mode);
+                        home = compat.home_profile(compat.mode);
                         mc_lock = None;
                         match radio.configure(&home).and_then(|_| radio.start_receive()) {
                             Ok(()) => println!("compat {:?}: radio {}", compat.mode, home),
@@ -1634,7 +1773,7 @@ fn main() -> ! {
                             save_settings(&mut flash, &settings);
                             compat.mode = mode_proto(m);
                             scan = compat.mode.is_none();
-                            home = compat::Compat::home_profile(compat.mode);
+                            home = compat.home_profile(compat.mode);
                             mc_lock = None;
                             match radio.configure(&home).and_then(|_| radio.start_receive()) {
                                 Ok(()) => println!("compat {:?} scan {}: radio {}", compat.mode, scan, home),
@@ -1688,6 +1827,27 @@ fn main() -> ! {
                             apply_repeat(&mut compat, &repeat_cfg);
                             save_repeat(&mut flash, &repeat_cfg);
                             println!("repeat: settings from app: mt {} mc {} mc txdelay {:.2} direct {:.2} mt x{:.2}", c.meshtastic, c.meshcore, c.mc_tx_delay_x100 as f32 / 100.0, c.mc_direct_tx_delay_x100 as f32 / 100.0, c.mt_delay_x100 as f32 / 100.0);
+                        }
+                        companion::CompanionAction::SetRadio(c) => {
+                            // Persist, apply, retune and recompute the scan timings; no reboot.
+                            save_radio(&mut flash, &c);
+                            compat.apply_radio(c);
+                            mt_profile = compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic);
+                            mc_profile = compat.profile(meshstar_protocols::model::ProtocolId::MeshCore);
+                            (mc_head_ms, mc_header_by, mc_frame_max) = mc_lock_timings(&mc_profile);
+                            foreign = [(meshstar_protocols::model::ProtocolId::Meshtastic, mt_profile), (meshstar_protocols::model::ProtocolId::MeshCore, mc_profile)];
+                            home = compat.home_profile(compat.mode);
+                            mc_lock = None;
+                            home_busy_since = 0;
+                            radio.clear_preamble_seen();
+                            if let Err(e) = radio.configure(&home).and_then(|_| radio.start_receive()) {
+                                println!("radio error {:?}", e);
+                            }
+                            home_since = now_ms();
+                            companion.set_radio(&compat);
+                            companion.radio_info();
+                            ui_net_names(&mut model, &compat);
+                            print_radio(&compat);
                         }
                         companion::CompanionAction::AddPeer(k) => {
                             if compat.add_meshcore_peer(&k) {

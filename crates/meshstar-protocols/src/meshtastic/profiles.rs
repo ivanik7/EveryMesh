@@ -144,9 +144,261 @@ pub fn matching_preset(profile: &LoRaProfile) -> Option<Preset> {
     PRESETS.iter().copied().find(|p| p.bandwidth_hz == profile.bandwidth_hz && p.spreading_factor == profile.spreading_factor && p.coding_rate == profile.coding_rate)
 }
 
+/// One row of the stock `regions[]` table (`RDEF` in `RadioInterface.cpp`,
+/// meshtastic/firmware `master`), keyed by the `config.proto` `RegionCode`.
+/// Frequencies in kHz (every stock value is a whole kHz).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegionDef {
+    /// `Config.LoRaConfig.RegionCode`.
+    pub code: u8,
+    /// Stock name (`EU_868` ...).
+    pub name: &'static str,
+    pub start_khz: u32,
+    pub end_khz: u32,
+    /// Duty cycle limit in percent (100 = none).
+    pub duty_cycle_percent: u8,
+    /// Gap between channels in kHz (0 in every current row).
+    pub spacing_khz: u32,
+    /// Regulatory TX power limit in dBm.
+    pub power_limit_dbm: i8,
+}
+
+const fn rdef(code: u8, name: &'static str, start_khz: u32, end_khz: u32, duty_cycle_percent: u8, spacing_khz: u32, power_limit_dbm: i8) -> RegionDef {
+    RegionDef { code, name, start_khz, end_khz, duty_cycle_percent, spacing_khz, power_limit_dbm }
+}
+
+/// Every sub-GHz stock region (`LORA_24` (13) is 2.4 GHz: not for the SX1262;
+/// `UNSET` (0) does not transmit in stock firmware).
+pub const REGION_DEFS: [RegionDef; 25] = [
+    rdef(1, "US", 902_000, 928_000, 100, 0, 30),
+    rdef(2, "EU_433", 433_000, 434_000, 10, 0, 10),
+    rdef(3, "EU_868", 869_400, 869_650, 10, 0, 27),
+    rdef(4, "CN", 470_000, 510_000, 100, 0, 19),
+    rdef(5, "JP", 920_500, 923_500, 100, 0, 13),
+    rdef(6, "ANZ", 915_000, 928_000, 100, 0, 30),
+    rdef(7, "KR", 920_000, 923_000, 100, 0, 23),
+    rdef(8, "TW", 920_000, 925_000, 100, 0, 27),
+    rdef(9, "RU", 868_700, 869_200, 100, 0, 20),
+    rdef(10, "IN", 865_000, 867_000, 100, 0, 30),
+    rdef(11, "NZ_865", 864_000, 868_000, 100, 0, 36),
+    rdef(12, "TH", 920_000, 925_000, 10, 0, 27),
+    rdef(14, "UA_433", 433_000, 434_700, 10, 0, 10),
+    rdef(15, "UA_868", 868_000, 868_600, 1, 0, 14),
+    rdef(16, "MY_433", 433_000, 435_000, 100, 0, 20),
+    rdef(17, "MY_919", 919_000, 924_000, 100, 0, 27),
+    rdef(18, "SG_923", 917_000, 925_000, 100, 0, 20),
+    rdef(19, "PH_433", 433_000, 434_700, 100, 0, 10),
+    rdef(20, "PH_868", 868_000, 869_400, 100, 0, 14),
+    rdef(21, "PH_915", 915_000, 918_000, 100, 0, 24),
+    rdef(22, "ANZ_433", 433_050, 434_790, 100, 0, 14),
+    rdef(23, "KZ_433", 433_075, 434_775, 100, 0, 10),
+    rdef(24, "KZ_863", 863_000, 868_000, 100, 0, 30),
+    rdef(25, "NP_865", 865_000, 868_000, 100, 0, 30),
+    rdef(26, "BR_902", 902_000, 907_500, 100, 0, 30),
+];
+
+/// Region row by `RegionCode` number.
+pub fn region_by_code(code: u8) -> Option<RegionDef> {
+    REGION_DEFS.iter().copied().find(|r| r.code == code)
+}
+
+/// Region row by stock name (case-insensitive, `-` accepted for `_`).
+pub fn region_by_name(name: &str) -> Option<RegionDef> {
+    REGION_DEFS.iter().copied().find(|r| r.name.len() == name.len() && r.name.bytes().zip(name.bytes()).all(|(a, b)| a == b.to_ascii_uppercase() || (a == b'_' && b == b'-')))
+}
+
+/// Preset by `ModemPreset` number.
+pub fn preset_by_value(value: u8) -> Option<Preset> {
+    PRESETS.iter().copied().find(|p| p.value == value)
+}
+
+/// `DisplayFormatters::getModemPresetDisplayName(preset, false, use_preset)`:
+/// the default primary channel name.
+pub fn preset_display_name(preset: u8, use_preset: bool) -> &'static str {
+    if !use_preset {
+        return "Custom";
+    }
+    preset_by_value(preset).map(|p| p.name).unwrap_or("Invalid")
+}
+
+/// Highest TX power of the SX1262 (and lowest), dBm.
+pub const SX1262_MAX_DBM: i8 = 22;
+pub const SX1262_MIN_DBM: i8 = -9;
+
+/// The `LoRaConfig` fields `applyModemConfig` reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModemConfig {
+    pub region: u8,
+    pub use_preset: bool,
+    pub preset: u8,
+    pub bandwidth_hz: u32,
+    pub spreading_factor: u8,
+    pub coding_rate: u8,
+    /// 1-based slot, 0 = hash of the primary channel name.
+    pub channel_num: u16,
+    /// kHz, 0 = computed.
+    pub override_freq_khz: u32,
+    /// 0 = region limit.
+    pub tx_power_dbm: i8,
+}
+
+/// What the radio actually uses (`applyModemConfig` result).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Effective {
+    pub frequency_hz: u32,
+    pub bandwidth_hz: u32,
+    pub spreading_factor: u8,
+    pub coding_rate: u8,
+    /// Region limit (not licensed), clamped to the SX1262 range.
+    pub tx_power_dbm: i8,
+    /// Number of slots in the region at this bandwidth.
+    pub num_channels: u32,
+    /// 0-based slot (`None` with an override frequency).
+    pub slot: Option<u32>,
+    /// The requested modem did not fit the region: stock fell back to LongFast.
+    pub fell_back: bool,
+    pub region: RegionDef,
+}
+
+impl Effective {
+    /// The modem profile (Meshtastic sync word / preamble).
+    pub fn profile(&self) -> LoRaProfile {
+        LoRaProfile {
+            frequency_hz: self.frequency_hz,
+            bandwidth_hz: self.bandwidth_hz,
+            spreading_factor: self.spreading_factor,
+            coding_rate: self.coding_rate,
+            sync_word: SYNC_WORD,
+            preamble_symbols: PREAMBLE_SYMBOLS,
+            crc: true,
+            implicit_header: false,
+            tx_power_dbm: self.tx_power_dbm,
+        }
+    }
+}
+
+/// `RadioInterface::applyModemConfig` (meshtastic/firmware `master`):
+///
+/// ```text
+/// preset: bw/sf/cr from modemPresetToParams; a coding_rate 5..8 that differs overrides cr
+/// custom: bw/sf/cr as given
+/// region span < bw  -> LongFast preset
+/// power = tx_power; 0 or > limit -> limit           (then clamped to the SX1262 range)
+/// numChannels = floor((freqEnd - freqStart) / (spacing + bw))     // float MHz, as stock
+/// slot = (channel_num ? channel_num - 1 : hash(channelName)) % numChannels
+/// freq = freqStart + bw/2 + slot * bw
+/// override_frequency -> freq = override
+/// ```
+///
+/// `channel_name` is the primary channel's effective name (preset display
+/// name when empty). `None` for an unknown / non-sub-GHz region.
+pub fn apply_modem_config(c: &ModemConfig, channel_name: &str) -> Option<Effective> {
+    let region = region_by_code(c.region)?;
+    let mut use_preset = c.use_preset;
+    let mut preset = c.preset;
+    let mut fell_back = false;
+    let (bw, sf, cr) = loop {
+        let (bw, sf, mut cr) = if use_preset {
+            // modemPresetToParams: an unknown preset is LongFast.
+            let p = preset_by_value(preset).unwrap_or(PRESETS[0]);
+            (p.bandwidth_hz, p.spreading_factor, p.coding_rate)
+        } else {
+            (c.bandwidth_hz, c.spreading_factor, c.coding_rate)
+        };
+        if use_preset && (5..=8).contains(&c.coding_rate) && c.coding_rate != cr {
+            cr = c.coding_rate;
+        }
+        if region.end_khz - region.start_khz < bw / 1000 || bw == 0 {
+            use_preset = true;
+            preset = 0;
+            fell_back = true;
+            if bw == PRESETS[0].bandwidth_hz {
+                // cannot happen for a sub-GHz region (all are >= 250 kHz wide)
+                return None;
+            }
+            continue;
+        }
+        break (bw, sf, cr);
+    };
+    let limit = region.power_limit_dbm;
+    let mut power = c.tx_power_dbm;
+    if power == 0 || power > limit {
+        power = limit;
+    }
+    if power == 0 {
+        power = 17;
+    }
+    let power = power.clamp(SX1262_MIN_DBM, SX1262_MAX_DBM);
+    // The channel count in single precision floats, like the firmware.
+    let start_mhz = region.start_khz as f32 / 1000.0;
+    let end_mhz = region.end_khz as f32 / 1000.0;
+    let bw_khz = bw as f32 / 1000.0;
+    let spacing_mhz = region.spacing_khz as f32 / 1000.0;
+    let num_channels = ((end_mhz - start_mhz) / (spacing_mhz + bw_khz / 1000.0)) as u32;
+    let num_channels = num_channels.max(1);
+    let slot = if c.channel_num != 0 { (c.channel_num as u32 - 1) % num_channels } else { djb2(channel_name) % num_channels };
+    let mut frequency_hz = region.start_khz * 1000 + bw / 2 + slot * bw;
+    let mut slot = Some(slot);
+    if c.override_freq_khz != 0 {
+        frequency_hz = c.override_freq_khz * 1000;
+        slot = None;
+    }
+    Some(Effective { frequency_hz, bandwidth_hz: bw, spreading_factor: sf, coding_rate: cr, tx_power_dbm: power, num_channels, slot, fell_back, region })
+}
+
+/// Bandwidths the SX1262 supports, Hz.
+pub const SX1262_BANDWIDTHS_HZ: [u32; 10] = [7_800, 10_400, 15_600, 20_800, 31_250, 41_700, 62_500, 125_000, 250_000, 500_000];
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lf(region: u8, channel_num: u16) -> ModemConfig {
+        ModemConfig { region, use_preset: true, preset: 0, bandwidth_hz: 0, spreading_factor: 0, coding_rate: 0, channel_num, override_freq_khz: 0, tx_power_dbm: 0 }
+    }
+
+    #[test]
+    fn apply_modem_config_matches_stock() {
+        // RU LongFast, slot 2 -> 869.075 MHz, power 20 (RU limit)
+        let e = apply_modem_config(&lf(9, 2), "LongFast").unwrap();
+        assert_eq!((e.frequency_hz, e.bandwidth_hz, e.spreading_factor, e.coding_rate, e.tx_power_dbm, e.num_channels), (869_075_000, 250_000, 11, 5, 20, 2));
+        // EU_868 LongFast, slot from the name hash -> 869.525 MHz, 27 dBm clamped to 22
+        let e = apply_modem_config(&lf(3, 0), "LongFast").unwrap();
+        assert_eq!((e.frequency_hz, e.num_channels, e.slot, e.tx_power_dbm), (869_525_000, 1, Some(0), 22));
+        // US LongFast -> 906.875 MHz (slot 20)
+        let e = apply_modem_config(&lf(1, 0), "LongFast").unwrap();
+        assert_eq!((e.frequency_hz, e.num_channels, e.slot), (906_875_000, 104, Some(19)));
+        // override frequency, explicit power over the limit
+        let mut c = lf(9, 2);
+        c.override_freq_khz = 869_100;
+        c.tx_power_dbm = 30;
+        let e = apply_modem_config(&c, "x").unwrap();
+        assert_eq!((e.frequency_hz, e.slot, e.tx_power_dbm), (869_100_000, None, 20));
+        // ShortTurbo (500 kHz) does not fit EU_868 -> LongFast
+        let mut c = lf(3, 0);
+        c.preset = 8;
+        let e = apply_modem_config(&c, "LongFast").unwrap();
+        assert!(e.fell_back);
+        assert_eq!((e.bandwidth_hz, e.spreading_factor), (250_000, 11));
+        // custom modem, custom CR override on a preset
+        let c = ModemConfig { region: 9, use_preset: false, preset: 0, bandwidth_hz: 62_500, spreading_factor: 8, coding_rate: 6, channel_num: 1, override_freq_khz: 0, tx_power_dbm: 10 };
+        let e = apply_modem_config(&c, "Custom").unwrap();
+        assert_eq!((e.frequency_hz, e.num_channels, e.tx_power_dbm, e.coding_rate), (868_731_250, 8, 10, 6));
+        let mut c = lf(9, 2);
+        c.coding_rate = 8;
+        assert_eq!(apply_modem_config(&c, "").unwrap().coding_rate, 8);
+        // the old table agrees with the new one for the shared regions
+        for (name, region, code) in [("LongSlow", Region::Us915, 1u8), ("MediumFast", Region::Eu433, 2), ("ShortTurbo", Region::Anz, 6)] {
+            let p = preset_params(name).unwrap();
+            let c = ModemConfig { preset: p.value, ..lf(code, 0) };
+            assert_eq!(apply_modem_config(&c, name).unwrap().frequency_hz, preset(name, region).unwrap().frequency_hz, "{}", name);
+        }
+        assert!(apply_modem_config(&lf(0, 0), "LongFast").is_none());
+        assert!(apply_modem_config(&lf(13, 0), "LongFast").is_none());
+        assert_eq!(region_by_name("eu-868").unwrap().code, 3);
+        assert_eq!(preset_display_name(0, true), "LongFast");
+        assert_eq!(preset_display_name(0, false), "Custom");
+    }
 
     #[test]
     fn djb2_values_match_notes() {
