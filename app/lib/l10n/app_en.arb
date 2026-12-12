@@ -1058,6 +1058,38 @@
   "mcRoleSensor": "Sensor",
   "mcRoleHint": "The role is only what other MeshCore nodes see in our adverts. Keep \"Client (chat)\" on a chat node even if it relays, so MeshCore routing is not confused. Relaying itself is switched in Settings → Repeater.",
   "mcRoleOpenRepeater": "Repeater settings",
+  "mcRptEnable": "Also work as a repeater (a separate device)",
+  "mcRptHint": "The node then appears in MeshCore apps as two devices: the client (chats, DMs) and a repeater with its own name and ID. Relayed packets carry the repeater's ID, so paths and traces show its name. Relaying itself is switched in Settings → Repeater.",
+  "mcRptName": "Repeater name",
+  "mcRptNameInvalid": "Enter a name of 1 to 31 bytes",
+  "mcRptId": "Repeater ID (hex, 1 byte)",
+  "mcRptIdHelper": "Two hex digits, e.g. a7. Empty = automatic.",
+  "mcRptIdInvalid": "Enter two hex digits (00–ff) or leave empty",
+  "mcRptIdSameAsClient": "Must differ from the client's ID ({id})",
+  "@mcRptIdSameAsClient": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcRptClientId": "Client ID: {id}",
+  "@mcRptClientId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcRptNodeKey": "Repeater public key (from the node)",
+  "mcRptNodeId": "Repeater ID: {id}",
+  "@mcRptNodeId": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "mcChannelsMax": "At most {max} channels",
   "@mcChannelsMax": {
     "placeholders": {
