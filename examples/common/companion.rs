@@ -35,6 +35,10 @@ pub enum CompanionAction {
     GetRepeat,
     /// New repeater settings from the app.
     SetRepeat(meshstar_companion::RepeatConfig),
+    /// The app asks for the position sharing settings.
+    GetPositionConfig,
+    /// New position sharing settings.
+    SetPositionConfig(meshstar_companion::PositionConfig),
     /// Start a MeshCore trace along these repeater hashes.
     TracePath(Vec<u8>),
     /// Start a Meshtastic traceroute to this node.
@@ -289,6 +293,14 @@ impl Companion {
             }
             Request::TracePath { path } => return (CompanionAction::TracePath(path), None),
             Request::GetRadio => self.radio_info(),
+            Request::GetPositionConfig => return (CompanionAction::GetPositionConfig, None),
+            Request::SetPositionConfig(c) => {
+                if c.mt_interval_s < 60 || !(1..=32).contains(&c.mt_precision_bits) {
+                    self.push(Response::Error { code: err::BAD_FRAME, text: "position: interval >= 60 s, precision 1..32 bits".into() });
+                } else {
+                    return (CompanionAction::SetPositionConfig(c), None);
+                }
+            }
             // Answered with RADIO once applied (firmware), or ERROR here.
             Request::SetRadio(c) => match crate::compat::validate_radio(&c) {
                 Ok(()) => return (CompanionAction::SetRadio(c), None),
@@ -433,6 +445,11 @@ impl Companion {
     /// A trace finished (or timed out).
     pub fn trace_result(&mut self, proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<meshstar_companion::TraceHop>, back: Vec<meshstar_companion::TraceHop>) {
         self.push(Response::TraceResult { proto, target, reached, rtt_ms, towards, back });
+    }
+
+    /// Answer GET/SET_POSITION_CFG.
+    pub fn position_cfg_info(&mut self, c: meshstar_companion::PositionConfig) {
+        self.push(Response::PositionConfig(c));
     }
 
     /// Answer GET_REPEAT.

@@ -314,6 +314,30 @@ pub enum Request {
     /// Change and persist radio / network settings (applied without a
     /// reboot); answered by `Radio` with the effective values, or `Error`.
     SetRadio(RadioConfig),
+    /// Position sharing settings; answered by `PositionConfig`.
+    GetPositionConfig,
+    /// Change and persist position sharing; answered by `PositionConfig`.
+    SetPositionConfig(PositionConfig),
+}
+
+/// How our position (from the phone, `SetPosition`) goes on air.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PositionConfig {
+    /// Broadcast POSITION_APP on Meshtastic (and answer position requests).
+    pub mt_broadcast: bool,
+    /// Seconds between Meshtastic position broadcasts (stock 900).
+    pub mt_interval_s: u32,
+    /// Meshtastic `position_precision` bits: 32 = exact, 13 ≈ 1.5 km
+    /// (stock for the default channel), lower = coarser.
+    pub mt_precision_bits: u8,
+    /// Put our position into MeshCore adverts (`advert_loc_policy` share).
+    pub mc_share: bool,
+}
+
+impl Default for PositionConfig {
+    fn default() -> Self {
+        Self { mt_broadcast: false, mt_interval_s: 900, mt_precision_bits: 13, mc_share: false }
+    }
 }
 
 /// Meshtastic settings (names and numbers as in meshtastic config.proto).
@@ -435,6 +459,8 @@ pub enum Response {
     TraceResult { proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<TraceHop>, back: Vec<TraceHop> },
     /// Radio / network settings (answer to GetRadio / SetRadio).
     Radio(RadioConfig),
+    /// Position sharing settings (answer to Get/SetPositionConfig).
+    PositionConfig(PositionConfig),
     /// Answer to `GetIdentities`.
     Identities(Identities),
     /// Answer to `GetWifi`.
@@ -494,6 +520,8 @@ pub mod req {
     pub const TRACE_PATH: u8 = 0x1A;
     pub const GET_RADIO: u8 = 0x1B;
     pub const SET_RADIO: u8 = 0x1C;
+    pub const GET_POSITION_CFG: u8 = 0x1D;
+    pub const SET_POSITION_CFG: u8 = 0x1E;
 }
 
 pub mod resp {
@@ -515,6 +543,7 @@ pub mod resp {
     pub const REPEAT: u8 = 0x92;
     pub const TRACE_RESULT: u8 = 0x93;
     pub const RADIO: u8 = 0x94;
+    pub const POSITION_CFG: u8 = 0x95;
     pub const ERROR: u8 = 0xFF;
 }
 
@@ -582,6 +611,12 @@ impl W {
         }
         self.bytes(&s.as_bytes()[..n]);
     }
+    fn position_cfg(&mut self, c: &PositionConfig) {
+        self.u8(u8::from(c.mt_broadcast) | (u8::from(c.mc_share) << 1));
+        self.u32(c.mt_interval_s);
+        self.u8(c.mt_precision_bits);
+    }
+
     fn radio(&mut self, c: &RadioConfig) {
         let m = &c.meshtastic;
         self.u8(m.region);
@@ -709,6 +744,11 @@ impl<'a> R<'a> {
         let n = self.u16()? as usize;
         self.take(n)
     }
+    fn position_cfg(&mut self) -> Result<PositionConfig, DecodeError> {
+        let f = self.u8()?;
+        Ok(PositionConfig { mt_broadcast: f & 1 != 0, mc_share: f & 2 != 0, mt_interval_s: self.u32()?, mt_precision_bits: self.u8()? })
+    }
+
     fn radio(&mut self) -> Result<RadioConfig, DecodeError> {
         let meshtastic = MeshtasticRadio {
             region: self.u8()?,
@@ -871,6 +911,12 @@ impl Request {
                 w.finish()
             }
             Self::GetRadio => W::new(req::GET_RADIO).finish(),
+            Self::GetPositionConfig => W::new(req::GET_POSITION_CFG).finish(),
+            Self::SetPositionConfig(c) => {
+                let mut w = W::new(req::SET_POSITION_CFG);
+                w.position_cfg(c);
+                w.finish()
+            }
             Self::SetRadio(c) => {
                 let mut w = W::new(req::SET_RADIO);
                 w.radio(c);
@@ -917,6 +963,8 @@ impl Request {
             req::TRACE_PATH => Self::TracePath { path: r.bytes()?.to_vec() },
             req::GET_RADIO => Self::GetRadio,
             req::SET_RADIO => Self::SetRadio(r.radio()?),
+            req::GET_POSITION_CFG => Self::GetPositionConfig,
+            req::SET_POSITION_CFG => Self::SetPositionConfig(r.position_cfg()?),
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -1091,6 +1139,11 @@ impl Response {
                 }
                 w.finish()
             }
+            Self::PositionConfig(c) => {
+                let mut w = W::new(resp::POSITION_CFG);
+                w.position_cfg(c);
+                w.finish()
+            }
             Self::Radio(c) => {
                 let mut w = W::new(resp::RADIO);
                 w.radio(c);
@@ -1213,6 +1266,7 @@ impl Response {
                 Self::Trace { to, reached, hops, rtt_ms }
             }
             resp::RADIO => Self::Radio(r.radio()?),
+            resp::POSITION_CFG => Self::PositionConfig(r.position_cfg()?),
             resp::REPEAT => Self::Repeat { config: r.repeat()?, relays_sent: r.u32()?, dropped: r.u32()?, airtime_permille: r.u16()? },
             resp::TRACE_RESULT => {
                 let proto = Proto::from_u8(r.u8()?);
@@ -1381,6 +1435,9 @@ mod tests {
             mt_effective_cr: 5,
         };
         roundtrip_req(Request::GetRadio);
+        roundtrip_req(Request::GetPositionConfig);
+        roundtrip_req(Request::SetPositionConfig(PositionConfig { mt_broadcast: true, mt_interval_s: 600, mt_precision_bits: 16, mc_share: true }));
+        roundtrip_resp(Response::PositionConfig(PositionConfig::default()));
         roundtrip_req(Request::SetRadio(rc.clone()));
         roundtrip_resp(Response::Radio(rc));
         roundtrip_req(Request::SetRepeat(RepeatConfig { meshtastic: false, meshcore: true, mc_tx_delay_x100: 70, mc_direct_tx_delay_x100: 30, mt_delay_x100: 150 }));
