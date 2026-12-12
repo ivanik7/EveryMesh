@@ -183,7 +183,7 @@ fn main() -> ! {
                 NodeEvent::MessageReceived { from, payload, protection, hops, rssi_dbm, snr_db, .. } => {
                     let text = core::str::from_utf8(&payload).unwrap_or("<binary>");
                     println!("[msg] {} ({:?}, {} hops, {} dBm, {:.1} dB): {}", from, protection, hops, rssi_dbm, snr_db, text);
-                    model.push_native(from, text, protection, rssi_dbm, hops, now);
+                    model.push_native(from, text, protection, rssi_dbm, hops, None, now);
                     led_until = now + 400;
                 }
                 NodeEvent::Delivered { handle, to, rtt_ms } => println!("[ack] #{} to {} in {} ms", handle, to, rtt_ms),

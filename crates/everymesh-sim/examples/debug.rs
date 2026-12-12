@@ -33,6 +33,7 @@ fn main() {
             }
         }
         let mut sizes = std::collections::BTreeMap::new();
+        #[allow(clippy::needless_range_loop)]
         for i in 0..n { if w.nodes[i].role != everymesh_core::protocol::Role::Leaf { *sizes.entry(find(&mut comp, i)).or_insert(0) += 1; } }
         let mut v: Vec<usize> = sizes.values().copied().collect(); v.sort_unstable_by(|a, b| b.cmp(a));
         println!("good-link graph (margin >= {} dB) among always-on nodes: components {:?}", margin, v);

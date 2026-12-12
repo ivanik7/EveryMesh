@@ -310,6 +310,48 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
+name = "everymesh-core"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hex",
+ "hmac",
+ "log",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-radio-sx126x"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "everymesh-core",
+]
+
+[[package]]
+name = "everymesh-specter-relay"
+version = "0.1.0"
+dependencies = [
+ "cortex-m",
+ "cortex-m-rt",
+ "embedded-alloc",
+ "embedded-hal 1.0.0",
+ "embedded-hal-bus",
+ "embedded-hal-nb",
+ "everymesh-core",
+ "everymesh-radio-sx126x",
+ "nb 1.1.0",
+ "panic-halt",
+ "rand_core",
+ "stm32f1xx-hal",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -410,48 +452,6 @@ name = "log"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
-
-[[package]]
-name = "everymesh-core"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "rand_chacha",
- "rand_core",
- "serde",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "everymesh-radio-sx126x"
-version = "0.1.0"
-dependencies = [
- "embedded-hal 1.0.0",
- "everymesh-core",
-]
-
-[[package]]
-name = "everymesh-specter-relay"
-version = "0.1.0"
-dependencies = [
- "cortex-m",
- "cortex-m-rt",
- "embedded-alloc",
- "embedded-hal 1.0.0",
- "embedded-hal-bus",
- "embedded-hal-nb",
- "everymesh-core",
- "everymesh-radio-sx126x",
- "nb 1.1.0",
- "panic-halt",
- "rand_core",
- "stm32f1xx-hal",
-]
 
 [[package]]
 name = "nb"

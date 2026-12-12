@@ -842,7 +842,7 @@ impl Node {
             Some(&control::TRACE_REP) => {
                 if let Some(i) = self.pending_traces.iter().position(|(d, _)| *d == src) {
                     let (_, started) = self.pending_traces.remove(i);
-                    let hops: Vec<u16> = p.payload[1..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+                    let hops: Vec<u16> = p.payload[1..].as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
                     self.emit(NodeEvent::TraceResult { dst: src, reached: true, hops, rtt_ms: now.saturating_sub(started) });
                 }
             }

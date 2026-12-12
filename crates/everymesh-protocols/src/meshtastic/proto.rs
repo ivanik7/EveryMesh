@@ -738,7 +738,7 @@ impl RouteDiscovery {
                     if b.len() % 4 != 0 {
                         return Err(ProtoError::Truncated);
                     }
-                    for c in b.chunks_exact(4) {
+                    for c in b.as_chunks::<4>().0 {
                         push(out, u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
                     }
                 }

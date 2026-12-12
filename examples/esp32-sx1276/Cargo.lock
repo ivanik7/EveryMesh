@@ -764,6 +764,69 @@ dependencies = [
 ]
 
 [[package]]
+name = "everymesh-core"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hex",
+ "hmac",
+ "log",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-esp32-sx1276"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "embedded-hal-bus",
+ "embedded-storage",
+ "esp-alloc",
+ "esp-backtrace",
+ "esp-hal",
+ "esp-println",
+ "esp-storage",
+ "everymesh-core",
+ "everymesh-protocols",
+ "everymesh-radio-sx127x",
+ "heapless",
+ "log",
+ "rand_core",
+]
+
+[[package]]
+name = "everymesh-protocols"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "ccm",
+ "cipher",
+ "ctr",
+ "ed25519-dalek",
+ "everymesh-core",
+ "hex",
+ "hmac",
+ "log",
+ "rand_core",
+ "serde",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-radio-sx127x"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "everymesh-core",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -967,69 +1030,6 @@ name = "memo-map"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
-
-[[package]]
-name = "everymesh-core"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "rand_chacha",
- "rand_core",
- "serde",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "everymesh-esp32-sx1276"
-version = "0.1.0"
-dependencies = [
- "embedded-hal 1.0.0",
- "embedded-hal-bus",
- "embedded-storage",
- "esp-alloc",
- "esp-backtrace",
- "esp-hal",
- "esp-println",
- "esp-storage",
- "heapless",
- "log",
- "everymesh-core",
- "everymesh-protocols",
- "everymesh-radio-sx127x",
- "rand_core",
-]
-
-[[package]]
-name = "everymesh-protocols"
-version = "0.1.0"
-dependencies = [
- "aes",
- "ccm",
- "cipher",
- "ctr",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "everymesh-core",
- "rand_core",
- "serde",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "everymesh-radio-sx127x"
-version = "0.1.0"
-dependencies = [
- "embedded-hal 1.0.0",
- "everymesh-core",
-]
 
 [[package]]
 name = "minijinja"
