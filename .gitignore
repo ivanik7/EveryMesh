@@ -3,3 +3,8 @@ build/
 .dart_tool/
 app/android/.gradle/
 *.apk
+
+# Flash dumps of real devices (may hold keys and settings)
+firmware-dump*
+*.dump.bin
+full_flash.bin
