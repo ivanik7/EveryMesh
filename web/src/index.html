@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EveryMesh Flasher</title>
+  <meta name="description" content="Flash EveryMesh (Meshtastic + MeshCore on one radio) to ESP32 and nRF52840 boards from the browser.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="32" height="32">
+      <div>
+        <h1 data-i18n="title">EveryMesh</h1>
+        <p class="muted" data-i18n="subtitle"></p>
+      </div>
+    </div>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="ru">RU</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </header>
+
+  <div id="buildinfo" class="buildinfo muted"></div>
+  <div id="serial-warning" class="banner warn" hidden></div>
+
+  <main class="layout">
+    <nav class="picker">
+      <input id="search" type="search" autocomplete="off" data-i18n-placeholder="search">
+      <div id="board-list" class="board-list" aria-live="polite"></div>
+    </nav>
+    <section id="panel" class="panel">
+      <p class="muted" data-i18n="loading"></p>
+    </section>
+  </main>
+
+  <footer class="foot muted">
+    <a id="repo-link" href="https://github.com/ivanik7/EveryMesh" data-i18n="repo"></a>
+    <span id="android-link"></span>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

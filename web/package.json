@@ -1,0 +1,15 @@
+{
+  "name": "everymesh-web-flasher",
+  "private": true,
+  "description": "Static web flasher for EveryMesh firmware (GitHub Pages)",
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs dist",
+    "manifest": "node scripts/manifest.mjs --site dist --artifacts",
+    "serve": "python3 -m http.server -d dist 8000"
+  },
+  "dependencies": {
+    "esptool-js": "0.7.1"
+  }
+}
