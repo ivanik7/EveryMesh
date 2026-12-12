@@ -64,7 +64,9 @@ def to_uf2(start, img, family):
     nblocks = (len(img) + PAYLOAD - 1) // PAYLOAD
     out = bytearray()
     for i in range(nblocks):
-        chunk = img[i * PAYLOAD:(i + 1) * PAYLOAD]
+        # Always a full 256-byte payload: the Adafruit nRF52 bootloader drops
+        # shorter blocks, never sees the last one and stays in UF2 mode.
+        chunk = img[i * PAYLOAD:(i + 1) * PAYLOAD].ljust(PAYLOAD, b"\xff")
         hdr = struct.pack("<8I", UF2_MAGIC_START0, UF2_MAGIC_START1, UF2_FLAG_FAMILY_ID,
                           start + i * PAYLOAD, len(chunk), i, nblocks, family)
         block = hdr + chunk + b"\x00" * (476 - len(chunk)) + struct.pack("<I", UF2_MAGIC_END)

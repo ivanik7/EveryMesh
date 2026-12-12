@@ -13,7 +13,8 @@
 //! refused, so a bad record address can never touch the application,
 //! SoftDevice or bootloader.
 
-use embassy_futures::block_on;
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::signal::Signal;
 use embedded_storage::nor_flash::{ErrorType, NorFlash, NorFlashError, NorFlashErrorKind, ReadNorFlash, RmwNorFlashStorage};
 
 /// First byte of the data region (Meshtastic LittleFS start).
@@ -90,14 +91,55 @@ impl NorFlashError for FlashError {
     }
 }
 
-/// Blocking NOR flash limited to the data region.
+/// Erase/write requests for [`flash_task`]. The MPSL's flash state is shared
+/// with its low-priority processing (`mpsl.run()` on the interrupt executor):
+/// driving the operation from thread mode lets that processing preempt it
+/// inside its RefCell ("already borrowed" panic). So the operation itself runs
+/// as a task on the same executor; the caller blocks until it is done.
+#[derive(Clone, Copy)]
+enum Req {
+    Erase(u32, u32),
+    Write(u32, *const u8, usize),
+}
+unsafe impl Send for Req {}
+static REQ: Signal<CriticalSectionRawMutex, Req> = Signal::new();
+static DONE: Signal<CriticalSectionRawMutex, bool> = Signal::new();
+
+/// Runs the flash operations; spawn on the executor that runs `mpsl.run()`.
+#[embassy_executor::task]
+pub async fn flash_task(mut flash: nrf_mpsl::Flash<'static>) {
+    loop {
+        let ok = match REQ.wait().await {
+            Req::Erase(from, to) => flash.erase(from, to).await.is_ok(),
+            Req::Write(off, ptr, len) => {
+                // SAFETY: the requester blocks in `run` until DONE, keeping the buffer alive.
+                let data = unsafe { core::slice::from_raw_parts(ptr, len) };
+                flash.write(off, data).await.is_ok()
+            }
+        };
+        DONE.signal(ok);
+    }
+}
+
+fn run(req: Req) -> Result<(), FlashError> {
+    DONE.reset();
+    REQ.signal(req);
+    loop {
+        if let Some(ok) = DONE.try_take() {
+            return if ok { Ok(()) } else { Err(FlashError::Driver) };
+        }
+        cortex_m::asm::nop();
+    }
+}
+
+/// Blocking NOR flash limited to the data region (operations run in [`flash_task`]).
 pub struct RegionFlash {
-    inner: nrf_mpsl::Flash<'static>,
+    _p: (),
 }
 
 impl RegionFlash {
-    pub fn new(inner: nrf_mpsl::Flash<'static>) -> Self {
-        Self { inner }
+    pub fn new() -> Self {
+        Self { _p: () }
     }
 
     fn check(offset: u32, len: usize) -> Result<(), FlashError> {
@@ -119,7 +161,11 @@ impl ReadNorFlash for RegionFlash {
 
     fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), FlashError> {
         Self::check(offset, bytes.len())?;
-        self.inner.read(offset, bytes).map_err(|_| FlashError::Driver)
+        // Memory-mapped: read directly.
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = unsafe { core::ptr::read_volatile((offset as usize + i) as *const u8) };
+        }
+        Ok(())
     }
 
     /// The addressable space is the whole flash; only the region is accessible.
@@ -134,12 +180,12 @@ impl NorFlash for RegionFlash {
 
     fn erase(&mut self, from: u32, to: u32) -> Result<(), FlashError> {
         Self::check(from, to.saturating_sub(from) as usize)?;
-        block_on(self.inner.erase(from, to)).map_err(|_| FlashError::Driver)
+        run(Req::Erase(from, to))
     }
 
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), FlashError> {
         Self::check(offset, bytes.len())?;
-        block_on(self.inner.write(offset, bytes)).map_err(|_| FlashError::Driver)
+        run(Req::Write(offset, bytes.as_ptr(), bytes.len()))
     }
 }
 

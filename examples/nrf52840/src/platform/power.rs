@@ -82,3 +82,46 @@ pub fn reset_reason() -> u32 {
     pac::POWER.resetreas().write(|w| w.0 = r);
     r
 }
+
+/// Undo what the UF2 bootloader leaves behind when it ran USB (DFU drive,
+/// or USB-connected boot): POWER USB-event interrupts and CLOCK interrupts
+/// still enabled, clocks running, USBD enabled, NVIC lines enabled/pending.
+/// The MPSL's CLOCK_POWER handler does not clear POWER USB events, so a
+/// pending USBDETECTED/USBPWRRDY re-fires it forever and starves everything
+/// below priority 4 (seen on hardware: boots after the UF2 drive hung).
+/// Call first thing in main, before `embassy_nrf::init` and the MPSL.
+pub fn sanitize_after_bootloader() {
+    use cortex_m::peripheral::NVIC;
+    unsafe {
+        let nvic = &*NVIC::PTR;
+        for i in 0..2 {
+            nvic.icer[i].write(0xFFFF_FFFF);
+            nvic.icpr[i].write(0xFFFF_FFFF);
+        }
+    }
+    // POWER: no interrupts, clear the USB and power-fail events.
+    pac::POWER.intenclr().write(|w| w.0 = 0xFFFF_FFFF);
+    pac::POWER.events_usbdetected().write_value(0);
+    pac::POWER.events_usbremoved().write_value(0);
+    pac::POWER.events_usbpwrrdy().write_value(0);
+    pac::POWER.events_pofwarn().write_value(0);
+    pac::POWER.events_sleepenter().write_value(0);
+    pac::POWER.events_sleepexit().write_value(0);
+    // USBD off (embassy-usb enables it again).
+    pac::USBD.enable().write(|w| w.0 = 0);
+    // CLOCK: no interrupts, clocks stopped, events cleared.
+    let c = pac::CLOCK;
+    c.intenclr().write(|w| w.0 = 0xFFFF_FFFF);
+    c.tasks_hfclkstop().write_value(1);
+    c.tasks_lfclkstop().write_value(1);
+    let mut n = 0u32;
+    while c.lfclkstat().read().0 & (1 << 16) != 0 && n < 1_000_000 {
+        n += 1;
+    }
+    c.events_hfclkstarted().write_value(0);
+    c.events_lfclkstarted().write_value(0);
+    c.events_done().write_value(0);
+    c.events_ctto().write_value(0);
+    cortex_m::asm::dsb();
+    cortex_m::asm::isb();
+}

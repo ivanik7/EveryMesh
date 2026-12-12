@@ -10,6 +10,8 @@ default = []
 # Standalone bring-up instead of the full runtime: LongFast EU868 receive
 # printed to USB, BLE echo, boot counter in flash.
 bringup = []
+# Diagnostics: after 4 abnormal boots, stop in the UF2 drive (log readable in CURRENT.UF2 at 0xE9000).
+diag-park = []
 # The SX1262 module has a crystal instead of a TCXO (DIY boards: E22-900MM22S,
 # RA-01SH): do not power DIO3 as TCXO supply.
 sx126x-xtal = []
