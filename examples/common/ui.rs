@@ -465,6 +465,30 @@ pub fn fit<const N: usize>(s: &str, max_chars: usize) -> heapless::String<N> {
     o
 }
 
+/// Meshtastic power.h OCV_ARRAY: single-cell Li-ion open-circuit voltage
+/// (mV) for 100 %, 90 % ... 0 %.
+pub const OCV_MV: [u32; 11] = [4190, 4050, 3990, 3890, 3800, 3720, 3630, 3530, 3420, 3300, 3100];
+/// Below this there is no battery (Meshtastic: OCV[last] - 500).
+pub const NO_BATTERY_MV: u32 = 2600;
+/// Above this the board is on USB / charging (Meshtastic: OCV[0] + 10).
+pub const CHARGING_MV: u32 = 4200;
+
+/// Battery state of charge like Meshtastic's AnalogBatteryLevel: linear
+/// interpolation in the OCV table, clamped to 0..=100.
+pub fn battery_percent_from_mv(mv: u32) -> u8 {
+    for (i, &ocv) in OCV_MV.iter().enumerate() {
+        if ocv <= mv {
+            if i == 0 {
+                return 100;
+            }
+            let span = (OCV_MV[i - 1] - ocv) as f32;
+            let soc = 100.0 / 10.0 * (10.0 - i as f32 + (mv - ocv) as f32 / span);
+            return soc.clamp(0.0, 100.0) as u8;
+        }
+    }
+    0
+}
+
 /// Message history kept for the screens and GET_MESSAGES.
 pub const MAX_MSGS: usize = 64;
 /// Longest message text kept, in bytes (cut on a char boundary).
@@ -601,7 +625,12 @@ impl UiModel {
     }
 
     pub fn battery_percent(&self) -> Option<u8> {
-        self.battery_mv.map(|mv| ((mv.clamp(3300, 4150) - 3300) * 100 / 850) as u8)
+        self.battery_mv.map(battery_percent_from_mv)
+    }
+
+    /// Above the full-charge voltage: on USB power / charging.
+    pub fn on_external_power(&self) -> bool {
+        self.battery_mv.is_some_and(|mv| mv > CHARGING_MV)
     }
 
     fn short_addr(a: &Address) -> Name {
@@ -1262,8 +1291,9 @@ impl Ui {
         let l = alloc::format!("{} {}, {} {}", m.nodes.len(), tr("nodes", "узл"), m.msgs.len(), tr("msgs", "сообщ"));
         d.text(2, 34, &l);
         let bat = match m.battery_mv {
+            Some(mv) if m.on_external_power() => alloc::format!("{} {}.{:02}{} USB", tr("bat", "бат"), mv / 1000, (mv % 1000) / 10, tr("V", "В")),
             Some(mv) => alloc::format!("{} {}.{:02}{} {}%", tr("bat", "бат"), mv / 1000, (mv % 1000) / 10, tr("V", "В"), m.battery_percent().unwrap_or(0)),
-            None => alloc::string::String::from(tr("bat: no gauge", "бат: нет датчика")),
+            None => alloc::string::String::from(tr("bat: none", "бат: нет")),
         };
         d.text(2, 44, &bat);
         let up = alloc::format!("{} {:02}:{:02}:{:02}", tr("up", "работа"), uptime_s / 3600, (uptime_s / 60) % 60, uptime_s % 60);

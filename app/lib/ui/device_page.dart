@@ -1,3 +1,4 @@
+import '../protocol/battery.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -32,7 +33,7 @@ class DevicePage extends StatelessWidget {
       ],
       if (st != null) ...[
         (l.rowMode, st.mode.localized(l)),
-        (l.rowBattery, st.batteryMv == 0 ? l.batteryNoGauge : l.volts((st.batteryMv / 1000).toStringAsFixed(2))),
+        (l.rowBattery, st.batteryMv == 0 ? l.batteryNoGauge : '${l.volts((st.batteryMv / 1000).toStringAsFixed(2))} · ${st.batteryMv > 4200 ? 'USB' : '${batteryPercentFromMv(st.batteryMv)}%'}'),
         (l.rowUptime, l.uptimeValue('${st.uptimeS ~/ 3600}', '${(st.uptimeS ~/ 60) % 60}', '${st.uptimeS % 60}')),
         (l.rowNeighbours, '${st.neighbors}'),
         (l.rowFrames, l.framesRxTx('${st.rxFrames}', '${st.txFrames}')),
