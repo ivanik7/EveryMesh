@@ -679,12 +679,6 @@ fn main() -> ! {
                     if let Some((lat, lon)) = ui::decode_position(payload) {
                         println!("[pos] {} at {} {}", from, lat, lon);
                         model.set_position(&meshstar_protocols::model::IdentityRef::MeshStar(*from), lat, lon);
-                    } else if payload.first() == Some(&ui::APP_IMAGE) || payload.first() == Some(&ui::APP_PROFILE) {
-                        let kind = if payload[0] == ui::APP_PROFILE { 1 } else { 0 };
-                        println!("[img] {} kind {} {} B", from, kind, payload.len() - 1);
-                        let name = alloc::format!("{:02X}{:02X}.{:02X}{:02X}", from.0[4], from.0[5], from.0[6], from.0[7]);
-                        companion.on_image(*from, &name, kind, payload[1..].to_vec(), *rssi_dbm, *hops);
-                        led_until = now + 400;
                     } else {
                         let text = core::str::from_utf8(payload).unwrap_or("<binary>");
                         println!("[msg] {} ({:?}, {} hops, {} dBm, {:.1} dB, via {:?}): {}", from, protection, hops, rssi_dbm, snr_db, relay, text);
@@ -1152,7 +1146,6 @@ fn main() -> ! {
                         // MeshStar is off the air: position and profile photo
                         // are accepted but not broadcast.
                         companion::CompanionAction::SetPosition(lat, lon) => println!("[position] {} {} (not broadcast)", lat, lon),
-                        companion::CompanionAction::SetProfilePhoto(data) => println!("[profile] {} B (not broadcast)", data.len()),
                         companion::CompanionAction::SetSettings(st) => {
                             println!("settings: {:?} (saving, rebooting)", st);
                             save_settings(&mut flash, &st);

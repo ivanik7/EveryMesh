@@ -29,8 +29,6 @@ pub enum CompanionAction {
     SetSettings(meshstar_companion::Settings),
     /// The phone's position (both 0 clears it); kept, not broadcast.
     SetPosition(i32, i32),
-    /// Our profile photo (thumbnail bytes); kept, not broadcast.
-    SetProfilePhoto(Vec<u8>),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -70,12 +68,11 @@ pub struct Companion {
     /// delivery do not duplicate.
     last_pushed_seq: u32,
     next_foreign_handle: u32,
-    image_seq: u32,
 }
 
 impl Companion {
     pub fn new(firmware: &'static str) -> Self {
-        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, image_seq: 0 }
+        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000 }
     }
 
     /// Refresh the identities GET_IDENTITIES reports (call at boot and
@@ -248,11 +245,8 @@ impl Companion {
                 self.push(Response::End { kind: req::SET_POSITION });
                 return (CompanionAction::SetPosition(lat_e7, lon_e7), None);
             }
-            Request::SendImage { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images need MeshStar, which is off the air".into() }),
-            Request::SetProfilePhoto { data } => {
-                self.push(Response::End { kind: req::SET_PROFILE_PHOTO });
-                return (CompanionAction::SetProfilePhoto(data), None);
-            }
+            // Images are not part of Meshtastic / MeshCore.
+            Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
             Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace needs MeshStar, which is off the air".into() }),
             Request::SetSettings(st) => {
                 let name: String = st.name.chars().filter(|c| !c.is_control()).take(31).collect();
@@ -393,12 +387,6 @@ impl Companion {
     /// Answer GET_SETTINGS.
     pub fn settings(&mut self, st: &meshstar_companion::Settings) {
         self.push(Response::Settings(st.clone()));
-    }
-
-    /// A received image or profile photo (kind 0 attachment, 1 profile).
-    pub fn on_image(&mut self, from: Address, from_name: &str, kind: u8, data: alloc::vec::Vec<u8>, rssi_dbm: i16, hops: u8) {
-        self.image_seq = self.image_seq.wrapping_add(1);
-        self.push(Response::Image { seq: self.image_seq, from: NodeId::MeshStar(from.0), from_name: String::from(from_name), kind, data, rssi_dbm, hops, age_s: 0 });
     }
 
     pub fn mode_changed(&mut self, mode: Mode) {
