@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/everymesh-logo.png">
+    <img alt="EveryMesh" src="assets/everymesh-logo-light.png" width="520">
+  </picture>
+</p>
+
 # EveryMesh
 
 Прошивка для LoRa-нод, которая на одном радио одновременно работает в сетях **Meshtastic** и **MeshCore**, плюс Android-приложение и HTTP API по Wi-Fi.
@@ -50,6 +57,10 @@ cd app && flutter test && cd android && ./gradlew assembleRelease
 - `docs/COMPANION_EXTENSIONS.md` — протокол приложения ↔ нода ↔ Wi-Fi API в этом форке.
 - `docs/research/` — заметки о протоколах Meshtastic и MeshCore.
 - Остальные документы в `docs/` описывают исходную архитектуру MeshStar.
+
+## Брендинг
+
+Все картинки (иконка приложения, логотипы, заставка OLED) делаются из `assets/everymesh-icon.png`: `python3 tools/brand_assets.py [исходник.png]`, затем `python3 tools/logo_to_rs.py` и в `app/` — `dart run flutter_launcher_icons`. Шрифт надписи — Exo 2 (SIL OFL, `tools/fonts/`).
 
 ## Лицензия
 

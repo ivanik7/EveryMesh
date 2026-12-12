@@ -32,12 +32,27 @@ def pack(rows):
             out.append(v)
     return out
 
-# Emblem: thicken the thin arcs before downscaling.
-emb = im.crop((100, 125, 570, 575))
-L = Image.composite(emb.convert('L'), Image.new('L', emb.size, 0), emb.getchannel('A')).filter(ImageFilter.MaxFilter(9))
-emb = Image.merge('RGBA', (L, L, L, Image.new('L', emb.size, 255)))
-emblem = mono(emb, 40, 40, 100)
-word = mono(im.crop((580, 200, 1975, 450)), 128, 23, 90)
+# Emblem: the icon's glow does not survive 1 bit at 40x40, so draw its
+# motif cleanly instead: three interlocking rings with nodes, as in the icon
+# (green top, blue left, cyan right). Supersampled, then thresholded.
+import math
+from PIL import ImageDraw
+K = 10
+em = Image.new('L', (40 * K, 40 * K), 0)
+dr = ImageDraw.Draw(em)
+for cx, cy in ((20, 13.2), (13.2, 25.2), (26.8, 25.2)):
+    r = 10.6
+    dr.ellipse(((cx - r) * K, (cy - r) * K, (cx + r) * K, (cy + r) * K), outline=255, width=int(1.6 * K))
+    for i in range(8):
+        a = math.tau * i / 8 + math.pi / 8
+        x, y = cx + r * math.cos(a), cy + r * math.sin(a)
+        dr.ellipse(((x - 1.5) * K, (y - 1.5) * K, (x + 1.5) * K, (y + 1.5) * K), fill=255)
+em = em.resize((40, 40), Image.LANCZOS)
+emblem = [[em.getpixel((x, y)) > 110 for x in range(40)] for y in range(40)]
+# Wordmark: layout from tools/brand_assets.py (icon left, text right of x=640).
+word_box = im.crop((640, 0, im.width, im.height)).getchannel('A').getbbox()
+word = im.crop((640 + word_box[0], word_box[1], 640 + word_box[2], word_box[3]))
+word = mono(word, 128, max(8, round(128 * word.height / word.width)), 90)
 
 def rs(name, rows, w):
     data = pack(rows)
