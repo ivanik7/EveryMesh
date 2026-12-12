@@ -1258,6 +1258,13 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get mtOkToMqtt => 'OK to MQTT (разрешить MQTT)';
+
+  @override
+  String get mtOkToMqttHint =>
+      'Разрешить шлюзам MQTT выгружать мои сообщения в интернет';
+
+  @override
   String get mtPsk => 'Ключ шифрования (PSK)';
 
   @override
@@ -1441,6 +1448,28 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get mcOverlapHint =>
       'При стандартных настройках Meshtastic EU_868 LongFast и MeshCore 869.618 МГц пересекаются: в режиме сканирования перенесите одну из сетей на другую частоту.';
+
+  @override
+  String get mcRole => 'Роль ноды';
+
+  @override
+  String get mcRoleChat => 'Клиент (чат)';
+
+  @override
+  String get mcRoleRepeater => 'Ретранслятор';
+
+  @override
+  String get mcRoleRoom => 'Комнатный сервер';
+
+  @override
+  String get mcRoleSensor => 'Сенсор';
+
+  @override
+  String get mcRoleHint =>
+      'Роль — это только то, что другие узлы MeshCore видят в наших объявлениях (advert). Чат-ноде, которая заодно ретранслирует, оставьте «Клиент (чат)», чтобы не путать маршрутизацию MeshCore. Сама ретрансляция включается в Настройки → Ретранслятор.';
+
+  @override
+  String get mcRoleOpenRepeater => 'Настройки ретранслятора';
 
   @override
   String mcChannelsMax(String max) {
