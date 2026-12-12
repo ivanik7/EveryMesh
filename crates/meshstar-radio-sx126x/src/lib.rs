@@ -122,6 +122,11 @@ pub struct Sx126x<SPI, NSS, RST, BUSY, DIO1, D> {
     pub last_err: (u16, u8, [u8; 3]),
     /// Raw 20-bit frequency error indicator of the last reception.
     pub last_fei: i32,
+    /// RX gain register value: 0x94 power saving (default) or 0x96 boosted.
+    /// Boosted gain leaves the AGC stuck after a TX or a CAD so that strong
+    /// frames (> ~-60 dBm) arrive with valid headers but corrupted payloads
+    /// (CRC errors) until RX is restarted much later (measured on Heltec V3).
+    pub rx_gain: u8,
     /// Payload of the last CRC-failed frame (diagnostics).
     pub last_err_payload: [u8; 255],
     /// A preamble was detected since the last `start_receive` (sticky).
@@ -138,7 +143,7 @@ where
     D: DelayNs,
 {
     pub fn new(spi: SPI, nss: NSS, rst: RST, busy: BUSY, dio1: DIO1, delay: D, board: BoardConfig) -> Self {
-        Self { spi, nss, rst, busy, dio1, delay, board, profile: LoRaProfile::MESHSTAR_EU868, rf_hz: 0, stats: RadioStats::default(), receiving: false, rx_active: false, preamble_seen: false, last_err: (0, 0, [0; 3]), last_fei: 0, last_err_payload: [0; 255] }
+        Self { spi, nss, rst, busy, dio1, delay, board, profile: LoRaProfile::MESHSTAR_EU868, rf_hz: 0, stats: RadioStats::default(), receiving: false, rx_active: false, preamble_seen: false, last_err: (0, 0, [0; 3]), last_fei: 0, rx_gain: 0x94, last_err_payload: [0; 255] }
     }
 
     fn wait_busy(&mut self) -> Result<(), RadioError> {
@@ -270,6 +275,17 @@ where
         self.rf_hz = 0;
         let p = self.profile;
         <Self as Radio>::configure(self, &p)?;
+        <Self as Radio>::start_receive(self)
+    }
+
+    /// Back to continuous RX on the current profile the way Meshtastic
+    /// (RadioLib startReceive) does after a transmission: standby, packet
+    /// params, clear IRQs, SetRx, without reprogramming frequency /
+    /// modulation / PA (a full configure right after TX/CAD left the receiver
+    /// corrupting payloads).
+    pub fn resume_rx(&mut self) -> Result<(), RadioError> {
+        self.cmd(op::SET_STANDBY, &[0x00])?;
+        self.receiving = false;
         <Self as Radio>::start_receive(self)
     }
 
@@ -556,7 +572,7 @@ where
         let sw = profile.sync_word_sx126x();
         self.write_register(reg::LORA_SYNC_WORD_MSB, (sw >> 8) as u8)?;
         self.write_register(reg::LORA_SYNC_WORD_LSB, sw as u8)?;
-        self.write_register(reg::RX_GAIN, 0x96)?; // boosted gain
+        self.write_register(reg::RX_GAIN, self.rx_gain)?; // 0x96 boosted, 0x94 power saving
         // Undocumented Semtech/Heltec RX sensitivity patch (Meshtastic
         // SX126xInterface::init): set bit 0 of register 0x08B5.
         let p8b5 = self.read_register(0x08B5)?;

@@ -516,7 +516,8 @@ fn main() -> ! {
     let mut home_busy_since = 0u64;
     let mut last_agc_reset = 0u64;
     let mut rx_rearm_at = 0u64;
-    let mut rx_rearm_ms: u64 = 100;
+    let mut rearms = 0u32;
+    let mut rx_rearm_ms: u64 = 0; // 0 = off (not needed with power-saving RX gain)
     // Locked on MeshCore after a CAD hit: (since, preamble seen).
     let mut mc_lock: Option<(u64, bool)> = None;
     let mut scan_probes = 0u32;
@@ -703,6 +704,7 @@ fn main() -> ! {
                     let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                 }
                 home_since = now_ms();
+                if rx_rearm_ms > 0 { rx_rearm_at = now_ms() + rx_rearm_ms; }
             }
         }
         // A frame being received on the home profile is never interrupted
@@ -771,7 +773,7 @@ fn main() -> ! {
                     // until RX is configured again some time later; re-arming
                     // immediately (even after warm sleep + Calibrate) does not
                     // help (measured on two Heltec V3). Re-arm after a delay.
-                    rx_rearm_at = now_ms() + rx_rearm_ms;
+                    if rx_rearm_ms > 0 { rx_rearm_at = now_ms() + rx_rearm_ms; }
                     duty.add(now, air);
                     if t.relay && res.is_ok() {
                         relays_sent += 1;
@@ -786,8 +788,9 @@ fn main() -> ! {
             }
         }
         // Delayed receiver re-arm after a transmission (see the TX queue).
-        if rx_rearm_at != 0 && now_ms() >= rx_rearm_at && mc_lock.is_none() && !home_busy {
+        if rx_rearm_at != 0 && now_ms() >= rx_rearm_at && mc_lock.is_none() && !radio.rx_active() {
             rx_rearm_at = 0;
+            rearms += 1;
             let _ = radio.configure(&home).and_then(|_| radio.start_receive());
             home_since = now_ms();
         }
@@ -816,8 +819,9 @@ fn main() -> ! {
                         let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                     }
                     home_since = now_ms();
+                    if rx_rearm_ms > 0 { rx_rearm_at = now_ms() + rx_rearm_ms; }
                 }
-            } else if !home_busy && now.saturating_sub(home_since) >= MT_LISTEN_MS {
+            } else if !home_busy && rx_rearm_at == 0 && now.saturating_sub(home_since) >= MT_LISTEN_MS {
                 scan_probes += 1;
                 match radio.cad_probe_symbols(&mc_profile, MC_CAD_SYMBOLS) {
                     Ok(true) => {
@@ -835,6 +839,8 @@ fn main() -> ! {
                         let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                     }
                     home_since = now_ms();
+                    // RX entered from CAD needs a second start (see the TX queue).
+                    if rx_rearm_ms > 0 { rx_rearm_at = now_ms() + rx_rearm_ms; }
                 }
             }
         }
@@ -959,6 +965,10 @@ fn main() -> ! {
                             } else if let Some(v) = text.strip_prefix("rearm ") {
                                 rx_rearm_ms = v.trim().parse().unwrap_or(rx_rearm_ms);
                                 println!("rearm: {} ms after tx", rx_rearm_ms);
+                            } else if let Some(v) = text.strip_prefix("rxgain ") {
+                                radio.rx_gain = if v.trim() == "boost" { 0x96 } else { 0x94 };
+                                let _ = radio.configure(&home).and_then(|_| radio.start_receive());
+                                println!("rxgain: {:#04x}", radio.rx_gain);
                             } else if text == "rxrestart" {
                                 let r = radio.configure(&home).and_then(|_| radio.start_receive());
                                 println!("rxrestart: {:?}", r);
@@ -1139,7 +1149,7 @@ fn main() -> ! {
                             } else if text == "ui" {
                                 // Dump what the screens show (for tests without eyes on the OLED).
                                 let st = radio.stats();
-                                println!("ui: screen {:?} battery {:?} compat {:?} scan {} (probes {} hits {} frames {}) radio preambles {} headers {} rx {}", ui.screen, model.battery_mv, model.compat, scan, scan_probes, scan_hits, scan_frames, st.preambles, st.headers, st.rx_frames);
+                                println!("ui: screen {:?} battery {:?} compat {:?} scan {} (probes {} hits {} frames {} rearms {}) radio preambles {} headers {} rx {}", ui.screen, model.battery_mv, model.compat, scan, scan_probes, scan_hits, scan_frames, rearms, st.preambles, st.headers, st.rx_frames);
                                 for n in model.nodes.iter() {
                                     println!("ui node: {:?} {} rssi {} {:?} hops {} sleeping {} anchor {}", n.proto, n.name, n.rssi, n.sec, n.hops, n.sleeping, n.anchor);
                                 }
@@ -1456,8 +1466,9 @@ fn mode_proto(m: Mode) -> Option<meshstar_protocols::model::ProtocolId> {
 
 /// Transmit `frame` on `profile` with listen-before-talk, then go back to
 /// receive on `home`.
-fn transmit_on<R: Radio>(radio: &mut R, profile: &LoRaProfile, home: &LoRaProfile, frame: &[u8], delay: &Delay, rng: &mut impl RngCore) -> Result<(), meshstar_core::radio::RadioError> {
-    let res = radio.configure(profile).and_then(|_| {
+fn transmit_on(radio: &mut Sx126x<impl embedded_hal::spi::SpiDevice, Output<'static>, Output<'static>, Input<'static>, Input<'static>, Delay>, profile: &LoRaProfile, home: &LoRaProfile, frame: &[u8], delay: &Delay, rng: &mut impl RngCore) -> Result<(), meshstar_core::radio::RadioError> {
+    let same = profile == home;
+    let res = (if same { Ok(()) } else { radio.configure(profile) }).and_then(|_| {
         radio.start_receive()?;
         let mut tries = 0;
         while tries < 8 && radio.channel_busy().unwrap_or(false) {
@@ -1466,7 +1477,9 @@ fn transmit_on<R: Radio>(radio: &mut R, profile: &LoRaProfile, home: &LoRaProfil
         }
         radio.transmit(frame)
     });
-    if let Err(e) = radio.configure(home).and_then(|_| radio.start_receive()) {
+    // Same profile: resume RX like RadioLib (no reconfigure); else retune home.
+    let back = if same { radio.resume_rx() } else { radio.configure(home).and_then(|_| radio.start_receive()) };
+    if let Err(e) = back {
         log::warn!("radio back home: {:?}", e);
     }
     res
