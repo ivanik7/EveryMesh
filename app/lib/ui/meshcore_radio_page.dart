@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
+import '../ble/link.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/radio_tables.dart';
+import '../state/store.dart';
 import 'radio_common.dart';
 import 'repeater_section.dart';
 
@@ -21,10 +24,25 @@ class MeshCoreRadioPage extends StatefulWidget {
 class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
   p.MeshCoreRadio _k = p.MeshCoreRadio(freqKhz: 0, bandwidthHz: 0, spreadingFactor: 0, codingRate: 0, txPowerDbm: 0, channels: []);
   final _freq = TextEditingController();
+  final _rptName = TextEditingController();
+  final _rptId = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    // The client's MeshCore ID (first public-key byte) for the repeater ID check.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final store = context.read<Store>();
+      if (store.identities == null && store.link.state == LinkState.connected) store.requestIdentities();
+    });
+  }
 
   @override
   void dispose() {
     _freq.dispose();
+    _rptName.dispose();
+    _rptId.dispose();
     super.dispose();
   }
 
@@ -35,12 +53,16 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
   void fillFrom(p.RadioConfig c) {
     _k = c.meshCore.copy();
     _freq.text = mhzLabel(_k.freqKhz);
+    _rptName.text = _k.repeaterName;
+    _rptId.text = _k.repeaterId == null ? '' : _hex2(_k.repeaterId!);
   }
 
   @override
   void writeTo(p.RadioConfig out) {
     final k = _k.copy();
     k.freqKhz = parseMhzToKhz(_freq.text)!;
+    k.repeaterName = _rptName.text.trim();
+    k.repeaterId = _parseHexId(_rptId.text.trim());
     out.meshCore = k;
   }
 
@@ -48,6 +70,27 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
   String? extraCheck(AppLocalizations l) {
     if (_k.txPowerDbm < mcTxMin || _k.txPowerDbm > mcTxMax) return l.mcTxInvalid('$mcTxMin', '$mcTxMax');
     if (_k.channels.length > mcMaxChannels) return l.mcChannelsMax('$mcMaxChannels');
+    if (_k.repeater) {
+      final n = utf8.encode(_rptName.text.trim()).length;
+      if (n == 0 || n > 31) return l.mcRptNameInvalid;
+      final e = _rptIdError(l, _rptId.text, _clientId(context.read<Store>()));
+      if (e != null) return e;
+    }
+    return null;
+  }
+
+  /// The client's MeshCore ID (first byte of its public key), when known.
+  int? _clientId(Store store) {
+    final pk = store.identities?.meshCorePublicKey;
+    return pk == null || pk.isEmpty ? null : pk[0];
+  }
+
+  String? _rptIdError(AppLocalizations l, String? v, int? clientId) {
+    final t = (v ?? '').trim();
+    if (t.isEmpty) return null;
+    final id = _parseHexId(t);
+    if (id == null) return l.mcRptIdInvalid;
+    if (clientId != null && id == clientId) return l.mcRptIdSameAsClient(_hex2(clientId));
     return null;
   }
 
@@ -208,6 +251,7 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
           label: Text(l.mcRoleOpenRepeater),
         ),
       ),
+      ..._repeaterFields(context),
       RadioSectionTitle(l.mcChannels),
       if (k.channels.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(l.mcChannelsEmpty, style: tt.bodyMedium)),
       for (var i = 0; i < k.channels.length; i++)
@@ -227,7 +271,84 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
       ]),
     ];
   }
+
+  /// The second MeshCore identity: "also a repeater" with its own name / ID.
+  List<Widget> _repeaterFields(BuildContext context) {
+    final l = context.l10n;
+    final tt = Theme.of(context).textTheme;
+    final k = _k;
+    final clientId = _clientId(context.watch<Store>());
+    final nodeKey = node?.meshCore.repeaterPublicKey ?? const <int>[];
+    return [
+      const SizedBox(height: 8),
+      CheckboxListTile(
+        key: const ValueKey('mc-repeater'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: k.repeater,
+        title: Text(l.mcRptEnable),
+        onChanged: (v) => setState(() => k.repeater = v ?? false),
+      ),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.info_outline, size: 16),
+        const SizedBox(width: 6),
+        Expanded(child: Text(l.mcRptHint, style: tt.bodySmall)),
+      ]),
+      if (k.repeater) ...[
+        const SizedBox(height: 8),
+        TextFormField(
+          key: const ValueKey('mc-repeater-name'),
+          controller: _rptName,
+          decoration: InputDecoration(labelText: l.mcRptName),
+          validator: (v) {
+            final n = utf8.encode((v ?? '').trim()).length;
+            return n == 0 || n > 31 ? l.mcRptNameInvalid : null;
+          },
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: const ValueKey('mc-repeater-id'),
+          controller: _rptId,
+          maxLength: 2,
+          style: const TextStyle(fontFamily: 'monospace'),
+          inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]'))],
+          decoration: InputDecoration(
+            labelText: l.mcRptId,
+            helperText: clientId == null ? l.mcRptIdHelper : '${l.mcRptIdHelper} ${l.mcRptClientId(_hex2(clientId))}',
+            helperMaxLines: 2,
+            counterText: '',
+          ),
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          validator: (v) => _rptIdError(l, v, clientId),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (nodeKey.isNotEmpty)
+          Card(
+            child: ListTile(
+              key: const ValueKey('mc-repeater-key'),
+              leading: const Icon(Icons.cell_tower),
+              title: Text(l.mcRptNodeId(_hex2(nodeKey[0]))),
+              subtitle: SelectableText('${l.mcRptNodeKey}\n${hexOf(nodeKey)}', style: const TextStyle(fontFamily: 'monospace')),
+              trailing: IconButton(
+                tooltip: l.copyKey,
+                icon: const Icon(Icons.copy),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: hexOf(nodeKey)));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.keyCopied)));
+                },
+              ),
+            ),
+          ),
+      ],
+    ];
+  }
 }
+
+String _hex2(int v) => v.toRadixString(16).padLeft(2, '0');
+
+/// Two hex digits → 0..255, else null.
+int? _parseHexId(String s) => RegExp(r'^[0-9a-fA-F]{2}$').hasMatch(s) ? int.parse(s, radix: 16) : null;
 
 /// Label of a MeshCore advertised role (`ADV_TYPE_*`).
 String mcRoleName(AppLocalizations l, int role) => switch (role) {

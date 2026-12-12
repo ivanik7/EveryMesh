@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -20,6 +21,7 @@ class FakeLink extends BleLink {
     state = LinkState.connected;
   }
   RadioConfig node;
+  Identities? identities;
   Response Function(RadioConfig)? onSet;
   final sent = <Request>[];
   final _ctl = StreamController<Response>.broadcast();
@@ -28,6 +30,7 @@ class FakeLink extends BleLink {
   @override
   Future<void> send(Request req) async {
     sent.add(req);
+    if (req is GetIdentities && identities != null) scheduleMicrotask(() => _ctl.add(IdentitiesResponse(identities!)));
     if (req is GetRadio) scheduleMicrotask(() => _ctl.add(RadioResponse(node.copy())));
     if (req is SetRadio) {
       final r = onSet?.call(req.config) ?? RadioResponse(req.config.copy());
@@ -280,7 +283,7 @@ void main() {
     await tester.pumpAndSettle();
     final role = find.text('Клиент (чат)');
     await tester.scrollUntilVisible(role, 200, scrollable: find.byType(Scrollable).first);
-    expect(find.textContaining('Настройки → Ретранслятор'), findsOneWidget);
+    expect(find.textContaining('Настройки → Ретранслятор'), findsNWidgets(2));
     await tester.tap(role);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Комнатный сервер').last);
@@ -300,5 +303,74 @@ void main() {
     expect(find.text('Загрузка настроек ретранслятора…'), findsOneWidget);
     expect(link.sent.whereType<GetRepeat>(), hasLength(1));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MeshCore second identity (ru): repeater checkbox, name, ID != client, node key', (tester) async {
+    _phone(tester);
+    final link = FakeLink(nodeCfg())
+      ..identities = Identities(meshCorePublicKey: Uint8List.fromList(List.filled(32, 0x3c)), meshCoreName: 'Клиент', meshtasticNum: 1, meshtasticLong: 'a', meshtasticShort: 'b')
+      // The node computes the repeater key (first byte = the wanted ID).
+      ..onSet = (c) => RadioResponse(c.copy()..meshCore.repeaterPublicKey = Uint8List.fromList(List.filled(32, c.meshCore.repeaterId ?? 0x99)));
+    await tester.pumpWidget(_app(link, const MeshCoreRadioPage(), const Locale('ru')));
+    await tester.pumpAndSettle();
+    expect(link.sent.whereType<GetIdentities>(), hasLength(1));
+    final box = find.byKey(const ValueKey('mc-repeater'));
+    await tester.scrollUntilVisible(box, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Также работать как ретранслятор (отдельное устройство)'), findsOneWidget);
+    expect(find.textContaining('как два устройства'), findsOneWidget);
+    expect(find.text('Имя ретранслятора'), findsNothing);
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    expect(find.text('Имя ретранслятора'), findsOneWidget);
+    expect(find.text('ID ретранслятора (hex, 1 байт)'), findsOneWidget);
+    expect(find.textContaining('ID клиента: 3c'), findsOneWidget);
+
+    // Name required: the form does not validate, nothing to confirm.
+    await tester.scrollUntilVisible(find.text('Сохранить на узле'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Сохранить на узле'));
+    await tester.pumpAndSettle();
+    expect(find.text('Применить'), findsNothing);
+    expect(link.sent.whereType<SetRadio>(), isEmpty);
+    await tester.scrollUntilVisible(find.text('Введите имя длиной от 1 до 31 байта'), -200, scrollable: find.byType(Scrollable).first);
+
+    await tester.enterText(find.byKey(const ValueKey('mc-repeater-name')), 'Тестовый RPT');
+    await tester.enterText(find.byKey(const ValueKey('mc-repeater-id')), '3C');
+    await tester.pumpAndSettle();
+    expect(find.text('Должен отличаться от ID клиента (3c)'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('mc-repeater-id')), 'a7');
+    await tester.pumpAndSettle();
+    expect(find.text('Должен отличаться от ID клиента (3c)'), findsNothing);
+
+    ScaffoldMessenger.of(tester.element(box)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await _saveAndConfirm(tester, 'Сохранить на узле', 'Применить');
+    final set = link.sent.whereType<SetRadio>().single.config;
+    expect(set.meshCore.repeater, isTrue);
+    expect(set.meshCore.repeaterName, 'Тестовый RPT');
+    expect(set.meshCore.repeaterId, 0xa7);
+    expect(set.meshtastic, nodeCfg().meshtastic);
+
+    // The node-reported key and ID are shown.
+    final key = find.byKey(const ValueKey('mc-repeater-key'));
+    await tester.scrollUntilVisible(key, 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('ID ретранслятора: a7'), findsOneWidget);
+    expect(find.textContaining('a7a7a7a7'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MeshCore repeater ID empty = automatic', (tester) async {
+    _phone(tester);
+    final link = FakeLink(nodeCfg()..meshCore.repeaterName = 'R1');
+    await tester.pumpWidget(_app(link, const MeshCoreRadioPage(), const Locale('en')));
+    await tester.pumpAndSettle();
+    final box = find.byKey(const ValueKey('mc-repeater'));
+    await tester.scrollUntilVisible(box, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(box);
+    await tester.pumpAndSettle();
+    await _saveAndConfirm(tester, 'Save to node', 'Apply');
+    final set = link.sent.whereType<SetRadio>().single.config;
+    expect(set.meshCore.repeater, isTrue);
+    expect(set.meshCore.repeaterName, 'R1');
+    expect(set.meshCore.repeaterId, isNull);
   });
 }

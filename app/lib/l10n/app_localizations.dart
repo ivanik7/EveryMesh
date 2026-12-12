@@ -2690,6 +2690,72 @@ abstract class AppLocalizations {
   /// **'Repeater settings'**
   String get mcRoleOpenRepeater;
 
+  /// No description provided for @mcRptEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Also work as a repeater (a separate device)'**
+  String get mcRptEnable;
+
+  /// No description provided for @mcRptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The node then appears in MeshCore apps as two devices: the client (chats, DMs) and a repeater with its own name and ID. Relayed packets carry the repeater\'s ID, so paths and traces show its name. Relaying itself is switched in Settings → Repeater.'**
+  String get mcRptHint;
+
+  /// No description provided for @mcRptName.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater name'**
+  String get mcRptName;
+
+  /// No description provided for @mcRptNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name of 1 to 31 bytes'**
+  String get mcRptNameInvalid;
+
+  /// No description provided for @mcRptId.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater ID (hex, 1 byte)'**
+  String get mcRptId;
+
+  /// No description provided for @mcRptIdHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Two hex digits, e.g. a7. Empty = automatic.'**
+  String get mcRptIdHelper;
+
+  /// No description provided for @mcRptIdInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter two hex digits (00–ff) or leave empty'**
+  String get mcRptIdInvalid;
+
+  /// No description provided for @mcRptIdSameAsClient.
+  ///
+  /// In en, this message translates to:
+  /// **'Must differ from the client\'s ID ({id})'**
+  String mcRptIdSameAsClient(String id);
+
+  /// No description provided for @mcRptClientId.
+  ///
+  /// In en, this message translates to:
+  /// **'Client ID: {id}'**
+  String mcRptClientId(String id);
+
+  /// No description provided for @mcRptNodeKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater public key (from the node)'**
+  String get mcRptNodeKey;
+
+  /// No description provided for @mcRptNodeId.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeater ID: {id}'**
+  String mcRptNodeId(String id);
+
   /// No description provided for @mcChannelsMax.
   ///
   /// In en, this message translates to:

@@ -1559,6 +1559,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mcRoleOpenRepeater => 'Repeater settings';
 
   @override
+  String get mcRptEnable => 'Also work as a repeater (a separate device)';
+
+  @override
+  String get mcRptHint =>
+      'The node then appears in MeshCore apps as two devices: the client (chats, DMs) and a repeater with its own name and ID. Relayed packets carry the repeater\'s ID, so paths and traces show its name. Relaying itself is switched in Settings → Repeater.';
+
+  @override
+  String get mcRptName => 'Repeater name';
+
+  @override
+  String get mcRptNameInvalid => 'Enter a name of 1 to 31 bytes';
+
+  @override
+  String get mcRptId => 'Repeater ID (hex, 1 byte)';
+
+  @override
+  String get mcRptIdHelper => 'Two hex digits, e.g. a7. Empty = automatic.';
+
+  @override
+  String get mcRptIdInvalid => 'Enter two hex digits (00–ff) or leave empty';
+
+  @override
+  String mcRptIdSameAsClient(String id) {
+    return 'Must differ from the client\'s ID ($id)';
+  }
+
+  @override
+  String mcRptClientId(String id) {
+    return 'Client ID: $id';
+  }
+
+  @override
+  String get mcRptNodeKey => 'Repeater public key (from the node)';
+
+  @override
+  String mcRptNodeId(String id) {
+    return 'Repeater ID: $id';
+  }
+
+  @override
   String mcChannelsMax(String max) {
     return 'At most $max channels';
   }
