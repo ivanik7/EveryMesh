@@ -91,8 +91,15 @@ class Store extends ChangeNotifier {
   Completer<p.Response>? _radioWait;
   /// The Meshtastic / MeshCore trace waiting for TRACE_RESULT.
   Completer<p.TraceResultResponse>? _traceWait;
+  /// Position sharing settings (POSITION_CFG), null until loaded.
+  p.PositionConfig? positionCfg;
+  /// GET_POSITION_CFG / SET_POSITION_CFG waiting for POSITION_CFG or ERROR.
+  Completer<p.Response>? _posCfgWait;
   bool sharePosition = false;
   Position? myPosition;
+  /// The last phone position handed to the node with SET_POSITION
+  /// (latitude, longitude, when); null when none since sharing was turned on.
+  ({double lat, double lon, DateTime at})? lastSentPosition;
   StreamSubscription<Position>? _posSub;
   Timer? _posTimer;
   bool inForeground = true;
@@ -228,6 +235,7 @@ class Store extends ChangeNotifier {
       _posSub?.cancel();
       _posTimer?.cancel();
       myPosition = null;
+      lastSentPosition = null;
       try {
         await link.send(p.SetPosition(0, 0));
       } catch (_) {}
@@ -264,7 +272,42 @@ class Store extends ChangeNotifier {
     if (pos == null || link.state != LinkState.connected) return;
     try {
       await link.send(p.SetPosition((pos.latitude * 1e7).round(), (pos.longitude * 1e7).round()));
+      lastSentPosition = (lat: pos.latitude, lon: pos.longitude, at: DateTime.now());
+      notifyListeners();
     } catch (_) {}
+  }
+
+  /// Send GET_POSITION_CFG / SET_POSITION_CFG and wait for the node's
+  /// POSITION_CFG or ERROR. Throws on a link failure or a timeout.
+  Future<p.Response> _posCfgCall(p.Request req) async {
+    final prev = _posCfgWait;
+    if (prev != null && !prev.isCompleted) prev.completeError(StateError('superseded'));
+    final wait = Completer<p.Response>();
+    _posCfgWait = wait;
+    try {
+      await link.send(req);
+      return await wait.future.timeout(const Duration(seconds: 10));
+    } finally {
+      if (identical(_posCfgWait, wait)) _posCfgWait = null;
+    }
+  }
+
+  /// Load the position sharing settings (GET_POSITION_CFG). Returns
+  /// [p.PositionConfigResponse] or [p.ErrorResponse].
+  Future<p.Response> loadPositionCfg() => _posCfgCall(p.GetPositionConfig());
+
+  /// Save the position sharing settings (SET_POSITION_CFG). Returns the
+  /// node's POSITION_CFG, or ERROR when it rejected the values. When the
+  /// phone position is shared, it is handed to the node right away so a
+  /// newly enabled broadcast has something to send.
+  Future<p.Response> savePositionCfg(p.PositionConfig c) async {
+    final r = await _posCfgCall(p.SetPositionConfig(c));
+    if (r is p.PositionConfigResponse) {
+      log.add(l10n.positionSavedLog);
+      if (sharePosition) unawaited(_pushPosition());
+    }
+    notifyListeners();
+    return r;
   }
 
   Future<void> trace(p.NodeId to) async {
@@ -495,7 +538,17 @@ class Store extends ChangeNotifier {
         }
       case p.ErrorResponse(:final code, :final text):
         log.add(l10n.logNodeError(errorText(l10n, code), text));
+        // An ERROR answers whichever settings call is waiting.
+        final pw = _posCfgWait;
         final w = _radioWait;
+        if (pw != null && !pw.isCompleted) {
+          pw.complete(r);
+        } else if (w != null && !w.isCompleted) {
+          w.complete(r);
+        }
+      case p.PositionConfigResponse(:final config):
+        positionCfg = config;
+        final w = _posCfgWait;
         if (w != null && !w.isCompleted) w.complete(r);
       case p.RadioResponse(:final config):
         radio = config;

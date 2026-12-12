@@ -6,6 +6,7 @@ import '../protocol/companion.dart' as p;
 import '../state/store.dart';
 import 'meshcore_radio_page.dart';
 import 'meshtastic_radio_page.dart';
+import 'position_section.dart';
 import 'repeater_section.dart';
 
 /// App settings (language, stored on the phone) and node settings (saved on
@@ -111,6 +112,8 @@ class _SettingsPageState extends State<SettingsPage> {
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeshCoreRadioPage())),
         ),
+        const Divider(height: 32),
+        const PositionSection(),
         const Divider(height: 32),
         const RepeaterSection(),
       ]),
