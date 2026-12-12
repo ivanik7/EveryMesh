@@ -147,6 +147,7 @@ async fn ble_task(sdc: SoftdeviceController<'static>) {
     let name: &str = name_buf.as_str();
     let mut resources: HostResources<DefaultPacketPool, 1, 2> = HostResources::new();
     let stack = trouble_host::new(sdc, &mut resources).set_random_address(Address::random(device_address())).build();
+    crate::diag::stage(40);
     let mut runner = stack.runner();
     let mut peripheral = stack.peripheral();
     let server = match Server::new_with_config(GapConfig::Peripheral(PeripheralConfig { name, appearance: &appearance::UNKNOWN })) {
@@ -157,10 +158,13 @@ async fn ble_task(sdc: SoftdeviceController<'static>) {
         }
     };
 
+    crate::diag::stage(41);
     let _ = join(
         async {
             loop {
+                crate::diag::stage(42);
                 if let Err(e) = runner.run().await {
+                    crate::diag::stage(45);
                     log::warn!("ble: host runner: {:?}", e);
                 }
             }
@@ -169,6 +173,7 @@ async fn ble_task(sdc: SoftdeviceController<'static>) {
             loop {
                 match advertise(name, &mut peripheral, &server).await {
                     Ok(conn) => {
+                        crate::diag::stage(43);
                         CONNECTED.store(true, Ordering::Relaxed);
                         log::info!("ble: connected");
                         match select(gatt_events(&server, &conn), notify_pump(&server, &conn)).await {
@@ -178,9 +183,11 @@ async fn ble_task(sdc: SoftdeviceController<'static>) {
                         SUBSCRIBED.store(false, Ordering::Relaxed);
                         TX.clear();
                         DISCONNECT_EVENT.store(true, Ordering::Relaxed);
+                        crate::diag::stage(44);
                         log::info!("ble: disconnected");
                     }
                     Err(e) => {
+                        crate::diag::stage(46);
                         log::warn!("ble: advertise: {:?}", e);
                         embassy_time::Timer::after_secs(1).await;
                     }

@@ -232,3 +232,29 @@ samples the battery only when a display came up.
 10. Wrong `.uf2` for the board's SoftDevice version (6.1.1 vs 7.3.0) would
     damage the SoftDevice (the bootloader still works; re-flashing the
     bootloader package restores it).
+
+## Hardware bring-up findings (ProMicro nRF52840, nice!nano bootloader 0.9.2, S140 6.1.1)
+
+Verified on hardware: boot from the stock bootloader at 0x26000, USB console, SX1262 init and scan RX,
+BLE advertising + companion GATT (GET_INFO/GET_STATUS over BLE from a Mac), flash writes through the MPSL
+(161 ms per record), the full shared runtime.
+
+Fixed during bring-up:
+1. **UF2 last block** must carry a full 256-byte payload: the Adafruit bootloader ignores shorter blocks,
+   never sees the last one and stays in the drive (tools/uf2conv.py pads with 0xFF).
+2. **Bootloader leftovers**: after the bootloader ran USB (UF2 drive, or a USB-connected boot) POWER
+   USB-event interrupts, CLOCK interrupts, running clocks and USBD are left enabled. The MPSL CLOCK_POWER
+   handler (priority 4) does not clear POWER USB events, so it re-fires forever and starves the executor
+   and thread mode. `power::sanitize_after_bootloader()` resets POWER/CLOCK/USBD/NVIC first thing in main.
+3. **Flash from thread mode panicked** ("RefCell already borrowed" in nrf-mpsl flash.rs): the MPSL
+   low-priority processing (`mpsl.run()` on the interrupt executor) preempted the operation inside its
+   RefCell. Erase/write now run in `storage::flash_task` on that same executor; callers block on a signal.
+
+Diagnostics without a debugger (`src/diag.rs`): stage markers and the panic/HardFault text are kept in RAM,
+persisted at the next boot to the last application page 0xE9000 (readable from CURRENT.UF2 on the
+bootloader drive). A 20 s hardware watchdog (fed by the main loop) turns hangs into resets; its timeout
+interrupt records the interrupted PC/LR, active/pending IRQs, BASEPRI, LFCLKSTAT and RTC1. Feature
+`diag-park` stops in the UF2 drive after 4 abnormal boots. Console command `uf2` reboots into the drive.
+
+Not verified yet: the other seven boards, cold power-on, TX on air / interop with stock Meshtastic and
+MeshCore nodes from this board, battery (headless boards report none), System OFF / wake.

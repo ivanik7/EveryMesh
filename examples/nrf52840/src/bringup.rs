@@ -30,13 +30,16 @@ pub fn run(hw: Hw) -> ! {
     rec[..4].copy_from_slice(BOOT_MAGIC);
     rec[4..].copy_from_slice(&boots.to_le_bytes());
     let t0 = time::now_ms();
+    crate::diag::stage(20);
     match storage.write(flash::MAP.diag, &rec) {
         Ok(()) => println!("flash: boot #{} saved at 0x{:05X} in {} ms", boots, flash::MAP.diag, time::now_ms() - t0),
         Err(e) => println!("flash: write error {:?}", e),
     }
 
     let name = ble::adv_name((crate::platform::console::device_id() & 0xFFFF) as u16);
+    crate::diag::stage(21);
     ble::advertise_as(&name);
+    crate::diag::stage(22);
     println!("ble: advertising as {}", name);
 
     let lf = everymesh_protocols::meshtastic::profiles::preset("LongFast", everymesh_protocols::profiles::Region::Eu868).expect("LongFast EU868");
@@ -45,6 +48,7 @@ pub fn run(hw: Hw) -> ! {
         Err(e) => println!("radio: configure failed {:?}", e),
     }
 
+    crate::diag::stage(23);
     let button = board::BUTTON.map(Button::new);
     let mut led = board::LED.map(Led::new);
     let mut battery = board::BATTERY.map(Battery::new);
@@ -54,8 +58,16 @@ pub fn run(hw: Hw) -> ! {
     let mut led_off_at = 0u64;
     let mut last_bat = 0u64;
     let mut pressed_since: Option<u64> = None;
+    let mut alive = 0u32;
+    let start = time::now_ms();
     loop {
+        crate::diag::wdt_feed();
         let now = time::now_ms();
+        let secs = ((now - start) / 1000) as u32;
+        if secs >= alive * 5 && alive < 20 {
+            crate::diag::stage(0x100 + alive * 5);
+            alive += 1;
+        }
         match radio.receive(&mut buf) {
             Ok(Some((n, meta))) => {
                 println!("[rx] {} B rssi {} dBm snr {:.1} dB", n, meta.rssi_dbm, meta.snr_db);
@@ -77,6 +89,7 @@ pub fn run(hw: Hw) -> ! {
         let mut b = [0u8; 64];
         let n = link.read(&mut b);
         if n > 0 {
+            crate::diag::stage(30);
             println!("ble: {} B written, echoing", n);
             let mut off = 0;
             while off < n {

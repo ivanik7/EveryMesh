@@ -30,6 +30,7 @@ macro_rules! print {
 }
 
 mod board;
+mod diag;
 mod platform;
 
 #[cfg(not(feature = "bringup"))]
@@ -101,17 +102,23 @@ struct BootArgs {
     mpsl: &'static MultiprotocolServiceLayer<'static>,
     sdc: SoftdeviceController<'static>,
     usbd: Peri<'static, peripherals::USBD>,
+    flash: nrf_mpsl::Flash<'static>,
 }
 
 /// Starts the async side on the interrupt executor.
 #[embassy_executor::task]
 async fn boot(args: AssertSend<BootArgs>) {
-    let BootArgs { mpsl, sdc, usbd } = args.0;
+    let BootArgs { mpsl, sdc, usbd, flash } = args.0;
     // SAFETY: called from a task of an Embassy executor.
     let spawner = unsafe { Spawner::for_current_executor().await };
+    diag::stage(11);
     spawner.spawn(mpsl_task(mpsl).expect("mpsl task"));
+    spawner.spawn(flash::flash_task(flash).expect("flash task"));
+    diag::stage(12);
     usb::start(&spawner, usbd, mpsl);
+    diag::stage(13);
     ble::start(&spawner, sdc);
+    diag::stage(14);
 }
 
 #[embassy_executor::task]
@@ -129,6 +136,12 @@ pub struct Hw {
 }
 
 fn init() -> Hw {
+    power::sanitize_after_bootloader();
+    diag::fresh_if_parked();
+    diag::begin();
+    diag::stage(1);
+    diag::wdt_start(20);
+    diag::wdt_irq_enable();
     {
         use core::mem::MaybeUninit;
         static mut HEAP_MEM: [MaybeUninit<u8>; HEAP_SIZE] = [MaybeUninit::uninit(); HEAP_SIZE];
@@ -140,10 +153,12 @@ fn init() -> Hw {
     config.gpiote_interrupt_priority = Priority::P2;
     config.lfclk_source = if board::LFXO { embassy_nrf::config::LfclkSource::ExternalXtal } else { embassy_nrf::config::LfclkSource::InternalRC };
     let p = embassy_nrf::init(config);
+    diag::stage(2);
     let reset_reason = power::reset_reason();
 
     embassy_nrf::interrupt::EGU1_SWI1.set_priority(Priority::P6);
     let send_spawner = EXECUTOR.start(embassy_nrf::interrupt::EGU1_SWI1);
+    diag::stage(3);
 
     power::enable_rails(board::POWER_ENABLE);
 
@@ -152,6 +167,7 @@ fn init() -> Hw {
     let hw_rng = RNG.init(rng::Rng::new_blocking(p.RNG));
     let mut seed = [0u8; 32];
     platform::rng::hw_fill(hw_rng, &mut seed);
+    diag::stage(4);
 
     // MPSL (radio scheduler, clocks, flash timeslots) + SoftDevice Controller.
     let mpsl_p = mpsl::Peripherals::new(p.RTC0, p.TIMER0, p.TEMP, p.PPI_CH19, p.PPI_CH30, p.PPI_CH31);
@@ -175,6 +191,7 @@ fn init() -> Hw {
     static SESSION_MEM: StaticCell<mpsl::SessionMem<1>> = StaticCell::new();
     static MPSL: StaticCell<MultiprotocolServiceLayer<'static>> = StaticCell::new();
     let mpsl: &'static MultiprotocolServiceLayer<'static> = MPSL.init(mpsl::MultiprotocolServiceLayer::with_timeslots(mpsl_p, MpslIrqs, lfclk_cfg, SESSION_MEM.init(mpsl::SessionMem::new())).expect("mpsl init"));
+    diag::stage(5);
 
     let sdc_p = sdc::Peripherals::new(p.PPI_CH17, p.PPI_CH18, p.PPI_CH20, p.PPI_CH21, p.PPI_CH22, p.PPI_CH23, p.PPI_CH24, p.PPI_CH25, p.PPI_CH26, p.PPI_CH27, p.PPI_CH28, p.PPI_CH29);
     static SDC_MEM: StaticCell<sdc::Mem<4096>> = StaticCell::new();
@@ -183,26 +200,40 @@ fn init() -> Hw {
         .and_then(|b| b.buffer_cfg(DefaultPacketPool::MTU as u16, DefaultPacketPool::MTU as u16, 3, 3))
         .and_then(|b| b.build(sdc_p, hw_rng, mpsl, SDC_MEM.init(sdc::Mem::new())))
         .expect("sdc init");
+    diag::stage(6);
 
     // Flash through MPSL timeslots (safe while BLE is active).
-    let storage = flash::storage(flash::RegionFlash::new(nrf_mpsl::Flash::take(mpsl, p.NVMC)));
+    let mpsl_flash = nrf_mpsl::Flash::take(mpsl, p.NVMC);
+    let storage = flash::storage(flash::RegionFlash::new());
 
-    send_spawner.spawn(boot(AssertSend(BootArgs { mpsl, sdc, usbd: p.USBD })).expect("boot task"));
+    diag::stage(7);
+    send_spawner.spawn(boot(AssertSend(BootArgs { mpsl, sdc, usbd: p.USBD, flash: mpsl_flash })).expect("boot task"));
+    diag::stage(8);
 
     // Give a terminal a moment to open the port so the boot log is seen.
-    let t0 = time::now_ms();
-    while time::now_ms() - t0 < 2500 && !usb::connected() {
-        time::delay_ms(10);
+    let t_before = time::now_ms();
+    for _ in 0..250 {
+        if usb::connected() {
+            break;
+        }
+        diag::wdt_feed();
+        cortex_m::asm::delay(640_000); // ~10 ms at 64 MHz, no RTC needed
     }
+    if time::now_ms() == t_before {
+        diag::stage(95); // RTC1 / embassy-time not running
+    }
+    diag::stage(96);
     time::delay_ms(100);
     println!("EveryMesh nRF52840 on {} ({:?}, app at 0x{:05X}), reset reason 0x{:08X}", board::NAME, board::SOFTDEVICE, board::APP_BASE, reset_reason);
     println!("board notes: {}", board::UNCERTAIN);
 
+    diag::stage(9);
     let mut radio = platform::radio::new(p.SPI2, board::RADIO, board::SX126X);
     match radio.init() {
         Ok(()) => println!("sx1262: init ok"),
         Err(e) => println!("sx1262: init failed {:?}", e),
     }
+    diag::stage(10);
     Hw { storage, radio, seed, twim: Some(p.TWISPI0) }
 }
 
@@ -219,7 +250,34 @@ fn main() -> ! {
 fn panic(info: &core::panic::PanicInfo) -> ! {
     // Print (the USB task preempts us and drains it), then restart.
     println!("PANIC: {}", info);
+    {
+        struct W { b: [u8; 224], n: usize }
+        impl core::fmt::Write for W {
+            fn write_str(&mut self, s: &str) -> core::fmt::Result {
+                for &c in s.as_bytes() { if self.n < self.b.len() { self.b[self.n] = c; self.n += 1; } }
+                Ok(())
+            }
+        }
+        let mut w = W { b: [0; 224], n: 0 };
+        let _ = core::fmt::write(&mut w, format_args!("PANIC: {}", info));
+        diag::text(&w.b[..w.n]);
+    }
     let t0 = time::now_ms();
     while time::now_ms().wrapping_sub(t0) < 500 {}
+    power::reset()
+}
+
+#[cortex_m_rt::exception]
+unsafe fn HardFault(ef: &cortex_m_rt::ExceptionFrame) -> ! {
+    let mut b = [0u8; 40];
+    let pc = ef.pc();
+    let lr = ef.lr();
+    let hex = b"0123456789ABCDEF";
+    b[..9].copy_from_slice(b"HARDFAULT");
+    for (k, v) in [(10usize, pc), (20, lr)] {
+        b[k - 1] = b' ';
+        for i in 0..8 { b[k + i] = hex[((v >> (28 - 4 * i)) & 0xF) as usize]; }
+    }
+    diag::text(&b[..28]);
     power::reset()
 }

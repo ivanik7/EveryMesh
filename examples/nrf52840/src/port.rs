@@ -130,7 +130,27 @@ impl Platform for Nrf {
         &mut self.link
     }
     fn console_read(&mut self, buf: &mut [u8]) -> usize {
-        usb::read(buf)
+        let n = usb::read(buf);
+        // nRF-only command: `uf2` reboots into the bootloader's UF2 drive
+        // (drag-and-drop update without the double reset).
+        static mut LINE: [u8; 8] = [0; 8];
+        static mut LEN: usize = 0;
+        for &c in &buf[..n] {
+            unsafe {
+                if c == b'\r' || c == b'\n' {
+                    if LEN == 3 && LINE[..3] == *b"uf2" {
+                        crate::platform::power::reboot_to_uf2();
+                    }
+                    LEN = 0;
+                } else if LEN < 8 {
+                    LINE[LEN] = c;
+                    LEN += 1;
+                } else {
+                    LEN = 9;
+                }
+            }
+        }
+        n
     }
     fn console_write(&mut self, s: &str) {
         use core::fmt::Write;
@@ -186,6 +206,7 @@ pub fn run(hw: Hw) -> ! {
     ble::advertise_as(&name);
     println!("ble: advertising as {}", name);
     loop {
+        crate::diag::wdt_feed();
         rt.poll(&mut p);
     }
 }
