@@ -1,8 +1,7 @@
 name: Release
 
-# On a version tag, build the firmware images and the CLI, then publish them on
-# a GitHub Release. The ESP32-S3 full image and the Specter relay image are the
-# exact files the website's in-browser flashers download.
+# On a version tag (v*), build everything (build.yml) plus the CLI and publish
+# the files on a GitHub Release.
 
 on:
   push:
@@ -13,57 +12,9 @@ permissions:
   contents: write
 
 jobs:
-  firmware-esp32s3:
-    name: ESP32-S3 full image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: esp-rs/xtensa-toolchain@v1.5
-        with:
-          default: true
-          buildtargets: esp32s3
-          ldproxy: false
-      - name: Install esptool
-        run: pipx install esptool
-      - name: Build and merge the full image
-        working-directory: examples/esp32-sx1262
-        run: |
-          mkdir -p .cargo && cp -n .cargo-config.toml .cargo/config.toml 2>/dev/null || true
-          cargo build --release
-          ELF=target/xtensa-esp32s3-none-elf/release/everymesh-esp32-sx1262
-          esptool.py --chip esp32s3 elf2image --flash-mode dio --flash-freq 80m --flash-size 8MB -o app.bin "$ELF"
-          esptool.py --chip esp32s3 merge-bin -o everymesh-esp32s3-full.bin \
-            --flash-mode dio --flash-freq 80m --flash-size 8MB \
-            0x0 ../../firmware/bootloader-esp32s3.bin \
-            0x8000 ../../firmware/partitions-8mb.bin \
-            0x10000 app.bin
-      - uses: actions/upload-artifact@v4
-        with:
-          name: everymesh-esp32s3-full
-          path: examples/esp32-sx1262/everymesh-esp32s3-full.bin
-
-  firmware-specter:
-    name: Specter relay image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: thumbv7m-none-eabi
-          components: llvm-tools
-      - name: Build and objcopy the relay
-        working-directory: examples/stm32f1-specter
-        run: |
-          mkdir -p .cargo && cp -n .cargo-config.toml .cargo/config.toml 2>/dev/null || true
-          cargo build --release
-          ELF=target/thumbv7m-none-eabi/release/everymesh-specter-relay
-          HOST="$(rustc -vV | sed -n 's/^host: //p')"
-          OBJCOPY="$(rustc --print sysroot)/lib/rustlib/$HOST/bin/llvm-objcopy"
-          "$OBJCOPY" -O binary "$ELF" everymesh-specter-relay.bin
-      - uses: actions/upload-artifact@v4
-        with:
-          name: everymesh-specter-relay
-          path: examples/stm32f1-specter/everymesh-specter-relay.bin
+  build:
+    uses: ./.github/workflows/build.yml
+    secrets: inherit
 
   cli:
     name: CLI (linux x86_64)
@@ -75,8 +26,7 @@ jobs:
       - name: Build the CLI
         run: cargo build --release -p everymesh-cli
       - name: Package
-        run: |
-          tar -czf everymesh-cli-linux-x86_64.tar.gz -C target/release everymesh
+        run: tar -czf everymesh-cli-linux-x86_64.tar.gz -C target/release everymesh
       - uses: actions/upload-artifact@v4
         with:
           name: everymesh-cli-linux-x86_64
@@ -84,7 +34,8 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [firmware-esp32s3, firmware-specter, cli]
+    needs: [build, cli]
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

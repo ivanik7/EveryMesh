@@ -78,7 +78,7 @@ pub fn aes_ecb_encrypt(secret: &Secret, plaintext: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(padded_len);
     out.extend_from_slice(plaintext);
     out.resize(padded_len, 0);
-    for chunk in out.chunks_exact_mut(CIPHER_BLOCK_SIZE) {
+    for chunk in out.as_chunks_mut::<CIPHER_BLOCK_SIZE>().0 {
         cipher.encrypt_block(GenericArray::from_mut_slice(chunk));
     }
     out
@@ -92,7 +92,7 @@ pub fn aes_ecb_decrypt(secret: &Secret, ciphertext: &[u8]) -> Option<Vec<u8>> {
     }
     let cipher = aes(secret);
     let mut out = ciphertext.to_vec();
-    for chunk in out.chunks_exact_mut(CIPHER_BLOCK_SIZE) {
+    for chunk in out.as_chunks_mut::<CIPHER_BLOCK_SIZE>().0 {
         cipher.decrypt_block(GenericArray::from_mut_slice(chunk));
     }
     Some(out)
