@@ -105,7 +105,12 @@ fn save_settings(flash: &mut FlashStorage, st: &Settings) {
     buf[6] = st.tx_power_dbm as u8;
     buf[7] = st.mode as u8;
     buf[8..10].copy_from_slice(&st.beacon_interval_s.to_le_bytes());
-    let n = st.name.len().min(31);
+    // Cut on a char boundary: a split Cyrillic letter would fail UTF-8
+    // validation in load_settings and lose the whole name.
+    let mut n = st.name.len().min(31);
+    while n > 0 && !st.name.is_char_boundary(n) {
+        n -= 1;
+    }
     buf[10] = n as u8;
     buf[11..11 + n].copy_from_slice(&st.name.as_bytes()[..n]);
     if let Err(e) = flash.write(SETTINGS_ADDR, &buf) {

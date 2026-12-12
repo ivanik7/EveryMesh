@@ -18,6 +18,9 @@ use core::fmt::Write;
 #[path = "logo.rs"]
 mod logo;
 
+#[path = "font.rs"]
+mod font;
+
 use embedded_hal::i2c::I2c;
 use meshstar_core::identity::Address;
 use meshstar_core::node::{Node, Protection};
@@ -29,104 +32,17 @@ pub const WIDTH: usize = 128;
 pub const HEIGHT: usize = 64;
 const PAGES: usize = HEIGHT / 8;
 
-/// 5x7 glyphs, ASCII 32..=126, column-major (bit 0 = top row).
-static FONT: [[u8; 5]; 95] = [
-    [0x00, 0x00, 0x00, 0x00, 0x00], // ' '
-    [0x00, 0x00, 0x5f, 0x00, 0x00], // '!'
-    [0x00, 0x07, 0x00, 0x07, 0x00], // '"'
-    [0x14, 0x7f, 0x14, 0x7f, 0x14], // '#'
-    [0x24, 0x2a, 0x7f, 0x2a, 0x12], // '$'
-    [0x23, 0x13, 0x08, 0x64, 0x62], // '%'
-    [0x36, 0x49, 0x55, 0x22, 0x50], // '&'
-    [0x00, 0x05, 0x03, 0x00, 0x00], // '\''
-    [0x00, 0x1c, 0x22, 0x41, 0x00], // '('
-    [0x00, 0x41, 0x22, 0x1c, 0x00], // ')'
-    [0x14, 0x08, 0x3e, 0x08, 0x14], // '*'
-    [0x08, 0x08, 0x3e, 0x08, 0x08], // '+'
-    [0x00, 0x50, 0x30, 0x00, 0x00], // ','
-    [0x08, 0x08, 0x08, 0x08, 0x08], // '-'
-    [0x00, 0x60, 0x60, 0x00, 0x00], // '.'
-    [0x20, 0x10, 0x08, 0x04, 0x02], // '/'
-    [0x3e, 0x51, 0x49, 0x45, 0x3e], // '0'
-    [0x00, 0x42, 0x7f, 0x40, 0x00], // '1'
-    [0x42, 0x61, 0x51, 0x49, 0x46], // '2'
-    [0x21, 0x41, 0x45, 0x4b, 0x31], // '3'
-    [0x18, 0x14, 0x12, 0x7f, 0x10], // '4'
-    [0x27, 0x45, 0x45, 0x45, 0x39], // '5'
-    [0x3c, 0x4a, 0x49, 0x49, 0x30], // '6'
-    [0x01, 0x71, 0x09, 0x05, 0x03], // '7'
-    [0x36, 0x49, 0x49, 0x49, 0x36], // '8'
-    [0x06, 0x49, 0x49, 0x29, 0x1e], // '9'
-    [0x00, 0x36, 0x36, 0x00, 0x00], // ':'
-    [0x00, 0x56, 0x36, 0x00, 0x00], // ';'
-    [0x08, 0x14, 0x22, 0x41, 0x00], // '<'
-    [0x14, 0x14, 0x14, 0x14, 0x14], // '='
-    [0x00, 0x41, 0x22, 0x14, 0x08], // '>'
-    [0x02, 0x01, 0x51, 0x09, 0x06], // '?'
-    [0x32, 0x49, 0x79, 0x41, 0x3e], // '@'
-    [0x7e, 0x11, 0x11, 0x11, 0x7e], // 'A'
-    [0x7f, 0x49, 0x49, 0x49, 0x36], // 'B'
-    [0x3e, 0x41, 0x41, 0x41, 0x22], // 'C'
-    [0x7f, 0x41, 0x41, 0x22, 0x1c], // 'D'
-    [0x7f, 0x49, 0x49, 0x49, 0x41], // 'E'
-    [0x7f, 0x09, 0x09, 0x09, 0x01], // 'F'
-    [0x3e, 0x41, 0x49, 0x49, 0x7a], // 'G'
-    [0x7f, 0x08, 0x08, 0x08, 0x7f], // 'H'
-    [0x00, 0x41, 0x7f, 0x41, 0x00], // 'I'
-    [0x20, 0x40, 0x41, 0x3f, 0x01], // 'J'
-    [0x7f, 0x08, 0x14, 0x22, 0x41], // 'K'
-    [0x7f, 0x40, 0x40, 0x40, 0x40], // 'L'
-    [0x7f, 0x02, 0x0c, 0x02, 0x7f], // 'M'
-    [0x7f, 0x04, 0x08, 0x10, 0x7f], // 'N'
-    [0x3e, 0x41, 0x41, 0x41, 0x3e], // 'O'
-    [0x7f, 0x09, 0x09, 0x09, 0x06], // 'P'
-    [0x3e, 0x41, 0x51, 0x21, 0x5e], // 'Q'
-    [0x7f, 0x09, 0x19, 0x29, 0x46], // 'R'
-    [0x46, 0x49, 0x49, 0x49, 0x31], // 'S'
-    [0x01, 0x01, 0x7f, 0x01, 0x01], // 'T'
-    [0x3f, 0x40, 0x40, 0x40, 0x3f], // 'U'
-    [0x1f, 0x20, 0x40, 0x20, 0x1f], // 'V'
-    [0x3f, 0x40, 0x38, 0x40, 0x3f], // 'W'
-    [0x63, 0x14, 0x08, 0x14, 0x63], // 'X'
-    [0x07, 0x08, 0x70, 0x08, 0x07], // 'Y'
-    [0x61, 0x51, 0x49, 0x45, 0x43], // 'Z'
-    [0x00, 0x7f, 0x41, 0x41, 0x00], // '['
-    [0x02, 0x04, 0x08, 0x10, 0x20], // '\\'
-    [0x00, 0x41, 0x41, 0x7f, 0x00], // ']'
-    [0x04, 0x02, 0x01, 0x02, 0x04], // '^'
-    [0x40, 0x40, 0x40, 0x40, 0x40], // '_'
-    [0x00, 0x01, 0x02, 0x04, 0x00], // '`'
-    [0x20, 0x54, 0x54, 0x54, 0x78], // 'a'
-    [0x7f, 0x48, 0x44, 0x44, 0x38], // 'b'
-    [0x38, 0x44, 0x44, 0x44, 0x20], // 'c'
-    [0x38, 0x44, 0x44, 0x48, 0x7f], // 'd'
-    [0x38, 0x54, 0x54, 0x54, 0x18], // 'e'
-    [0x08, 0x7e, 0x09, 0x01, 0x02], // 'f'
-    [0x0c, 0x52, 0x52, 0x52, 0x3e], // 'g'
-    [0x7f, 0x08, 0x04, 0x04, 0x78], // 'h'
-    [0x00, 0x44, 0x7d, 0x40, 0x00], // 'i'
-    [0x20, 0x40, 0x44, 0x3d, 0x00], // 'j'
-    [0x7f, 0x10, 0x28, 0x44, 0x00], // 'k'
-    [0x00, 0x41, 0x7f, 0x40, 0x00], // 'l'
-    [0x7c, 0x04, 0x18, 0x04, 0x78], // 'm'
-    [0x7c, 0x08, 0x04, 0x04, 0x78], // 'n'
-    [0x38, 0x44, 0x44, 0x44, 0x38], // 'o'
-    [0x7c, 0x14, 0x14, 0x14, 0x08], // 'p'
-    [0x08, 0x14, 0x14, 0x18, 0x7c], // 'q'
-    [0x7c, 0x08, 0x04, 0x04, 0x08], // 'r'
-    [0x48, 0x54, 0x54, 0x54, 0x20], // 's'
-    [0x04, 0x3f, 0x44, 0x40, 0x20], // 't'
-    [0x3c, 0x40, 0x40, 0x20, 0x7c], // 'u'
-    [0x1c, 0x20, 0x40, 0x20, 0x1c], // 'v'
-    [0x3c, 0x40, 0x30, 0x40, 0x3c], // 'w'
-    [0x44, 0x28, 0x10, 0x28, 0x44], // 'x'
-    [0x0c, 0x50, 0x50, 0x50, 0x3c], // 'y'
-    [0x44, 0x64, 0x54, 0x4c, 0x44], // 'z'
-    [0x00, 0x08, 0x36, 0x41, 0x00], // '{'
-    [0x00, 0x00, 0x7f, 0x00, 0x00], // '|'
-    [0x00, 0x41, 0x36, 0x08, 0x00], // '}'
-    [0x10, 0x08, 0x08, 0x10, 0x08], // '~'
-];
+/// Show the device's own labels in Russian (`false`: English).
+pub const LANG_RU: bool = true;
+
+/// Pick a UI label for the configured language.
+const fn tr(en: &'static str, ru: &'static str) -> &'static str {
+    if LANG_RU {
+        ru
+    } else {
+        en
+    }
+}
 
 // ---------------------------------------------------------------- icons
 
@@ -270,8 +186,8 @@ impl<I: I2c> Ssd1306<I> {
     }
 
     /// Draw a glyph with its top-left corner at (x, y), scaled by `s`.
-    fn glyph(&mut self, x: i32, y: i32, ch: u8, s: i32, on: bool) {
-        let g = FONT.get(ch.saturating_sub(32) as usize).copied().unwrap_or([0x7f; 5]);
+    fn glyph(&mut self, x: i32, y: i32, ch: char, s: i32, on: bool) {
+        let g = font::glyph(ch);
         for (i, col) in g.iter().enumerate() {
             for b in 0..7 {
                 if col & (1 << b) != 0 {
@@ -287,33 +203,39 @@ impl<I: I2c> Ssd1306<I> {
     }
 
     pub fn text_on(&mut self, x: i32, y: i32, s: &str, on: bool) -> i32 {
+        self.chars_on(x, y, s.chars(), 1, on)
+    }
+
+    fn chars_on(&mut self, x: i32, y: i32, chars: impl Iterator<Item = char>, scale: i32, on: bool) -> i32 {
         let mut cx = x;
-        for ch in s.bytes() {
+        for ch in chars {
             if cx >= WIDTH as i32 {
                 break;
             }
-            self.glyph(cx, y, ch, 1, on);
-            cx += 6;
+            self.glyph(cx, y, ch, scale, on);
+            cx += font::ADVANCE * scale;
         }
         cx
+    }
+
+    /// At most `max` characters of `s`; a longer string ends in '…'.
+    pub fn text_fit(&mut self, x: i32, y: i32, s: &str, max: usize, on: bool) -> i32 {
+        if s.chars().nth(max).is_none() {
+            self.text_on(x, y, s, on)
+        } else {
+            let cx = self.chars_on(x, y, s.chars().take(max.saturating_sub(1)), 1, on);
+            self.chars_on(cx, y, core::iter::once('…'), 1, on)
+        }
     }
 
     /// Double-size text (10x14 per glyph, 12 px pitch).
     pub fn text_2x(&mut self, x: i32, y: i32, s: &str) -> i32 {
-        let mut cx = x;
-        for ch in s.bytes() {
-            if cx >= WIDTH as i32 {
-                break;
-            }
-            self.glyph(cx, y, ch, 2, true);
-            cx += 12;
-        }
-        cx
+        self.chars_on(x, y, s.chars(), 2, true)
     }
 
     /// Text right-aligned so that it ends at `right`.
     pub fn text_right(&mut self, right: i32, y: i32, s: &str) -> i32 {
-        let x = right - 6 * s.len() as i32 + 1;
+        let x = right - font::width(s) + 1;
         self.text(x, y, s)
     }
 
@@ -412,12 +334,12 @@ impl Proto {
             _ => Self::Unknown,
         }
     }
-    pub fn letter(self) -> u8 {
+    pub fn letter(self) -> char {
         match self {
-            Self::Star => b'*',
-            Self::Meshtastic => b'M',
-            Self::MeshCore => b'C',
-            Self::Unknown => b'?',
+            Self::Star => '*',
+            Self::Meshtastic => 'M',
+            Self::MeshCore => 'C',
+            Self::Unknown => '?',
         }
     }
     pub fn name(self) -> &'static str {
@@ -426,6 +348,13 @@ impl Proto {
             Self::Meshtastic => "Meshtastic",
             Self::MeshCore => "MeshCore",
             Self::Unknown => "unknown",
+        }
+    }
+    /// Name for the screen (only "unknown" is translated).
+    fn label(self) -> &'static str {
+        match self {
+            Self::Unknown => tr("unknown", "неизв."),
+            _ => self.name(),
         }
     }
 }
@@ -488,17 +417,18 @@ impl Sec {
             Self::None => "--",
         }
     }
+    /// One-line description, at most 20 characters.
     pub fn long(self) -> &'static str {
         match self {
-            Self::E2e => "E2E, fwd secrecy",
-            Self::Envelope => "Sealed envelope",
-            Self::Group => "Network group key",
-            Self::Channel => "Shared channel key",
-            Self::Direct => "Direct, node keys",
-            Self::Bridged => "Bridged, gateway",
-            Self::Plain => "PLAINTEXT",
-            Self::Opaque => "Encrypted, no key",
-            Self::None => "No session yet",
+            Self::E2e => tr("E2E, fwd secrecy", "Сквозное, PFS"),
+            Self::Envelope => tr("Sealed envelope", "Запечат. конверт"),
+            Self::Group => tr("Network group key", "Групп. ключ сети"),
+            Self::Channel => tr("Shared channel key", "Общий ключ канала"),
+            Self::Direct => tr("Direct, node keys", "Личн., ключи узлов"),
+            Self::Bridged => tr("Bridged, gateway", "Через шлюз"),
+            Self::Plain => tr("PLAINTEXT", "БЕЗ ШИФРА"),
+            Self::Opaque => tr("Encrypted, no key", "Шифр, нет ключа"),
+            Self::None => tr("No session yet", "Нет сессии"),
         }
     }
     /// Whether to draw a closed lock, an open lock or nothing.
@@ -511,7 +441,8 @@ impl Sec {
     }
 }
 
-pub type Name = heapless::String<16>;
+/// Up to 16 characters: 32 bytes hold 16 Cyrillic (2-byte) characters.
+pub type Name = heapless::String<32>;
 
 /// At most `max_chars` characters of `s` that fit in a `heapless::String<N>`
 /// (collecting chars into one panics once multi-byte text, e.g. Cyrillic,
@@ -940,7 +871,16 @@ pub enum Action {
     Reboot,
 }
 
-const SETTINGS: [&str; 5] = ["Compat", "Advert now", "Screen off", "Role", "Reboot"];
+const SETTINGS: [&str; 5] = if LANG_RU { ["Режим", "Анонс", "Экран выкл", "Роль", "Перезагрузка"] } else { ["Compat", "Advert now", "Screen off", "Role", "Reboot"] };
+
+/// Role name for the screens.
+fn role_name(r: Role) -> &'static str {
+    match r {
+        Role::Anchor => tr("anchor", "якорь"),
+        Role::Leaf => tr("leaf", "лист"),
+        Role::Normal => tr("normal", "обычный"),
+    }
+}
 
 pub struct Ui {
     pub screen: Screen,
@@ -1066,12 +1006,11 @@ impl Ui {
     fn header<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel) {
         d.fill_rect(0, 0, WIDTH as i32, 11, true);
         d.icon8(1, 2, &ICON_STAR, false);
-        let hdr: heapless::String<10> = fit(&m.name, 10);
-        let mut x = d.text_on(10, 2, &hdr, false) + 4;
+        let mut x = d.text_fit(10, 2, &m.name, 10, false) + 4;
         let role = match m.role {
-            Role::Anchor => "A",
-            Role::Leaf => "L",
-            Role::Normal => "N",
+            Role::Anchor => tr("A", "Я"),
+            Role::Leaf => tr("L", "Л"),
+            Role::Normal => tr("N", "О"),
         };
         x = d.text_on(x, 2, role, false) + 3;
         if let Some(c) = m.compat {
@@ -1096,13 +1035,13 @@ impl Ui {
         d.battery(r - 12, 2, m.battery_percent(), false);
         r -= 15;
         let n = alloc::format!("{}", m.nodes.len());
-        r = d.text_right(r, 2, &n) - 6 * n.len() as i32 - 1;
+        r = d.text_right(r, 2, &n) - font::width(&n) - 1;
         d.icon8(r - 7, 2, &ICON_ANTENNA, false);
         r -= 10;
         let unread = m.unread();
         if unread > 0 {
             let u = alloc::format!("{}", unread);
-            r = d.text_right(r, 2, &u) - 6 * u.len() as i32 - 1;
+            r = d.text_right(r, 2, &u) - font::width(&u) - 1;
             d.icon16(r - ICON_MAIL_W as i32, 2, &ICON_MAIL, ICON_MAIL_W, false);
         }
     }
@@ -1138,16 +1077,15 @@ impl Ui {
 
     fn home<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel, now: u64) {
         if m.nodes.is_empty() {
-            d.text(4, 22, "Listening...");
-            d.text(4, 34, "no nodes heard yet");
+            d.text(4, 22, tr("Listening...", "Слушаю эфир…"));
+            d.text(4, 34, tr("no nodes heard yet", "узлов пока нет"));
             return;
         }
         let start = self.window(m.nodes.len(), 5);
         for (i, n) in m.nodes.iter().enumerate().skip(start).take(5) {
             let y = Self::row_y(i - start);
             d.badge(1, y, n.proto, true);
-            let name: heapless::String<9> = fit(&n.name, 9);
-            d.text(10, y + 1, &name);
+            d.text_fit(10, y + 1, &n.name, 9, true);
             if n.sleeping {
                 d.icon8(66, y + 1, &ICON_MOON, true);
             } else if n.rssi != 0 {
@@ -1155,7 +1093,7 @@ impl Ui {
                 let r = alloc::format!("{}", n.rssi);
                 d.text(78, y + 1, &r);
             } else {
-                let h = alloc::format!("{}hop", n.hops);
+                let h = alloc::format!("{}{}", n.hops, tr("hop", "хоп"));
                 d.text(66, y + 1, &h);
             }
             if n.anchor {
@@ -1173,11 +1111,11 @@ impl Ui {
     fn node_card<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel, now: u64) {
         let Some(n) = m.nodes.get(self.cursor) else { return };
         d.badge(1, 13, n.proto, true);
-        d.text(10, 14, &n.name);
+        d.text_fit(10, 14, &n.name, 15, true);
         d.text_right(WIDTH as i32 - 4, 14, &Self::age(now, n.last_seen));
-        let kind = alloc::format!("{}{}", n.proto.name(), if n.anchor { " anchor" } else if n.sleeping { " leaf, asleep" } else { "" });
+        let kind = alloc::format!("{}{}", n.proto.label(), if n.anchor { tr(" anchor", " якорь") } else if n.sleeping { tr(" leaf, asleep", " лист, спит") } else { "" });
         d.text(4, 24, &kind);
-        let sig = if n.rssi != 0 { alloc::format!("{} dBm, {} hop", n.rssi, n.hops) } else { alloc::format!("{} hops away", n.hops) };
+        let sig = if n.rssi != 0 { alloc::format!("{} dBm, {} {}", n.rssi, n.hops, tr("hop", "хоп")) } else { alloc::format!("{} {}", n.hops, tr("hops away", "хоп. от нас")) };
         d.text(4, 34, &sig);
         if n.rssi != 0 {
             d.bars(100, 34, n.rssi, true);
@@ -1188,19 +1126,17 @@ impl Ui {
 
     fn chats<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel, now: u64) {
         if m.msgs.is_empty() {
-            d.text(4, 22, "No messages yet.");
-            d.text(4, 34, "Hold to open one.");
+            d.text(4, 22, tr("No messages yet.", "Сообщений нет."));
+            d.text(4, 34, tr("Hold to open one.", "Удерж. - открыть"));
             return;
         }
         let start = self.window(m.msgs.len(), 5);
         for (i, msg) in m.msgs.iter().enumerate().skip(start).take(5) {
             let y = Self::row_y(i - start);
             d.badge(1, y, msg.proto, true);
-            let from: heapless::String<7> = fit(&msg.from, 7);
-            let x = d.text(10, y + 1, &from);
-            let width = ((104 - x) / 6).max(0) as usize;
-            let text: heapless::String<16> = fit(&msg.text, width);
-            d.text(x + 4, y + 1, &text);
+            let x = d.text_fit(10, y + 1, &msg.from, 7, true);
+            let width = ((104 - x) / font::ADVANCE).max(0) as usize;
+            d.text_fit(x + 4, y + 1, &msg.text, width, true);
             d.text_right(WIDTH as i32 - 4, y + 1, &Self::age(now, msg.at));
             if msg.unread {
                 d.fill_rect(WIDTH as i32 - 5, y + 3, 2, 2, true);
@@ -1217,69 +1153,38 @@ impl Ui {
         let Some(msg) = m.msgs.first() else { return };
         d.fill_rect(0, 12, WIDTH as i32, 11, true);
         d.badge(1, 13, msg.proto, false);
-        let from: heapless::String<12> = fit(&msg.from, 12);
-        let x = d.text_on(10, 14, &from, false);
-        d.text_on(x + 4, 14, msg.channel.as_str(), false);
         let age = Self::age(now, msg.at);
-        d.text_on(WIDTH as i32 - 6 * age.len() as i32 - 1, 14, &age, false);
-        Self::wrap_text(d, &msg.text, 25, 3, 21);
+        let age_x = WIDTH as i32 - font::width(&age) - 1;
+        // Sender, then as much of the channel as fits before the age.
+        let x = d.text_fit(10, 14, &msg.from, 12, false);
+        let room = ((age_x - 2 - (x + 4)) / font::ADVANCE).max(0) as usize;
+        d.text_fit(x + 4, 14, msg.channel.as_str(), room, false);
+        d.text_on(age_x, 14, &age, false);
+        Self::wrap_text(d, &msg.text, 2, 25, 3, 21);
         Self::sec_tag(d, 2, 55, msg.sec);
-        let meta = alloc::format!("{}dBm {}hop", msg.rssi, msg.hops);
+        let meta = alloc::format!("{}dBm {}{}", msg.rssi, msg.hops, tr("hop", "хоп"));
         d.text_right(WIDTH as i32 - 2, 55, &meta);
     }
 
-    /// Draw `text` word-wrapped at `cols` columns, at most `lines` lines from `y`.
-    fn wrap_text<I: I2c>(d: &mut Ssd1306<I>, text: &str, y: i32, lines: i32, cols: usize) {
-        let mut yy = y;
-        let mut line = heapless::String::<32>::new();
-        let mut drawn = 0;
-        for w in text.split(' ') {
-            if !line.is_empty() && line.len() + 1 + w.len() > cols {
-                d.text(2, yy, &line);
-                yy += 9;
-                drawn += 1;
-                line.clear();
-                if drawn >= lines {
-                    return;
-                }
-            }
-            if !line.is_empty() {
-                let _ = line.push(' ');
-            }
-            let _ = line.push_str(&fit::<32>(w, cols));
-        }
-        if !line.is_empty() && drawn < lines {
-            d.text(2, yy, &line);
+    /// Draw `text` word-wrapped at `cols` characters per line, at most
+    /// `lines` lines (9 px apart) from (x, y). Words longer than a line are
+    /// split; text that does not fit ends in '…'. Counts chars, not bytes.
+    fn wrap_text<I: I2c>(d: &mut Ssd1306<I>, text: &str, x: i32, y: i32, lines: usize, cols: usize) {
+        let out = font::wrap(text, cols, lines);
+        for (i, l) in out.iter().enumerate() {
+            d.text(x, y + 9 * i as i32, l);
         }
     }
 
     fn message<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel, now: u64) {
         let Some(msg) = m.msgs.get(self.cursor) else { return };
         d.badge(1, 13, msg.proto, true);
-        d.text(10, 14, &msg.from);
+        d.text_fit(10, 14, &msg.from, 14, true);
         d.text_right(WIDTH as i32 - 4, 14, &Self::age(now, msg.at));
         // Up to three lines of text, wrapped at 20 columns.
-        let mut y = 24;
-        let mut line = heapless::String::<21>::new();
-        for w in msg.text.split(' ') {
-            if line.len() + w.len() + usize::from(!line.is_empty()) > 20 {
-                d.text(4, y, &line);
-                y += 9;
-                line.clear();
-                if y > 42 {
-                    break;
-                }
-            }
-            if !line.is_empty() {
-                let _ = line.push(' ');
-            }
-            let _ = line.push_str(&fit::<21>(w, 20));
-        }
-        if !line.is_empty() && y <= 42 {
-            d.text(4, y, &line);
-        }
+        Self::wrap_text(d, &msg.text, 4, 24, 3, 20);
         Self::sec_tag(d, 4, 54, msg.sec);
-        let meta = alloc::format!("{}dBm {}h", msg.rssi, msg.hops);
+        let meta = alloc::format!("{}dBm {}{}", msg.rssi, msg.hops, tr("h", "х"));
         d.text_right(WIDTH as i32 - 4, 54, &meta);
     }
 
@@ -1288,8 +1193,7 @@ impl Ui {
         for (i, n) in m.nets.iter().enumerate().skip(start).take(4) {
             let y = Self::row_y(i - start);
             d.badge(1, y, n.proto, true);
-            let name: heapless::String<9> = fit(&n.name, 9);
-            d.text(10, y + 1, &name);
+            d.text_fit(10, y + 1, &n.name, 9, true);
             let cnt = alloc::format!("{}", n.nodes);
             d.icon8(66, y + 1, &ICON_ANTENNA, true);
             d.text(74, y + 1, &cnt);
@@ -1305,9 +1209,8 @@ impl Ui {
             }
         }
         let status = match (m.compat, m.scan) {
-            (Some(p), _) => alloc::format!("compat: {}", p.name()),
-            (None, true) => alloc::string::String::from("scan: MT + MC"),
-            (None, false) => alloc::string::String::from("scan: MT + MC"),
+            (Some(p), _) => alloc::format!("{}{}", tr("compat: ", "Режим: "), p.label()),
+            (None, _) => alloc::string::String::from(tr("scan: MT + MC", "Скан: MT + MC")),
         };
         d.text(4, 54, &status);
         // Blink a dot while listening.
@@ -1326,7 +1229,7 @@ impl Ui {
         d.text(14, 32, &snr);
         let l1 = alloc::format!("rx {} tx {}", radio.rx_frames, radio.tx_frames);
         d.text(2, 43, &l1);
-        let l2 = alloc::format!("crc {} air {}s", radio.rx_crc_errors, radio.tx_airtime_ms / 1000);
+        let l2 = alloc::format!("crc {} {} {}{}", radio.rx_crc_errors, tr("air", "эфир"), radio.tx_airtime_ms / 1000, tr("s", "с"));
         d.text(2, 53, &l2);
         // Sparkline of the last frames' RSSI, -130..-30 dBm over 30 px.
         let (gx, gy, gw, gh) = (70, 14, 54, 30);
@@ -1336,23 +1239,25 @@ impl Ui {
             let h = v * gh / 100;
             d.vline(gx + i as i32, gy + gh - h, h.max(1));
         }
-        d.text(gx, gy + gh + 3, "last frames");
+        d.text(gx, gy + gh + 3, tr("last frm", "история"));
     }
 
     fn node<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel, uptime_s: u64) {
         d.icon8(2, 14, &ICON_STAR, true);
-        d.text(12, 14, &m.name);
-        d.text_right(WIDTH as i32 - 4, 14, m.role.name());
+        let role = role_name(m.role);
+        let room = (WIDTH as i32 - 4 - font::width(role) - 2 - 12) / font::ADVANCE;
+        d.text_fit(12, 14, &m.name, room.max(0) as usize, true);
+        d.text_right(WIDTH as i32 - 4, 14, role);
         let id = alloc::format!("ID {}", m.short_id);
         d.text(2, 24, &id);
-        let l = alloc::format!("{} nodes, {} msgs", m.nodes.len(), m.msgs.len());
+        let l = alloc::format!("{} {}, {} {}", m.nodes.len(), tr("nodes", "узл"), m.msgs.len(), tr("msgs", "сообщ"));
         d.text(2, 34, &l);
         let bat = match m.battery_mv {
-            Some(mv) => alloc::format!("bat {}.{:02}V {}%", mv / 1000, (mv % 1000) / 10, m.battery_percent().unwrap_or(0)),
-            None => alloc::string::String::from("bat: no gauge"),
+            Some(mv) => alloc::format!("{} {}.{:02}{} {}%", tr("bat", "бат"), mv / 1000, (mv % 1000) / 10, tr("V", "В"), m.battery_percent().unwrap_or(0)),
+            None => alloc::string::String::from(tr("bat: no gauge", "бат: нет датчика")),
         };
         d.text(2, 44, &bat);
-        let up = alloc::format!("up {:02}:{:02}:{:02}", uptime_s / 3600, (uptime_s / 60) % 60, uptime_s % 60);
+        let up = alloc::format!("{} {:02}:{:02}:{:02}", tr("up", "работа"), uptime_s / 3600, (uptime_s / 60) % 60, uptime_s % 60);
         d.text(2, 54, &up);
     }
 
@@ -1360,14 +1265,13 @@ impl Ui {
         for (i, name) in SETTINGS.iter().enumerate() {
             let y = Self::row_y(i);
             d.text(4, y + 1, name);
+            let hold = tr("hold", "удерж.");
             let value = match i {
-                0 => alloc::string::String::from(m.compat.map(|p| p.name()).unwrap_or("scan")),
-                1 => alloc::string::String::from("hold"),
-                2 => alloc::string::String::from("hold"),
-                3 => alloc::string::String::from(m.role.name()),
-                _ => alloc::string::String::from("hold"),
+                0 => m.compat.map(|p| p.label()).unwrap_or(tr("scan", "Скан")),
+                3 => role_name(m.role),
+                _ => hold,
             };
-            d.text_right(WIDTH as i32 - 4, y + 1, &value);
+            d.text_right(WIDTH as i32 - 4, y + 1, value);
             if i == self.cursor {
                 d.invert_rect(0, y, WIDTH as i32 - 3, 10);
             }
