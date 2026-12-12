@@ -1,0 +1,25 @@
+tools/build_nrf52.sh
+  s_ad24b51d8cefa8::t_3e734526639953 19,21-33,43,55-56,71-72,75
+  s_ad24b51d8cefa8::t_a7aa1ba7df924a 4,6,8-12,17-18,20,34-39,41,44,49-54,57-58,60-63,65-67,69-70,73-74
+.github/workflows/build.yml
+  s_ad24b51d8cefa8::t_2b3819ddbf9fe5 108-110,125-128,132-133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "ba0e7a48f4e82412c1dbc02055359dfd36bd92a3",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "accepted_lines": 66,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
