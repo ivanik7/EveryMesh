@@ -1,0 +1,59 @@
+app/lib/ui/device_page.dart
+  s_ad24b51d8cefa8::t_04b27bbd9a240d 1,36
+app/test/battery_test.dart
+  s_ad24b51d8cefa8::t_04b27bbd9a240d 1-13
+app/lib/protocol/battery.dart
+  s_ad24b51d8cefa8::t_04b27bbd9a240d 1-14
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_78886ab76a791d 680-690,692,695,1822-1823,1826-1843
+examples/common/ui.rs
+  s_ad24b51d8cefa8::t_78886ab76a791d 468-491,628-633
+  s_ad24b51d8cefa8::t_04b27bbd9a240d 1294,1296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "2b4c07cf58d1baeb337a5708c1a0217aacb383bc",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 68,
+          "output_tokens": 30113,
+          "cache_read_tokens": 28935763,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 52037,
+          "assistant_messages": 31,
+          "turns": 1,
+          "ai_wall_ms": 113615,
+          "first_ts": "2026-12-12T18:47:23.436Z",
+          "last_ts": "2026-12-12T18:49:54.322Z",
+          "session_total_output_tokens": 2719300
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 13,
+          "result_chars": 22275,
+          "result_input_tokens": 26,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 22848,
+          "call_output_tokens": 11478
+        }
+      ],
+      "accepted_lines": 94,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
