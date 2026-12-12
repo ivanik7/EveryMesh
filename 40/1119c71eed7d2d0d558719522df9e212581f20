@@ -1,0 +1,165 @@
+app/lib/l10n/app_localizations_ru.dart
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 1252-1260,1435-1443
+  s_ad24b51d8cefa8::t_faa39dcb08448b 363,367,1092-1251,1261-1434,1444-1453
+app/lib/l10n/app_localizations.dart
+  s_ad24b51d8cefa8::t_faa39dcb08448b 752,758,1829-2110,2123-2457,2470-2481
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 2111-2122,2458-2469
+app/lib/ui/meshtastic_radio_page.dart
+  s_ad24b51d8cefa8::t_7a0a0f584a5139 1-71,73-75,97-115,117-128,130-136,138-219,222-226,228,230-280
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 72,76-96,116,129,137,220-221,227,229
+app/test/radio_pages_test.dart
+  s_ad24b51d8cefa8::t_c5f7a57e686baf 118-121,139-169
+  s_ad24b51d8cefa8::t_13d8352cd538f0 107-110
+  s_ad24b51d8cefa8::t_6e6258e8c21d4e 99,188,191,207,210
+  s_ad24b51d8cefa8::t_9e71fd77d1c7bb 1-98,100-106,111-117,122-138,170-187,189-190,192-206,208-209,211-258
+app/lib/ui/radio_common.dart
+  s_ad24b51d8cefa8::t_16ff9020036619 23-33,37-42,205-207,210-217,220-230,235-256,258-282,284,288-291,303-305
+  s_ad24b51d8cefa8::t_c5f7a57e686baf 127
+  s_ad24b51d8cefa8::t_523644bbb76915 1-22,34-36,43-104,106-126,128-187,189-204,208-209,218-219,231-234,257,283,285-287,292-302,306
+app/pubspec.yaml
+  s_ad24b51d8cefa8::t_00e8bf124bf4e9 28
+app/lib/ui/settings_page.dart
+  s_ad24b51d8cefa8::t_faa39dcb08448b 7-8,97-113
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_c660335b96a851 311,329,347-348,370
+  s_ad24b51d8cefa8::t_8c2675bbbd98f1 283,290-291
+  s_ad24b51d8cefa8::t_6597ea4beb5bbe 280-281,336,362
+  s_ad24b51d8cefa8::t_94ca53c9a006f5 216,220,269-279,282,284-289,292-310,312-328,330-335,337-346,349-361,363-369,371-377,409-439,495-506,678-692,790-791,885-888
+app/lib/ui/meshcore_radio_page.dart
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 46-52,100,124-131,177-180,196
+  s_ad24b51d8cefa8::t_adbaf572025ae8 1-45,53-99,101-123,132-176,181-195,197-302
+app/lib/l10n/app_localizations_en.dart
+  s_ad24b51d8cefa8::t_faa39dcb08448b 361,365,1073-1233,1243-1417,1427-1436
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 1234-1242,1418-1426
+app/lib/l10n/app_ru.arb
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 337-396
+app/lib/protocol/radio_tables.dart
+  s_ad24b51d8cefa8::t_8c2675bbbd98f1 21-22,55,58-60,65-73,76-96
+  s_ad24b51d8cefa8::t_18f47b275ff0a7 1-20,23-54,56-57,61-64,74-75,97-212
+app/lib/state/store.dart
+  s_ad24b51d8cefa8::t_e8b82a651b9640 88-91,296-323,498-503
+app/lib/l10n/l10n.dart
+  s_ad24b51d8cefa8::t_15d643c762e74c 216-247
+app/lib/l10n/app_en.arb
+  s_ad24b51d8cefa8::t_01f41b29b55ffa 865-964
+app/test/companion_radio_test.dart
+  s_ad24b51d8cefa8::t_2a56502733016b 94
+  s_ad24b51d8cefa8::t_c5f7a57e686baf 112-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "401119c71eed7d2d0d558719522df9e212581f20",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 354,
+          "output_tokens": 219326,
+          "cache_read_tokens": 31350154,
+          "cache_write_5m_tokens": 635928,
+          "cache_write_1h_tokens": 30508,
+          "assistant_messages": 163,
+          "turns": 3,
+          "ai_wall_ms": 865146,
+          "first_ts": "2026-12-12T18:02:53.547Z",
+          "last_ts": "2026-12-12T18:13:46.822Z",
+          "session_total_output_tokens": 2472051
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Agent",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 2110,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 4936,
+          "call_output_tokens": 8276
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 71,
+          "result_chars": 222683,
+          "result_input_tokens": 146,
+          "result_cache_write_5m_tokens": 182987,
+          "result_cache_write_1h_tokens": 3937,
+          "call_output_tokens": 65025
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 3,
+          "result_chars": 146837,
+          "result_input_tokens": 6,
+          "result_cache_write_5m_tokens": 60129,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 515
+        },
+        {
+          "tool": "SendMessage",
+          "model": "claude-opus-5-5",
+          "calls": 3,
+          "result_chars": 1266,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 3076,
+          "call_output_tokens": 3369
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 2316
+        },
+        {
+          "tool": "ToolSearch",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 0,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 661,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 149
+        },
+        {
+          "tool": "WebFetch",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 816,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 430,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 166
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 6,
+          "result_chars": 1392,
+          "result_input_tokens": 10,
+          "result_cache_write_5m_tokens": 25874,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 30099
+        }
+      ],
+      "accepted_lines": 3178,
+      "overridden_lines": 2
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
