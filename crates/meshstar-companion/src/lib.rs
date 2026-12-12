@@ -392,6 +392,15 @@ pub struct MeshCoreRadio {
     /// 3 room server, 4 sensor. Independent of whether we actually relay.
     /// (Trailing field on the wire.)
     pub role: u8,
+    /// Also act as a separate MeshCore repeater "device": its own key and
+    /// name, advertised as ADV_TYPE_REPEATER; relayed packets carry its hash.
+    /// (Trailing fields on the wire.)
+    pub repeater: bool,
+    pub repeater_name: String,
+    /// Wanted first key byte (the path hash) of the repeater; None = derived.
+    pub repeater_id: Option<u8>,
+    /// The repeater's public key (node-computed; ignored on SET).
+    pub repeater_public_key: Vec<u8>,
 }
 
 /// All radio settings, plus (in answers) the effective Meshtastic modem
@@ -649,6 +658,11 @@ impl W {
         // Trailing, optional on decode (older frames end above).
         self.u8(u8::from(m.ok_to_mqtt));
         self.u8(k.role);
+        self.u8(u8::from(k.repeater));
+        self.str(&k.repeater_name);
+        self.u8(u8::from(k.repeater_id.is_some()));
+        self.u8(k.repeater_id.unwrap_or(0));
+        self.bytes(&k.repeater_public_key);
     }
 
     fn repeat(&mut self, c: &RepeatConfig) {
@@ -773,13 +787,21 @@ impl<'a> R<'a> {
             channels.push(MeshCoreChannel { name, secret: self.bytes()?.to_vec() });
         }
         let mut meshtastic = meshtastic;
-        let mut meshcore = MeshCoreRadio { freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm, channels, role: 1 };
+        let mut meshcore = MeshCoreRadio { freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm, channels, role: 1, repeater: false, repeater_name: String::new(), repeater_id: None, repeater_public_key: Vec::new() };
         let (mt_effective_freq_khz, mt_effective_bandwidth_hz, mt_effective_sf, mt_effective_cr) = (self.u32()?, self.u32()?, self.u8()?, self.u8()?);
         if !self.0.is_empty() {
             meshtastic.ok_to_mqtt = self.u8()? != 0;
         }
         if !self.0.is_empty() {
             meshcore.role = self.u8()?;
+        }
+        if !self.0.is_empty() {
+            meshcore.repeater = self.u8()? != 0;
+            meshcore.repeater_name = self.str()?;
+            let has = self.u8()? != 0;
+            let id = self.u8()?;
+            meshcore.repeater_id = has.then_some(id);
+            meshcore.repeater_public_key = self.bytes()?.to_vec();
         }
         Ok(RadioConfig { meshtastic, meshcore, mt_effective_freq_khz, mt_effective_bandwidth_hz, mt_effective_sf, mt_effective_cr })
     }
@@ -1428,7 +1450,7 @@ mod tests {
         roundtrip_req(Request::GetRepeat);
         let rc = RadioConfig {
             meshtastic: MeshtasticRadio { region: 9, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 5, channel_num: 2, override_freq_khz: 0, tx_power_dbm: 20, hop_limit: 3, channel_name: String::new(), psk: vec![1], ok_to_mqtt: true },
-            meshcore: MeshCoreRadio { freq_khz: 869_618, bandwidth_hz: 62_500, spreading_factor: 8, coding_rate: 6, tx_power_dbm: 20, channels: vec![MeshCoreChannel { name: "Public".into(), secret: vec![0x8b; 16] }, MeshCoreChannel { name: "#тестовый".into(), secret: vec![7; 16] }], role: 2 },
+            meshcore: MeshCoreRadio { freq_khz: 869_618, bandwidth_hz: 62_500, spreading_factor: 8, coding_rate: 6, tx_power_dbm: 20, channels: vec![MeshCoreChannel { name: "Public".into(), secret: vec![0x8b; 16] }, MeshCoreChannel { name: "#тестовый".into(), secret: vec![7; 16] }], role: 1, repeater: true, repeater_name: "Тестовый RPT".into(), repeater_id: Some(0xa7), repeater_public_key: vec![0xa7; 32] },
             mt_effective_freq_khz: 869_075,
             mt_effective_bandwidth_hz: 250_000,
             mt_effective_sf: 11,
