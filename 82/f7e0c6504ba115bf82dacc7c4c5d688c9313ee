@@ -1,0 +1,95 @@
+examples/common/compat.rs
+  s_ad24b51d8cefa8::t_62dd13719d9e8b 38-46,268-269
+  s_ad24b51d8cefa8::t_db315f64a14bae 13-37,47-49,64-70,93-112,222-267,270-353,368-370,411-415
+crates/meshstar-protocols/src/meshtastic/proto.rs
+  s_ad24b51d8cefa8::t_3b116ad55877f9 627-631
+crates/meshstar-protocols/src/meshtastic/router.rs
+  s_ad24b51d8cefa8::t_72e74d2fe1064f 1-266
+crates/meshstar-protocols/src/meshcore/mod.rs
+  s_ad24b51d8cefa8::t_0485826ce993f0 78
+crates/meshstar-protocols/src/meshcore/router.rs
+  s_ad24b51d8cefa8::t_ce32703134c308 1-21,23-39,48-107,110-129,131-188,190-222,229-240
+  s_ad24b51d8cefa8::t_ad57f3c1e0d75d 40-47,223-228
+  s_ad24b51d8cefa8::t_f2611027b31815 22,130,189
+  s_ad24b51d8cefa8::t_17c033f6939623 108-109
+crates/meshstar-protocols/src/meshtastic/mod.rs
+  s_ad24b51d8cefa8::t_3b116ad55877f9 67,503-517
+  s_ad24b51d8cefa8::t_684279a1d7afa4 900-927
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "82f7e0c6504ba115bf82dacc7c4c5d688c9313ee",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 80,
+          "output_tokens": 75441,
+          "cache_read_tokens": 8498704,
+          "cache_write_5m_tokens": 81581,
+          "cache_write_1h_tokens": 26369,
+          "assistant_messages": 38,
+          "turns": 1,
+          "ai_wall_ms": 373813,
+          "first_ts": "2026-12-12T11:19:34.696Z",
+          "last_ts": "2026-12-12T11:23:24.332Z",
+          "session_total_output_tokens": 510190
+        }
+      ],
+      "tools": [
+        {
+          "tool": "AskUserQuestion",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 321,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 5730,
+          "call_output_tokens": 731
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 15,
+          "result_chars": 22229,
+          "result_input_tokens": 34,
+          "result_cache_write_5m_tokens": 35394,
+          "result_cache_write_1h_tokens": 3575,
+          "call_output_tokens": 23755
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 2467
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 498,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 11257,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 11014
+        }
+      ],
+      "accepted_lines": 760,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
