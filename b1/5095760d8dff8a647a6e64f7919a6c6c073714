@@ -1,0 +1,53 @@
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_0b812c88881b66 361-364,378,393-395
+examples/common/compat.rs
+  s_ad24b51d8cefa8::t_0b812c88881b66 133
+  s_ad24b51d8cefa8::t_3d94433d961a47 75-78,162-191,210-218,354-355,386-400,1094-1112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "b15095760d8dff8a647a6e64f7919a6c6c073714",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 20,
+          "output_tokens": 11678,
+          "cache_read_tokens": 4194801,
+          "cache_write_5m_tokens": 7680,
+          "cache_write_1h_tokens": 8976,
+          "assistant_messages": 10,
+          "turns": 0,
+          "ai_wall_ms": 55350,
+          "first_ts": "2026-12-12T18:58:47.970Z",
+          "last_ts": "2026-12-12T18:59:21.499Z",
+          "session_total_output_tokens": 2761532
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 6,
+          "result_chars": 7155,
+          "result_input_tokens": 12,
+          "result_cache_write_5m_tokens": 5310,
+          "result_cache_write_1h_tokens": 4488,
+          "call_output_tokens": 6722
+        }
+      ],
+      "accepted_lines": 88,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
