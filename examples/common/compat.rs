@@ -394,8 +394,9 @@ impl Compat {
             ProtocolId::MeshCore => {
                 let ts = self.ctx.unix_time_s.max(self.last_advert_ts.saturating_add(1));
                 let f = meshcore::MeshCoreAdapter::new().build_advert(&self.ctx, ts, None, false);
-                if f.is_ok() {
-                    self.last_advert_ts = ts;
+                match &f {
+                    Ok(_) => self.last_advert_ts = ts,
+                    Err(e) => esp_println::println!("[MeshCore] advert build failed: {}", e),
                 }
                 f.ok()
             }

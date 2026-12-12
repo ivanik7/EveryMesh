@@ -726,6 +726,13 @@ fn main() -> ! {
                                 };
                                 compat.mode = mode;
                                 scan = mode.is_none();
+                                settings.mode = match mode {
+                                    Some(meshstar_protocols::model::ProtocolId::MeshCore) => Mode::MeshCore,
+                                    Some(_) => Mode::Meshtastic,
+                                    None => Mode::Scan,
+                                };
+                                save_settings(&mut flash, &settings);
+                                companion.mode_changed(settings.mode);
                                 home = compat::Compat::home_profile(mode);
                                 mc_lock = None;
                                 match radio.configure(&home).and_then(|_| radio.start_receive()) {
@@ -888,6 +895,12 @@ fn main() -> ! {
                             Some(_) => None,
                         };
                         scan = compat.mode.is_none();
+                        settings.mode = match compat.mode {
+                            Some(meshstar_protocols::model::ProtocolId::MeshCore) => Mode::MeshCore,
+                            Some(_) => Mode::Meshtastic,
+                            None => Mode::Scan,
+                        };
+                        save_settings(&mut flash, &settings);
                         home = compat::Compat::home_profile(compat.mode);
                         mc_lock = None;
                         match radio.configure(&home).and_then(|_| radio.start_receive()) {
