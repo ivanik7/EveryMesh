@@ -33,6 +33,22 @@ pub struct RxOutcome {
     /// Cancel our pending Meshtastic relay of this `(from, id)`: somebody
     /// else rebroadcast it first.
     pub cancel: Option<(u32, u32)>,
+    /// The answer to a trace WE started (Meshtastic traceroute response or
+    /// a MeshCore TRACE that came back to us).
+    pub trace: Option<TraceReport>,
+}
+
+/// A finished trace of ours. `key`: Meshtastic request packet id, or the
+/// MeshCore trace tag, as returned when the trace was started.
+pub struct TraceReport {
+    pub proto: ProtocolId,
+    pub key: u32,
+    pub target: IdentityRef,
+    /// Hops towards the target with the SNR (quarter dB, i8::MIN unknown)
+    /// measured on each hop; MeshCore: hash prefixes along the path.
+    pub towards: Vec<(IdentityRef, i8)>,
+    /// Meshtastic: hops of the way back with their SNR. MeshCore: empty.
+    pub back: Vec<(IdentityRef, i8)>,
 }
 
 /// `"a1b2c3d4"` -> 4 bytes.
@@ -269,7 +285,7 @@ impl Compat {
     /// check, decode, repeater decision, ACK/NAK for what is addressed to us.
     pub fn receive(&mut self, on: ProtocolId, frame: &[u8], meta: &RxMeta, now: u64, random: [u8; 32]) -> RxOutcome {
         let r32 = u32::from_le_bytes([random[8], random[9], random[10], random[11]]);
-        let mut out = RxOutcome { line: String::new(), msg: None, duplicate: false, tx: Vec::new(), cancel: None };
+        let mut out = RxOutcome { line: String::new(), msg: None, duplicate: false, tx: Vec::new(), cancel: None, trace: None };
         // Decode with the identity of the network the frame came from.
         self.select_identity(on);
         self.ctx.profile = Self::profile(on);
