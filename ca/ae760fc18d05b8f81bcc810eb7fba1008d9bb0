@@ -1,0 +1,85 @@
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_899cf2d57db006 1065
+crates/meshstar-radio-sx126x/src/lib.rs
+  s_ad24b51d8cefa8::t_3b8109c6c91868 169-176,319,373-387,392,613-614,632
+  s_ad24b51d8cefa8::t_5168a1e1ebb1f7 439-444,481-482
+  s_ad24b51d8cefa8::t_899cf2d57db006 125-126,144
+  s_ad24b51d8cefa8::t_fa14f455fffd66 913
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "caae760fc18d05b8f81bcc810eb7fba1008d9bb0",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 150,
+          "output_tokens": 212169,
+          "cache_read_tokens": 24098983,
+          "cache_write_5m_tokens": 460838,
+          "cache_write_1h_tokens": 58503,
+          "assistant_messages": 69,
+          "turns": 1,
+          "ai_wall_ms": 1070437,
+          "first_ts": "2026-12-12T15:39:28.957Z",
+          "last_ts": "2026-12-12T16:08:55.671Z",
+          "session_total_output_tokens": 1785103
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Agent",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 1055,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 2887,
+          "call_output_tokens": 2509
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 29,
+          "result_chars": 170437,
+          "result_input_tokens": 60,
+          "result_cache_write_5m_tokens": 175209,
+          "result_cache_write_1h_tokens": 18964,
+          "call_output_tokens": 97863
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 54061,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 41836,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 2061
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 3609
+        }
+      ],
+      "accepted_lines": 41,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
