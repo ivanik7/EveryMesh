@@ -1,0 +1,56 @@
+crates/meshstar-protocols/src/meshcore/mod.rs
+  s_ad24b51d8cefa8::t_b03517e405ae6f 927-951
+  s_ad24b51d8cefa8::t_78a4dd3cbb1ef4 494-534
+examples/common/compat.rs
+  s_ad24b51d8cefa8::t_78a4dd3cbb1ef4 492-524
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_1dc4e675f14c2b 518-523
+  s_ad24b51d8cefa8::t_5b9db9569b3750 293-306,592,692-702,862-867,1031-1065,1205-1216,1610-1625
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "03a28f6ab96a5626650c15a41e1c1852ca8f73e0",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 168,
+          "output_tokens": 76332,
+          "cache_read_tokens": 53172429,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 89889,
+          "assistant_messages": 74,
+          "turns": 4,
+          "ai_wall_ms": 289268,
+          "first_ts": "2026-12-12T16:09:04.417Z",
+          "last_ts": "2026-12-12T17:02:28.863Z",
+          "session_total_output_tokens": 1861435
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 31,
+          "result_chars": 31070,
+          "result_input_tokens": 62,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 40454,
+          "call_output_tokens": 27351
+        }
+      ],
+      "accepted_lines": 200,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
