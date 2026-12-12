@@ -309,6 +309,69 @@ pub enum Request {
     /// `TraceResult` when it comes back (or reached=false on timeout).
     /// Meshtastic traceroute uses `Trace { to: NodeId::Meshtastic(..) }`.
     TracePath { path: Vec<u8> },
+    /// Radio / network settings of both networks; answered by `Radio`.
+    GetRadio,
+    /// Change and persist radio / network settings (applied without a
+    /// reboot); answered by `Radio` with the effective values, or `Error`.
+    SetRadio(RadioConfig),
+}
+
+/// Meshtastic settings (names and numbers as in meshtastic config.proto).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeshtasticRadio {
+    /// `Config.LoRaConfig.RegionCode` (RU = 9, EU_868 = 3, UA_868 = 15 ...).
+    pub region: u8,
+    /// Use `preset`; else the custom bandwidth / SF / CR below.
+    pub use_preset: bool,
+    /// `ModemPreset` (LONG_FAST = 0, MEDIUM_FAST = 4, SHORT_FAST = 6 ...).
+    pub preset: u8,
+    pub bandwidth_hz: u32,
+    pub spreading_factor: u8,
+    /// 5..8 = 4/5..4/8.
+    pub coding_rate: u8,
+    /// Frequency slot, 1-based; 0 = from the primary channel name hash.
+    pub channel_num: u16,
+    /// Exact frequency in kHz (0 = computed from region + slot).
+    pub override_freq_khz: u32,
+    /// dBm; 0 = the region's limit.
+    pub tx_power_dbm: i8,
+    pub hop_limit: u8,
+    /// Primary channel name ("" = preset name, e.g. "LongFast").
+    pub channel_name: String,
+    /// Primary channel PSK: 0 bytes = none, 1 byte = default key index
+    /// (1 = the well-known "AQ==" key), 16/32 bytes = AES key.
+    pub psk: Vec<u8>,
+}
+
+/// A MeshCore group channel (name + 16/32-byte secret).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeshCoreChannel {
+    pub name: String,
+    pub secret: Vec<u8>,
+}
+
+/// MeshCore settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeshCoreRadio {
+    pub freq_khz: u32,
+    pub bandwidth_hz: u32,
+    pub spreading_factor: u8,
+    pub coding_rate: u8,
+    pub tx_power_dbm: i8,
+    /// Group channels; the first is normally "Public".
+    pub channels: Vec<MeshCoreChannel>,
+}
+
+/// All radio settings, plus (in answers) the effective Meshtastic modem
+/// parameters the node computed (read-only; ignored in `SetRadio`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RadioConfig {
+    pub meshtastic: MeshtasticRadio,
+    pub meshcore: MeshCoreRadio,
+    pub mt_effective_freq_khz: u32,
+    pub mt_effective_bandwidth_hz: u32,
+    pub mt_effective_sf: u8,
+    pub mt_effective_cr: u8,
 }
 
 /// Repeater settings. Delay factors are x100 (MeshCore stock: txdelay 0.5
@@ -362,6 +425,8 @@ pub enum Response {
     Repeat { config: RepeatConfig, relays_sent: u32, dropped: u32, airtime_permille: u16 },
     /// Result of a Meshtastic traceroute or a MeshCore trace.
     TraceResult { proto: Proto, target: NodeId, reached: bool, rtt_ms: u32, towards: Vec<TraceHop>, back: Vec<TraceHop> },
+    /// Radio / network settings (answer to GetRadio / SetRadio).
+    Radio(RadioConfig),
     /// Answer to `GetIdentities`.
     Identities(Identities),
     /// Answer to `GetWifi`.
@@ -419,6 +484,8 @@ pub mod req {
     pub const GET_REPEAT: u8 = 0x18;
     pub const SET_REPEAT: u8 = 0x19;
     pub const TRACE_PATH: u8 = 0x1A;
+    pub const GET_RADIO: u8 = 0x1B;
+    pub const SET_RADIO: u8 = 0x1C;
 }
 
 pub mod resp {
@@ -439,6 +506,7 @@ pub mod resp {
     pub const WIFI: u8 = 0x91;
     pub const REPEAT: u8 = 0x92;
     pub const TRACE_RESULT: u8 = 0x93;
+    pub const RADIO: u8 = 0x94;
     pub const ERROR: u8 = 0xFF;
 }
 
@@ -506,6 +574,37 @@ impl W {
         }
         self.bytes(&s.as_bytes()[..n]);
     }
+    fn radio(&mut self, c: &RadioConfig) {
+        let m = &c.meshtastic;
+        self.u8(m.region);
+        self.u8(u8::from(m.use_preset));
+        self.u8(m.preset);
+        self.u32(m.bandwidth_hz);
+        self.u8(m.spreading_factor);
+        self.u8(m.coding_rate);
+        self.u16(m.channel_num);
+        self.u32(m.override_freq_khz);
+        self.i8(m.tx_power_dbm);
+        self.u8(m.hop_limit);
+        self.str(&m.channel_name);
+        self.bytes(&m.psk);
+        let k = &c.meshcore;
+        self.u32(k.freq_khz);
+        self.u32(k.bandwidth_hz);
+        self.u8(k.spreading_factor);
+        self.u8(k.coding_rate);
+        self.i8(k.tx_power_dbm);
+        self.u8(k.channels.len().min(16) as u8);
+        for ch in k.channels.iter().take(16) {
+            self.str(&ch.name);
+            self.bytes(&ch.secret);
+        }
+        self.u32(c.mt_effective_freq_khz);
+        self.u32(c.mt_effective_bandwidth_hz);
+        self.u8(c.mt_effective_sf);
+        self.u8(c.mt_effective_cr);
+    }
+
     fn repeat(&mut self, c: &RepeatConfig) {
         self.u8(u8::from(c.meshtastic) | (u8::from(c.meshcore) << 1));
         self.u16(c.mc_tx_delay_x100);
@@ -599,6 +698,32 @@ impl<'a> R<'a> {
         let n = self.u16()? as usize;
         self.take(n)
     }
+    fn radio(&mut self) -> Result<RadioConfig, DecodeError> {
+        let meshtastic = MeshtasticRadio {
+            region: self.u8()?,
+            use_preset: self.u8()? != 0,
+            preset: self.u8()?,
+            bandwidth_hz: self.u32()?,
+            spreading_factor: self.u8()?,
+            coding_rate: self.u8()?,
+            channel_num: self.u16()?,
+            override_freq_khz: self.u32()?,
+            tx_power_dbm: self.i8()?,
+            hop_limit: self.u8()?,
+            channel_name: self.str()?,
+            psk: self.bytes()?.to_vec(),
+        };
+        let (freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm) = (self.u32()?, self.u32()?, self.u8()?, self.u8()?, self.i8()?);
+        let n = self.u8()? as usize;
+        let mut channels = Vec::with_capacity(n);
+        for _ in 0..n {
+            let name = self.str()?;
+            channels.push(MeshCoreChannel { name, secret: self.bytes()?.to_vec() });
+        }
+        let meshcore = MeshCoreRadio { freq_khz, bandwidth_hz, spreading_factor, coding_rate, tx_power_dbm, channels };
+        Ok(RadioConfig { meshtastic, meshcore, mt_effective_freq_khz: self.u32()?, mt_effective_bandwidth_hz: self.u32()?, mt_effective_sf: self.u8()?, mt_effective_cr: self.u8()? })
+    }
+
     fn repeat(&mut self) -> Result<RepeatConfig, DecodeError> {
         let f = self.u8()?;
         Ok(RepeatConfig { meshtastic: f & 1 != 0, meshcore: f & 2 != 0, mc_tx_delay_x100: self.u16()?, mc_direct_tx_delay_x100: self.u16()?, mt_delay_x100: self.u16()? })
@@ -725,6 +850,12 @@ impl Request {
                 w.bytes(path);
                 w.finish()
             }
+            Self::GetRadio => W::new(req::GET_RADIO).finish(),
+            Self::SetRadio(c) => {
+                let mut w = W::new(req::SET_RADIO);
+                w.radio(c);
+                w.finish()
+            }
         }
     }
 
@@ -764,6 +895,8 @@ impl Request {
             req::GET_REPEAT => Self::GetRepeat,
             req::SET_REPEAT => Self::SetRepeat(r.repeat()?),
             req::TRACE_PATH => Self::TracePath { path: r.bytes()?.to_vec() },
+            req::GET_RADIO => Self::GetRadio,
+            req::SET_RADIO => Self::SetRadio(r.radio()?),
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -938,6 +1071,11 @@ impl Response {
                 }
                 w.finish()
             }
+            Self::Radio(c) => {
+                let mut w = W::new(resp::RADIO);
+                w.radio(c);
+                w.finish()
+            }
             Self::Repeat { config, relays_sent, dropped, airtime_permille } => {
                 let mut w = W::new(resp::REPEAT);
                 w.repeat(config);
@@ -1054,6 +1192,7 @@ impl Response {
                 }
                 Self::Trace { to, reached, hops, rtt_ms }
             }
+            resp::RADIO => Self::Radio(r.radio()?),
             resp::REPEAT => Self::Repeat { config: r.repeat()?, relays_sent: r.u32()?, dropped: r.u32()?, airtime_permille: r.u16()? },
             resp::TRACE_RESULT => {
                 let proto = Proto::from_u8(r.u8()?);
@@ -1213,6 +1352,17 @@ mod tests {
         roundtrip_req(Request::GetWifi);
         roundtrip_req(Request::AddPeer { public_key: vec![0x42; 32] });
         roundtrip_req(Request::GetRepeat);
+        let rc = RadioConfig {
+            meshtastic: MeshtasticRadio { region: 9, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 5, channel_num: 2, override_freq_khz: 0, tx_power_dbm: 20, hop_limit: 3, channel_name: String::new(), psk: vec![1] },
+            meshcore: MeshCoreRadio { freq_khz: 869_618, bandwidth_hz: 62_500, spreading_factor: 8, coding_rate: 6, tx_power_dbm: 20, channels: vec![MeshCoreChannel { name: "Public".into(), secret: vec![0x8b; 16] }, MeshCoreChannel { name: "#тестовый".into(), secret: vec![7; 16] }] },
+            mt_effective_freq_khz: 869_075,
+            mt_effective_bandwidth_hz: 250_000,
+            mt_effective_sf: 11,
+            mt_effective_cr: 5,
+        };
+        roundtrip_req(Request::GetRadio);
+        roundtrip_req(Request::SetRadio(rc.clone()));
+        roundtrip_resp(Response::Radio(rc));
         roundtrip_req(Request::SetRepeat(RepeatConfig { meshtastic: false, meshcore: true, mc_tx_delay_x100: 70, mc_direct_tx_delay_x100: 30, mt_delay_x100: 150 }));
         roundtrip_req(Request::TracePath { path: vec![0xab, 0x12, 0xab] });
         roundtrip_resp(Response::Repeat { config: RepeatConfig::default(), relays_sent: 7, dropped: 1, airtime_permille: 12 });

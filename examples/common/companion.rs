@@ -270,6 +270,7 @@ impl Companion {
                 return (CompanionAction::SetRepeat(c), None);
             }
             Request::TracePath { path } => return (CompanionAction::TracePath(path), None),
+            Request::GetRadio | Request::SetRadio(_) => self.push(Response::Error { code: err::UNSUPPORTED, text: "radio settings: not wired yet".into() }),
             // Images are not part of Meshtastic / MeshCore.
             Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
             Request::Trace { to: NodeId::Meshtastic(n) } => return (CompanionAction::TraceMeshtastic(n), None),
