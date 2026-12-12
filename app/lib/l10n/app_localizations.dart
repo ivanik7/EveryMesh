@@ -416,12 +416,6 @@ abstract class AppLocalizations {
   /// **'you: {text}'**
   String previewYou(String text);
 
-  /// No description provided for @previewImage.
-  ///
-  /// In en, this message translates to:
-  /// **'📷 image'**
-  String get previewImage;
-
   /// No description provided for @threadGone.
   ///
   /// In en, this message translates to:
@@ -434,65 +428,11 @@ abstract class AppLocalizations {
   /// **'Message {title}…'**
   String threadHint(String title);
 
-  /// No description provided for @attachImageTooltip.
-  ///
-  /// In en, this message translates to:
-  /// **'Send an image'**
-  String get attachImageTooltip;
-
   /// No description provided for @sendTooltip.
   ///
   /// In en, this message translates to:
   /// **'Send'**
   String get sendTooltip;
-
-  /// No description provided for @threadImagesMeshStarOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Images work on MeshStar only (E2E). Meshtastic and MeshCore channels carry text.'**
-  String get threadImagesMeshStarOnly;
-
-  /// No description provided for @threadSendingThumb.
-  ///
-  /// In en, this message translates to:
-  /// **'Sending {size} B thumbnail…'**
-  String threadSendingThumb(String size);
-
-  /// No description provided for @threadPickImage.
-  ///
-  /// In en, this message translates to:
-  /// **'Pick an image to send as a ~40×40 thumbnail'**
-  String get threadPickImage;
-
-  /// No description provided for @threadGalleryNote.
-  ///
-  /// In en, this message translates to:
-  /// **'(Picking from the gallery needs an online build, see app/README)'**
-  String get threadGalleryNote;
-
-  /// No description provided for @sampleSunset.
-  ///
-  /// In en, this message translates to:
-  /// **'Sunset'**
-  String get sampleSunset;
-
-  /// No description provided for @sampleMountain.
-  ///
-  /// In en, this message translates to:
-  /// **'Mountain'**
-  String get sampleMountain;
-
-  /// No description provided for @sampleHeart.
-  ///
-  /// In en, this message translates to:
-  /// **'Heart'**
-  String get sampleHeart;
-
-  /// No description provided for @sampleRobot.
-  ///
-  /// In en, this message translates to:
-  /// **'Robot'**
-  String get sampleRobot;
 
   /// No description provided for @detailsFrom.
   ///
@@ -1813,12 +1753,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{what}: {error}'**
   String logFailed(String what, String error);
-
-  /// No description provided for @logImagesMeshStarOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'images are a MeshStar feature'**
-  String get logImagesMeshStarOnly;
 
   /// No description provided for @logSendFailed.
   ///

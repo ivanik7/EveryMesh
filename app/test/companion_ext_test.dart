@@ -59,4 +59,11 @@ void main() {
     expect(Mode.fromCode(0), Mode.scan);
     expect(Mode.offered, [Mode.scan, Mode.meshCore, Mode.meshtastic]);
   });
+
+  test('legacy IMAGE frame (0x8B) is ignored, not an error', () {
+    // seq:u32, from:id, name, kind, rssi, hops, age, blob16 — or even truncated.
+    final full = Uint8List.fromList([0x8B, 1, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0xC4, 0xFF, 0, 0, 0, 0, 0, 2, 0, 0x54, 0x48]);
+    expect(Response.decode(full), isA<IgnoredResponse>());
+    expect(Response.decode(Uint8List.fromList([0x8B])), isA<IgnoredResponse>());
+  });
 }
