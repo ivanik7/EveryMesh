@@ -1062,7 +1062,7 @@ fn main() -> ! {
                                 rx_rearm_ms = v.trim().parse().unwrap_or(rx_rearm_ms);
                                 println!("rearm: {} ms after tx", rx_rearm_ms);
                             } else if let Some(v) = text.strip_prefix("rxgain ") {
-                                radio.rx_gain = if v.trim() == "boost" { 0x96 } else { 0x94 };
+                                radio.rx_gain = if v.trim() == "save" { 0x94 } else { 0x96 };
                                 let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                                 println!("rxgain: {:#04x}", radio.rx_gain);
                             } else if let Some(v) = text.strip_prefix("restore ") {

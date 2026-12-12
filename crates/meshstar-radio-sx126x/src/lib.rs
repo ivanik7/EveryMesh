@@ -122,10 +122,8 @@ pub struct Sx126x<SPI, NSS, RST, BUSY, DIO1, D> {
     pub last_err: (u16, u8, [u8; 3]),
     /// Raw 20-bit frequency error indicator of the last reception.
     pub last_fei: i32,
-    /// RX gain register value: 0x94 power saving (default) or 0x96 boosted.
-    /// Boosted gain leaves the AGC stuck after a TX or a CAD so that strong
-    /// frames (> ~-60 dBm) arrive with valid headers but corrupted payloads
-    /// (CRC errors) until RX is restarted much later (measured on Heltec V3).
+    /// RX gain register value: 0x96 boosted (default, like Meshtastic) or
+    /// 0x94 power saving.
     pub rx_gain: u8,
     /// Payload of the last CRC-failed frame (diagnostics).
     pub last_err_payload: [u8; 255],
@@ -143,7 +141,7 @@ where
     D: DelayNs,
 {
     pub fn new(spi: SPI, nss: NSS, rst: RST, busy: BUSY, dio1: DIO1, delay: D, board: BoardConfig) -> Self {
-        Self { spi, nss, rst, busy, dio1, delay, board, profile: LoRaProfile::MESHSTAR_EU868, rf_hz: 0, stats: RadioStats::default(), receiving: false, rx_active: false, preamble_seen: false, last_err: (0, 0, [0; 3]), last_fei: 0, rx_gain: 0x94, last_err_payload: [0; 255] }
+        Self { spi, nss, rst, busy, dio1, delay, board, profile: LoRaProfile::MESHSTAR_EU868, rf_hz: 0, stats: RadioStats::default(), receiving: false, rx_active: false, preamble_seen: false, last_err: (0, 0, [0; 3]), last_fei: 0, rx_gain: 0x96, last_err_payload: [0; 255] }
     }
 
     fn wait_busy(&mut self) -> Result<(), RadioError> {
@@ -168,7 +166,14 @@ where
         self.nss.set_low().map_err(|_| RadioError::Bus)?;
         let r = self.spi.write(&buf[..1 + params.len()]);
         self.nss.set_high().map_err(|_| RadioError::Bus)?;
-        r.map_err(|_| RadioError::Bus)
+        r.map_err(|_| RadioError::Bus)?;
+        // Like RadioLib: let BUSY rise, then wait for the command to be done
+        // (SetSleep keeps BUSY high until wake-up).
+        if opcode != op::SET_SLEEP {
+            self.delay.delay_us(2);
+            self.wait_busy()?;
+        }
+        Ok(())
     }
 
     /// Send a command and read `out.len()` response bytes (after the status byte).
@@ -305,15 +310,13 @@ where
     pub fn restore_rx(&mut self, profile: &LoRaProfile) -> Result<(), RadioError> {
         self.cmd(op::SET_STANDBY, &[0x00])?;
         self.receiving = false;
-        if profile.frequency_hz != self.rf_hz {
-            self.set_frequency(profile.frequency_hz)?;
-        }
         let bw = Self::bandwidth_code(profile.bandwidth_hz)?;
         let ldro = if profile.low_data_rate_optimize() { 0x01 } else { 0x00 };
         self.cmd(op::SET_MODULATION_PARAMS, &[profile.spreading_factor, bw, profile.coding_rate - 4, ldro])?;
         let sw = profile.sync_word_sx126x();
         self.write_register(reg::LORA_SYNC_WORD_MSB, (sw >> 8) as u8)?;
         self.write_register(reg::LORA_SYNC_WORD_LSB, sw as u8)?;
+        self.set_frequency(profile.frequency_hz)?;
         self.profile = *profile;
         <Self as Radio>::start_receive(self)
     }
@@ -367,24 +370,26 @@ where
     /// band changes: it takes milliseconds and upsets a CAD run right
     /// after it, and profiles a gateway hops between share the band.
     fn set_frequency(&mut self, hz: u32) -> Result<(), RadioError> {
+        // Image calibration for a new band first, then the frequency
+        // (RadioLib / Semtech order).
+        if Self::band(hz) != Self::band(self.rf_hz) {
+            let ab = match hz {
+                430_000_000..=440_000_000 => Some((0x6B, 0x6F)),
+                470_000_000..=510_000_000 => Some((0x75, 0x81)),
+                779_000_000..=787_000_000 => Some((0xC1, 0xC5)),
+                863_000_000..=870_000_000 => Some((0xD7, 0xDB)),
+                902_000_000..=928_000_000 => Some((0xE1, 0xE9)),
+                _ => None,
+            };
+            if let Some((a, b)) = ab {
+                self.cmd(op::CALIBRATE_IMAGE, &[a, b])?;
+            }
+        }
         // freq = hz * 2^25 / 32 MHz
         let f = ((hz as u64) << 25) / 32_000_000;
         self.cmd(op::SET_RF_FREQUENCY, &(f as u32).to_be_bytes())?;
-        let same_band = Self::band(hz) == Self::band(self.rf_hz);
         self.rf_hz = hz;
-        if same_band {
-            return Ok(());
-        }
-        // image calibration for the band
-        let (a, b) = match hz {
-            430_000_000..=440_000_000 => (0x6B, 0x6F),
-            470_000_000..=510_000_000 => (0x75, 0x81),
-            779_000_000..=787_000_000 => (0xC1, 0xC5),
-            863_000_000..=870_000_000 => (0xD7, 0xDB),
-            902_000_000..=928_000_000 => (0xE1, 0xE9),
-            _ => return Ok(()),
-        };
-        self.cmd(op::CALIBRATE_IMAGE, &[a, b])
+        Ok(())
     }
 
     fn band(hz: u32) -> u8 {
@@ -431,6 +436,12 @@ where
 
     fn set_packet_params(&mut self, payload_len: u8) -> Result<(), RadioError> {
         let p = self.profile;
+        // Datasheet 15.4 / RadioLib fixInvertedIQ: standard IQ needs bit 2 of
+        // 0x0736 set (cleared only for inverted IQ).
+        let iq = self.read_register(reg::IQ_POLARITY)?;
+        if iq & 0x04 == 0 {
+            self.write_register(reg::IQ_POLARITY, iq | 0x04)?;
+        }
         self.cmd(
             op::SET_PACKET_PARAMS,
             &[
@@ -461,15 +472,14 @@ where
     pub fn cad_probe_symbols(&mut self, profile: &LoRaProfile, symbols: u8) -> Result<bool, RadioError> {
         self.cmd(op::SET_STANDBY, &[0x00])?;
         self.receiving = false;
-        if profile.frequency_hz != self.rf_hz {
-            self.set_frequency(profile.frequency_hz)?;
-        }
         let bw = Self::bandwidth_code(profile.bandwidth_hz)?;
         let ldro = if profile.low_data_rate_optimize() { 0x01 } else { 0x00 };
         self.cmd(op::SET_MODULATION_PARAMS, &[profile.spreading_factor, bw, profile.coding_rate - 4, ldro])?;
         let sw = profile.sync_word_sx126x();
         self.write_register(reg::LORA_SYNC_WORD_MSB, (sw >> 8) as u8)?;
         self.write_register(reg::LORA_SYNC_WORD_LSB, sw as u8)?;
+        // Frequency after the modulation (RadioLib order).
+        self.set_frequency(profile.frequency_hz)?;
         // Thresholds from Semtech AN1200.48 (detPeak grows with SF).
         let (det_peak, det_min) = match profile.spreading_factor {
             5..=8 => (22, 10),
@@ -600,7 +610,8 @@ where
         }
         self.profile = *profile;
         self.cmd(op::SET_STANDBY, &[0x00])?;
-        self.set_frequency(profile.frequency_hz)?;
+        // RadioLib/Meshtastic order: modulation first, frequency last, so the
+        // frequency is never programmed under another profile's modulation.
         let bw = Self::bandwidth_code(profile.bandwidth_hz)?;
         let ldro = if profile.low_data_rate_optimize() { 0x01 } else { 0x00 };
         self.cmd(op::SET_MODULATION_PARAMS, &[profile.spreading_factor, bw, profile.coding_rate - 4, ldro])?;
@@ -618,6 +629,7 @@ where
         let p8b5 = self.read_register(0x08B5)?;
         self.write_register(0x08B5, p8b5 | 0x01)?;
         self.set_tx_power(profile.tx_power_dbm)?;
+        self.set_frequency(profile.frequency_hz)?;
         self.set_packet_params(255)?;
         // IRQs on DIO1: TxDone, RxDone, Timeout, CRC error, CAD done/detected,
         // plus preamble/header so a sniffing gateway can tell a real frame
@@ -898,6 +910,7 @@ mod tests {
         r.init().unwrap();
         bus.borrow_mut().reads.push_back(vec![0x00]);
         r.configure(&LoRaProfile::MESHSTAR_EU868).unwrap();
+        bus.borrow_mut().reads.push_back(vec![0x0D]); // IQ register (0x0736) read by SetPacketParams
         bus.borrow_mut().reads.push_back(irq::TX_DONE.to_be_bytes().to_vec());
         r.transmit(&[1, 2, 3, 4]).unwrap();
         let w = bus.borrow().written.clone();
