@@ -110,3 +110,18 @@ RadioConfig gets two TRAILING bytes after mt_effective_cr (optional on decode; o
 and `mc_role:u8` (MeshCore advertised node type ADV_TYPE: 1 chat/companion (default), 2 repeater, 3 room server,
 4 sensor). The role only changes what we advertise; relaying stays controlled by REPEAT (MeshCore repeat flag).
 Rust: MeshtasticRadio.ok_to_mqtt, MeshCoreRadio.role.
+
+## Position sharing (round 5)
+
+| dir | type | name | payload |
+|---|---|---|---|
+| app→node | 0x1D | GET_POSITION_CFG | → POSITION_CFG |
+| app→node | 0x1E | SET_POSITION_CFG | PositionConfig → POSITION_CFG (or ERROR: interval < 60 s, precision not 1..32) |
+| node→app | 0x95 | POSITION_CFG | PositionConfig |
+
+PositionConfig = flags:u8 (bit0 Meshtastic broadcast, bit1 MeshCore share in adverts), mt_interval_s:u32 (default 900),
+mt_precision_bits:u8 (Meshtastic position_precision; 32 exact, default 13). Defaults: both off.
+The position itself comes from the phone via the existing SET_POSITION (0x10, lat_e7/lon_e7; 0,0 clears) which the app
+already sends every 5 min while "share my position" is on. Node: Meshtastic POSITION_APP broadcast every interval
+(coordinates truncated to precision like stock, precision_bits field set) + answers POSITION_APP requests to us; MeshCore
+adverts carry lat/lon when share is on (and an advert goes out soon after the first position / when share is enabled).
