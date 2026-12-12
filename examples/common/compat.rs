@@ -88,8 +88,13 @@ const MC_ADVERT_INTERVAL_MS: u64 = 12 * 3_600_000;
 impl Compat {
     pub fn new(seed: &[u8; 32], name: &str) -> Self {
         let mut ctx = ProtocolContext::new(0, 1_700_000_000, LoRaProfile::MESHSTAR_EU868);
-        ctx.channels.push(meshcore::public_channel());
+        // Meshtastic's default channel MUST come first: the Meshtastic adapter
+        // uses the first channel when none is named (NodeInfo, NAKs), and
+        // MeshCore looks its "Public" channel up by name. With MeshCore's
+        // Public first, our NodeInfo went out under a key stock Meshtastic
+        // nodes don't have, so they never learned our node / PKI key.
         ctx.channels.push(meshtastic::default_channel_key());
+        ctx.channels.push(meshcore::public_channel());
         let meshcore_id = meshcore::local_identity_from_seed(seed, name);
         // Meshtastic node number: low 32 bits of the seed-derived address.
         let addr = meshstar_core::identity::Identity::from_seed(seed).address();
@@ -545,6 +550,7 @@ impl Compat {
                 let mut m = UnifiedMessage::text(src, IdentityRef::Broadcast(mode), mode, "");
                 m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
                 m.payload = Vec::new();
+                m.channel = Some("LongFast".into());
                 self.detector.adapter(mode).and_then(|a| a.encode(&m, &self.ctx).ok())
             }
             _ => None,
