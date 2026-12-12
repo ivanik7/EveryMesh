@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
 import 'thread_page.dart';
@@ -14,7 +15,7 @@ class NodesPage extends StatelessWidget {
     final store = context.watch<Store>();
     final nodes = store.sortedNodes;
     if (nodes.isEmpty) {
-      return const EmptyHint(Icons.hub_outlined, 'Listening…', 'Every node heard on Meshtastic and MeshCore will show here, with its network badge and how well it is protected.');
+      return EmptyHint(Icons.hub_outlined, context.l10n.nodesEmptyTitle, context.l10n.nodesEmptyBody);
     }
     return RefreshIndicator(
       onRefresh: store.refresh,
@@ -34,6 +35,7 @@ class NodeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = protoColor(n.proto);
+    final l = context.l10n;
     return ListTile(
       leading: Avatar(n.proto, photo: context.watch<Store>().avatars[n.id]),
       title: Row(children: [
@@ -41,7 +43,7 @@ class NodeTile extends StatelessWidget {
         if (n.anchor) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.anchor, size: 15)),
         if (n.sleeping) const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.bedtime, size: 15)),
       ]),
-      subtitle: Text('${n.proto.label} · ${n.id.short} · ${n.rssiDbm != 0 ? '${n.rssiDbm} dBm' : '${n.hops} hops'} · ${agoS(n.lastSeenS)} ago'),
+      subtitle: Text('${n.proto.localized(l)} · ${n.id.short} · ${n.rssiDbm != 0 ? l.dbm('${n.rssiDbm}') : l.hopsCount(n.hops)} · ${agoShort(l, n.lastSeenS)}', maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
         SignalBars(n.rssiDbm, color: c),
         const SizedBox(height: 4),
@@ -59,15 +61,16 @@ class NodeSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.read<Store>();
+    final l = context.l10n;
     final rows = <(String, String)>[
-      ('Network', n.proto.label),
-      ('Identity', n.id.canonical),
-      if (n.rssiDbm != 0) ('Signal', '${n.rssiDbm} dBm, SNR ${(n.snrQ / 4).toStringAsFixed(1)} dB'),
-      ('Hops', '${n.hops}'),
-      ('Role', n.anchor ? 'Anchor (always on, store-and-forward mailbox)' : (n.sleeping ? 'Leaf, asleep now' : 'Node')),
-      ('Security', n.proto == p.Proto.meshStar ? n.security.long : (n.security == p.Security.none ? 'No message exchanged yet' : n.security.long)),
-      ('Last heard', '${agoS(n.lastSeenS)} ago'),
-      if (n.hasPosition) ('Position', '${n.lat.toStringAsFixed(5)}, ${n.lon.toStringAsFixed(5)}'),
+      (l.rowNetwork, n.proto.localized(l)),
+      (l.rowIdentity, n.id.canonical),
+      if (n.rssiDbm != 0) (l.rowSignal, l.signalWithSnr('${n.rssiDbm}', (n.snrQ / 4).toStringAsFixed(1))),
+      (l.rowHops, '${n.hops}'),
+      (l.rowRole, n.anchor ? l.nodeRoleAnchor : (n.sleeping ? l.nodeRoleLeafAsleep : l.nodeRoleNode)),
+      (l.rowSecurity, n.proto == p.Proto.meshStar ? n.security.longLabel(l) : (n.security == p.Security.none ? l.noMessageYet : n.security.longLabel(l))),
+      (l.rowLastHeard, agoLong(l, n.lastSeenS)),
+      if (n.hasPosition) (l.rowPosition, '${n.lat.toStringAsFixed(5)}, ${n.lon.toStringAsFixed(5)}'),
     ];
     final trace = context.watch<Store>().traces[n.id];
     return SingleChildScrollView(
@@ -84,7 +87,7 @@ class NodeSheet extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SizedBox(width: 90, child: Text(k, style: Theme.of(context).textTheme.bodySmall)),
+              SizedBox(width: 110, child: Text(k, style: Theme.of(context).textTheme.bodySmall)),
               Expanded(child: SelectableText(v)),
             ]),
           ),
@@ -98,20 +101,22 @@ class NodeSheet extends StatelessWidget {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => ThreadPage(t.key)));
               },
               icon: const Icon(Icons.chat_bubble_outline),
-              label: Text(n.proto == p.Proto.meshStar ? 'Message (E2E)' : 'Message on ${n.proto.label}'),
+              label: Text(n.proto == p.Proto.meshStar ? l.messageE2e : l.messageOn(n.proto.localized(l)), overflow: TextOverflow.ellipsis),
             ),
           ),
         ]),
         if (n.proto == p.Proto.meshStar) ...[
           const SizedBox(height: 8),
           Row(children: [
-            Expanded(child: OutlinedButton.icon(onPressed: () => context.read<Store>().trace(n.id), icon: const Icon(Icons.route_outlined), label: const Text('Trace route'))),
+            Expanded(child: OutlinedButton.icon(onPressed: () => context.read<Store>().trace(n.id), icon: const Icon(Icons.route_outlined), label: Text(l.traceRoute))),
           ]),
           if (trace != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                trace.reached ? (trace.hops.isEmpty ? 'Direct, ${trace.rttMs} ms round trip' : 'me > ${trace.hops.map((h) => context.read<Store>().nodes[h]?.name ?? h.short).join(' > ')} > ${n.name}  ·  ${trace.rttMs} ms round trip') : 'No answer (no route or the node is asleep)',
+                trace.reached
+                    ? (trace.hops.isEmpty ? l.traceDirect('${trace.rttMs}') : l.traceVia([l.me, ...trace.hops.map((h) => context.read<Store>().nodes[h]?.name ?? h.short), n.name].join(' > '), '${trace.rttMs}'))
+                    : l.traceNoAnswer,
                 style: TextStyle(color: trace.reached ? kStar : Colors.orangeAccent),
               ),
             ),
@@ -119,7 +124,7 @@ class NodeSheet extends StatelessWidget {
         if (n.proto != p.Proto.meshStar)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text('Replies go out on ${n.proto.label} with its own security (${n.security.long.toLowerCase()}), never re-encrypted as MeshStar.', style: Theme.of(context).textTheme.bodySmall),
+            child: Text(l.repliesGoOut(n.proto.localized(l), n.security.longLabel(l).toLowerCase()), style: Theme.of(context).textTheme.bodySmall),
           ),
       ]),
     );

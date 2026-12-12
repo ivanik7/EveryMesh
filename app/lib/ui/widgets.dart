@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/thumb.dart' as th;
 
@@ -65,15 +66,16 @@ class SecurityChip extends StatelessWidget {
       p.Security.none => kUnknown,
       _ => const Color(0xFFFFC857),
     };
+    final l = context.l10n;
     return Tooltip(
-      message: sec.long,
+      message: sec.longLabel(l),
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: dense ? 5 : 7, vertical: dense ? 1 : 2),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: color.withValues(alpha: 0.15), border: Border.all(color: color.withValues(alpha: 0.7))),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(strong ? Icons.lock : (sec == p.Security.plain || sec == p.Security.none ? Icons.lock_open : Icons.key), size: dense ? 11 : 13, color: color),
           const SizedBox(width: 3),
-          Text(sec.short, style: TextStyle(color: color, fontSize: dense ? 10 : 11, fontWeight: FontWeight.w700)),
+          Text(sec.shortLabel(l), style: TextStyle(color: color, fontSize: dense ? 10 : 11, fontWeight: FontWeight.w700)),
         ]),
       ),
     );
@@ -96,22 +98,6 @@ class SignalBars extends StatelessWidget {
   }
 }
 
-String ago(DateTime t) {
-  final d = DateTime.now().difference(t);
-  if (d.inSeconds < 60) return '${d.inSeconds}s';
-  if (d.inMinutes < 60) return '${d.inMinutes}m';
-  if (d.inHours < 24) return '${d.inHours}h';
-  return '${d.inDays}d';
-}
-
-String agoS(int s) {
-  if (s == 0xFFFFFFFF) return 'never';
-  if (s < 60) return '${s}s';
-  if (s < 3600) return '${s ~/ 60}m';
-  if (s < 86400) return '${s ~/ 3600}h';
-  return '${s ~/ 86400}d';
-}
-
 class EmptyHint extends StatelessWidget {
   const EmptyHint(this.icon, this.title, this.subtitle, {super.key});
   final IconData icon;
@@ -123,7 +109,7 @@ class EmptyHint extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(icon, size: 56, color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)),
             const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
+            Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(subtitle, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
           ]),

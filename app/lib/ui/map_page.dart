@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../state/store.dart';
 import 'map_layers.dart';
 import 'nodes_page.dart';
@@ -47,6 +48,7 @@ class _MapPageState extends State<MapPage> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
+    final l = context.l10n;
     final me = store.myPosition;
     final located = store.nodes.values.where((n) => n.hasPosition).toList();
     final pts = _points(store);
@@ -76,7 +78,7 @@ class _MapPageState extends State<MapPage> {
         // on it (once), and the button recentres on demand.
         options: const MapOptions(initialCenter: LatLng(48, 5), initialZoom: 4, backgroundColor: Color(0xFF10233A)),
         children: [
-          const GraticuleLayer(),
+          GraticuleLayer(north: l.latNorth, south: l.latSouth),
           TileLayer(
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName: 'org.meshstar.meshstar',
@@ -114,8 +116,8 @@ class _MapPageState extends State<MapPage> {
         child: Card(
           child: SwitchListTile(
             dense: true,
-            title: const Text('Share my position'),
-            subtitle: Text(store.sharePosition ? (me == null ? 'waiting for GPS…' : 'broadcast on MeshStar every 5 min') : '${located.length} node${located.length == 1 ? '' : 's'} with a position'),
+            title: Text(l.mapSharePosition),
+            subtitle: Text(store.sharePosition ? (me == null ? l.mapWaitingGps : l.mapBroadcasting) : l.mapNodesWithPosition(located.length)),
             value: store.sharePosition,
             onChanged: (v) => store.setSharePosition(v),
           ),
@@ -125,15 +127,15 @@ class _MapPageState extends State<MapPage> {
         right: 12,
         bottom: 24,
         child: Column(children: [
-          FloatingActionButton.small(heroTag: 'zin', onPressed: () => _map.move(_map.camera.center, _map.camera.zoom + 1), child: const Icon(Icons.add)),
+          FloatingActionButton.small(heroTag: 'zin', tooltip: l.zoomIn, onPressed: () => _map.move(_map.camera.center, _map.camera.zoom + 1), child: const Icon(Icons.add)),
           const SizedBox(height: 8),
-          FloatingActionButton.small(heroTag: 'zout', onPressed: () => _map.move(_map.camera.center, _map.camera.zoom - 1), child: const Icon(Icons.remove)),
+          FloatingActionButton.small(heroTag: 'zout', tooltip: l.zoomOut, onPressed: () => _map.move(_map.camera.center, _map.camera.zoom - 1), child: const Icon(Icons.remove)),
           const SizedBox(height: 8),
-          FloatingActionButton(heroTag: 'fit', onPressed: pts.isEmpty ? null : () => _fit(store), backgroundColor: pts.isEmpty ? Colors.grey : kStar, child: const Icon(Icons.center_focus_strong)),
+          FloatingActionButton(heroTag: 'fit', tooltip: l.fitAll, onPressed: pts.isEmpty ? null : () => _fit(store), backgroundColor: pts.isEmpty ? Colors.grey : kStar, child: const Icon(Icons.center_focus_strong)),
         ]),
       ),
       if (located.isEmpty && me == null)
-        const Positioned(left: 24, right: 90, bottom: 40, child: Card(child: Padding(padding: EdgeInsets.all(12), child: Text('No positions yet. Turn on "Share my position" (needs GPS + internet for tiles), or a node appears here when it announces a position.', style: TextStyle(fontSize: 13))))),
+        Positioned(left: 24, right: 90, bottom: 40, child: Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(l.mapNoPositions, style: const TextStyle(fontSize: 13))))),
     ]);
   }
 }
