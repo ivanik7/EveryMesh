@@ -19,7 +19,21 @@ pub struct Compat {
     time_base: Option<(u32, u64)>,
     meshcore_id: meshstar_protocols::adapter::LocalProtocolIdentity,
     meshtastic_id: meshstar_protocols::adapter::LocalProtocolIdentity,
+    /// When the next periodic MeshCore advert / Meshtastic NodeInfo is due
+    /// (uptime ms; index 0 Meshtastic, 1 MeshCore).
+    next_announce: [u64; 2],
+    /// MeshCore replay rule: every advert carries a strictly greater timestamp.
+    last_advert_ts: u32,
 }
+
+/// Meshtastic NodeInfo: first 30 s after boot, then every 3 h (the
+/// Meshtastic firmware default).
+const MT_NODEINFO_FIRST_MS: u64 = 30_000;
+const MT_NODEINFO_INTERVAL_MS: u64 = 3 * 3_600_000;
+/// MeshCore flood advert: first 45 s after boot, then every 12 h (adverts
+/// flood the whole mesh, so they are kept rare).
+const MC_ADVERT_FIRST_MS: u64 = 45_000;
+const MC_ADVERT_INTERVAL_MS: u64 = 12 * 3_600_000;
 
 impl Compat {
     pub fn new(seed: &[u8; 32], name: &str) -> Self {
@@ -32,7 +46,44 @@ impl Compat {
         let num = u32::from_be_bytes([addr.0[4], addr.0[5], addr.0[6], addr.0[7]]);
         let meshtastic_id = meshstar_protocols::adapter::LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(num), display_name: String::from(name), short_name: name.chars().take(4).collect(), secret: Vec::new() };
         ctx.local = Some(meshcore_id.clone());
-        Self { mode: None, detector: Detector::with_all(None, None), ctx, seen: 0, time_base: None, meshcore_id, meshtastic_id }
+        Self { mode: None, detector: Detector::with_all(None, None), ctx, seen: 0, time_base: None, meshcore_id, meshtastic_id, next_announce: [MT_NODEINFO_FIRST_MS, MC_ADVERT_FIRST_MS], last_advert_ts: 0 }
+    }
+
+    /// Our MeshCore public key (Ed25519, derived from the identity seed).
+    pub fn meshcore_public_key(&self) -> [u8; 32] {
+        match &self.meshcore_id.id {
+            IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
+            _ => [0; 32],
+        }
+    }
+
+    /// Name announced in our MeshCore adverts.
+    pub fn meshcore_name(&self) -> &str {
+        &self.meshcore_id.display_name
+    }
+
+    /// Our Meshtastic node number.
+    pub fn meshtastic_num(&self) -> u32 {
+        match self.meshtastic_id.id {
+            IdentityRef::Meshtastic(n) => n,
+            _ => 0,
+        }
+    }
+
+    /// Long name announced in our Meshtastic NodeInfo.
+    pub fn meshtastic_long_name(&self) -> &str {
+        &self.meshtastic_id.display_name
+    }
+
+    /// Short name announced in our Meshtastic NodeInfo.
+    pub fn meshtastic_short_name(&self) -> &str {
+        &self.meshtastic_id.short_name
+    }
+
+    /// Profile the receiver parks on: the single network of a compat mode,
+    /// or Meshtastic in scan (MeshCore is CAD-probed from there).
+    pub fn home_profile(mode: Option<ProtocolId>) -> LoRaProfile {
+        Self::profile(mode.unwrap_or(ProtocolId::Meshtastic))
     }
 
     /// Change the display name used on the foreign networks.
@@ -122,16 +173,51 @@ impl Compat {
         adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e))
     }
 
-    /// Frames the adapter wants to send periodically (adverts / node info).
+    /// Periodic frames for `mode` that are due now (Meshtastic NodeInfo,
+    /// MeshCore flood advert); empty when nothing is due.
     pub fn periodic(&mut self, mode: ProtocolId, now: u64, random: [u8; 32]) -> Vec<Vec<u8>> {
+        let i = Self::announce_index(mode);
+        if now < self.next_announce[i] {
+            return Vec::new();
+        }
+        self.announce(mode, now, random)
+    }
+
+    /// Build our announcement for `mode` now (NodeInfo / advert) and restart
+    /// its periodic schedule.
+    pub fn announce(&mut self, mode: ProtocolId, now: u64, random: [u8; 32]) -> Vec<Vec<u8>> {
+        let i = Self::announce_index(mode);
+        self.next_announce[i] = now + if i == 0 { MT_NODEINFO_INTERVAL_MS } else { MC_ADVERT_INTERVAL_MS };
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
         self.ctx.profile = Self::profile(mode);
         self.select_identity(mode);
-        match self.detector.adapter_mut(mode) {
-            Some(a) => a.periodic(&self.ctx).into_iter().map(|f| f.bytes).collect(),
-            None => Vec::new(),
+        let frame = match mode {
+            ProtocolId::MeshCore => {
+                let ts = self.ctx.unix_time_s.max(self.last_advert_ts.saturating_add(1));
+                let f = meshcore::MeshCoreAdapter::new().build_advert(&self.ctx, ts, None, false);
+                if f.is_ok() {
+                    self.last_advert_ts = ts;
+                }
+                f.ok()
+            }
+            ProtocolId::Meshtastic => {
+                let src = self.meshtastic_id.id.clone();
+                let mut m = UnifiedMessage::text(src, IdentityRef::Broadcast(mode), mode, "");
+                m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
+                m.payload = Vec::new();
+                self.detector.adapter(mode).and_then(|a| a.encode(&m, &self.ctx).ok())
+            }
+            _ => None,
+        };
+        frame.map(|f| alloc::vec![f.bytes]).unwrap_or_default()
+    }
+
+    fn announce_index(mode: ProtocolId) -> usize {
+        match mode {
+            ProtocolId::MeshCore => 1,
+            _ => 0,
         }
     }
 }
