@@ -117,6 +117,13 @@ pub struct Sx126x<SPI, NSS, RST, BUSY, DIO1, D> {
     receiving: bool,
     /// A valid LoRa header was seen and the frame has not finished yet.
     rx_active: bool,
+    /// Diagnostics of the last failed reception: IRQ flags, buffer length,
+    /// packet status (raw).
+    pub last_err: (u16, u8, [u8; 3]),
+    /// Raw 20-bit frequency error indicator of the last reception.
+    pub last_fei: i32,
+    /// Payload of the last CRC-failed frame (diagnostics).
+    pub last_err_payload: [u8; 255],
     /// A preamble was detected since the last `start_receive` (sticky).
     preamble_seen: bool,
 }
@@ -131,7 +138,7 @@ where
     D: DelayNs,
 {
     pub fn new(spi: SPI, nss: NSS, rst: RST, busy: BUSY, dio1: DIO1, delay: D, board: BoardConfig) -> Self {
-        Self { spi, nss, rst, busy, dio1, delay, board, profile: LoRaProfile::MESHSTAR_EU868, rf_hz: 0, stats: RadioStats::default(), receiving: false, rx_active: false, preamble_seen: false }
+        Self { spi, nss, rst, busy, dio1, delay, board, profile: LoRaProfile::MESHSTAR_EU868, rf_hz: 0, stats: RadioStats::default(), receiving: false, rx_active: false, preamble_seen: false, last_err: (0, 0, [0; 3]), last_fei: 0, last_err_payload: [0; 255] }
     }
 
     fn wait_busy(&mut self) -> Result<(), RadioError> {
@@ -179,6 +186,25 @@ where
         self.cmd(op::WRITE_REGISTER, &[(addr >> 8) as u8, addr as u8, value])
     }
 
+    /// FreqError registers 0x076B..0x076D (20-bit two's complement).
+    fn read_fei(&mut self) -> i32 {
+        let a = self.read_register(0x076B).unwrap_or(0) as u32;
+        let b = self.read_register(0x076C).unwrap_or(0) as u32;
+        let c = self.read_register(0x076D).unwrap_or(0) as u32;
+        let raw = ((a & 0x0F) << 16) | (b << 8) | c;
+        if raw & 0x8_0000 != 0 { raw as i32 - 0x10_0000 } else { raw as i32 }
+    }
+
+    /// Diagnostic register snapshot: (addr, value).
+    pub fn dump_regs(&mut self) -> [(u16, u8); 10] {
+        let addrs = [0x0740u16, 0x0741, 0x0889, 0x08AC, 0x0736, 0x08E7, 0x08D8, 0x08B5, 0x0911, 0x0920];
+        let mut out = [(0u16, 0u8); 10];
+        for (i, a) in addrs.iter().enumerate() {
+            out[i] = (*a, self.read_register(*a).unwrap_or(0xEE));
+        }
+        out
+    }
+
     fn read_register(&mut self, addr: u16) -> Result<u8, RadioError> {
         let mut v = [0u8];
         self.cmd_read(op::READ_REGISTER, &[(addr >> 8) as u8, addr as u8], &mut v)?;
@@ -219,6 +245,39 @@ where
     /// Change the board configuration (takes effect at the next `init`).
     pub fn set_board(&mut self, board: BoardConfig) {
         self.board = board;
+    }
+
+    /// Reset the receiver AGC like Meshtastic's `SX126xInterface::resetAGC`
+    /// (warm sleep, Calibrate(0x7F), image calibration, full profile incl.
+    /// boosted gain and the 0x8B5 patch, which calibration clears).
+    pub fn reset_agc(&mut self) -> Result<(), RadioError> {
+        self.receiving = false;
+        self.rx_active = false;
+        self.preamble_seen = false;
+        self.cmd(op::SET_SLEEP, &[0x04])?;
+        self.delay.delay_us(800);
+        self.nss.set_low().map_err(|_| RadioError::Bus)?;
+        self.delay.delay_us(200);
+        self.nss.set_high().map_err(|_| RadioError::Bus)?;
+        self.wait_busy()?;
+        self.cmd(op::SET_STANDBY, &[0x00])?;
+        self.cmd(op::CALIBRATE, &[0x7F])?;
+        self.delay.delay_ms(5);
+        self.wait_busy()?;
+        if self.board.dio2_rf_switch {
+            self.cmd(op::SET_DIO2_AS_RF_SWITCH_CTRL, &[0x01])?;
+        }
+        self.rf_hz = 0;
+        let p = self.profile;
+        <Self as Radio>::configure(self, &p)?;
+        <Self as Radio>::start_receive(self)
+    }
+
+    /// Hardware reset + init again (forces image calibration).
+    pub fn reinit(&mut self) -> Result<(), RadioError> {
+        self.rf_hz = 0;
+        self.receiving = false;
+        self.init()
     }
 
     /// Hardware reset and basic initialisation. Call once.
@@ -489,14 +548,19 @@ where
         let bw = Self::bandwidth_code(profile.bandwidth_hz)?;
         let ldro = if profile.low_data_rate_optimize() { 0x01 } else { 0x00 };
         self.cmd(op::SET_MODULATION_PARAMS, &[profile.spreading_factor, bw, profile.coding_rate - 4, ldro])?;
-        // TX modulation quality workaround (datasheet 15.1): bit 2 set for BW500, cleared otherwise
+        // Datasheet 15.1 (RadioLib fixSensitivity): bit 2 of 0x0889 must be
+        // CLEARED for BW500 and SET for every other bandwidth (was inverted).
         let tm = self.read_register(reg::TX_MODULATION)?;
-        let tm = if profile.bandwidth_hz == 500_000 { tm | 0x04 } else { tm & !0x04 };
+        let tm = if profile.bandwidth_hz == 500_000 { tm & !0x04 } else { tm | 0x04 };
         self.write_register(reg::TX_MODULATION, tm)?;
         let sw = profile.sync_word_sx126x();
         self.write_register(reg::LORA_SYNC_WORD_MSB, (sw >> 8) as u8)?;
         self.write_register(reg::LORA_SYNC_WORD_LSB, sw as u8)?;
         self.write_register(reg::RX_GAIN, 0x96)?; // boosted gain
+        // Undocumented Semtech/Heltec RX sensitivity patch (Meshtastic
+        // SX126xInterface::init): set bit 0 of register 0x08B5.
+        let p8b5 = self.read_register(0x08B5)?;
+        self.write_register(0x08B5, p8b5 | 0x01)?;
         self.set_tx_power(profile.tx_power_dbm)?;
         self.set_packet_params(255)?;
         // IRQs on DIO1: TxDone, RxDone, Timeout, CRC error, CAD done/detected,
@@ -575,6 +639,17 @@ where
         }
         let s = self.irq_status()?;
         if s & (irq::CRC_ERR | irq::HEADER_ERR | irq::TIMEOUT) != 0 {
+            let mut st = [0u8; 2];
+            let mut ps = [0u8; 3];
+            let _ = self.cmd_read(op::GET_RX_BUFFER_STATUS, &[], &mut st);
+            let _ = self.cmd_read(op::GET_PACKET_STATUS, &[], &mut ps);
+            self.last_err = (s, st[0], ps);
+            self.last_fei = self.read_fei();
+            let n = st[0] as usize;
+            let mut tmp = [0u8; 255];
+            if n > 0 && self.read_buffer(st[1], &mut tmp[..n]).is_ok() {
+                self.last_err_payload = tmp;
+            }
             self.clear_irq(0xFFFF)?;
             self.rx_active = false;
             self.stats.rx_crc_errors += 1;
@@ -608,6 +683,7 @@ where
         self.cmd_read(op::GET_PACKET_STATUS, &[], &mut ps)?;
         let rssi = -(ps[0] as i16) / 2;
         let snr = (ps[1] as i8) as f32 / 4.0;
+        self.last_fei = self.read_fei();
         self.clear_irq(0xFFFF)?;
         self.stats.rx_frames += 1;
         self.stats.rx_airtime_ms += self.profile.airtime_ms(len) as u64;
