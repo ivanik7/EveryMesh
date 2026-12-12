@@ -72,6 +72,10 @@ pub struct Compat {
     /// (unix seconds, uptime ms) when the app last set the time.
     time_base: Option<(u32, u64)>,
     meshcore_id: meshstar_protocols::adapter::LocalProtocolIdentity,
+    /// The node seed (second MeshCore identity derivation).
+    seed: [u8; 32],
+    /// MeshCore repeater identity ("second device"), when enabled.
+    mc_repeater_id: Option<meshstar_protocols::adapter::LocalProtocolIdentity>,
     meshtastic_id: meshstar_protocols::adapter::LocalProtocolIdentity,
     /// When the next periodic MeshCore advert / Meshtastic NodeInfo is due
     /// (uptime ms; index 0 Meshtastic, 1 MeshCore).
@@ -126,7 +130,7 @@ pub fn default_radio() -> RadioConfig {
     let public = meshcore::public_channel();
     let mut c = RadioConfig {
         meshtastic: MeshtasticRadio { region: 3, use_preset: true, preset: 0, bandwidth_hz: 250_000, spreading_factor: 11, coding_rate: 0, channel_num: 0, override_freq_khz: 0, tx_power_dbm: 0, hop_limit: 3, channel_name: String::new(), psk: alloc::vec![1], ok_to_mqtt: false },
-        meshcore: MeshCoreRadio { freq_khz: mc.frequency_hz / 1000, bandwidth_hz: mc.bandwidth_hz, spreading_factor: mc.spreading_factor, coding_rate: mc.coding_rate, tx_power_dbm: mc.tx_power_dbm, channels: alloc::vec![MeshCoreChannel { name: public.name, secret: public.key }], role: meshcore::identity::node_type::CHAT },
+        meshcore: MeshCoreRadio { freq_khz: mc.frequency_hz / 1000, bandwidth_hz: mc.bandwidth_hz, spreading_factor: mc.spreading_factor, coding_rate: mc.coding_rate, tx_power_dbm: mc.tx_power_dbm, channels: alloc::vec![MeshCoreChannel { name: public.name, secret: public.key }], role: meshcore::identity::node_type::CHAT, repeater: false, repeater_name: String::new(), repeater_id: None, repeater_public_key: Vec::new() },
         mt_effective_freq_khz: 0,
         mt_effective_bandwidth_hz: 0,
         mt_effective_sf: 0,
@@ -155,6 +159,36 @@ pub fn mt_effective(m: &MeshtasticRadio) -> Option<meshtastic::profiles::Effecti
     meshtastic::profiles::apply_modem_config(&modem_config(m), &mt_channel_name(m))
 }
 
+/// Second MeshCore identity for the repeater: key = SHA-256("meshcore-repeater"
+/// | seed | n) for the first n whose public key starts with `want` (when
+/// given) and differs from the client's first byte and 00/FF.
+fn derive_repeater_identity(seed: &[u8; 32], name: &str, want: Option<u8>, client_first: u8) -> Option<(meshstar_protocols::adapter::LocalProtocolIdentity, [u8; 32])> {
+    use sha2::Digest;
+    if want == Some(client_first) {
+        return None;
+    }
+    for n in 0u32..20_000 {
+        let mut h = sha2::Sha256::new();
+        h.update(b"meshcore-repeater");
+        h.update(seed);
+        h.update(n.to_le_bytes());
+        let sk: [u8; 32] = h.finalize().into();
+        let id = meshcore::local_identity_from_seed(&sk, name);
+        let pk = match &id.id {
+            IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
+            _ => return None,
+        };
+        let ok = match want {
+            Some(w) => pk[0] == w,
+            None => pk[0] != client_first && pk[0] != 0x00 && pk[0] != 0xFF,
+        };
+        if ok {
+            return Some((id, pk));
+        }
+    }
+    None
+}
+
 /// Fill the `mt_effective_*` fields.
 pub fn fill_effective(c: &mut RadioConfig) {
     if let Some(e) = mt_effective(&c.meshtastic) {
@@ -173,6 +207,15 @@ fn freq_ok(khz: u32) -> bool {
 pub fn validate_radio(c: &RadioConfig) -> Result<(), String> {
     use meshtastic::profiles::SX1262_BANDWIDTHS_HZ;
     let m = &c.meshtastic;
+    if c.meshcore.repeater {
+        let n = c.meshcore.repeater_name.len();
+        if n == 0 || n > 31 {
+            return Err(String::from("MeshCore repeater name: 1..31 bytes"));
+        }
+        if matches!(c.meshcore.repeater_id, Some(0x00) | Some(0xFF)) {
+            return Err(String::from("MeshCore repeater id 00 / FF is reserved"));
+        }
+    }
     if !(1..=4).contains(&c.meshcore.role) {
         return Err(alloc::format!("MeshCore role {} not supported (1 chat, 2 repeater, 3 room server, 4 sensor)", c.meshcore.role));
     }
@@ -308,6 +351,8 @@ impl Compat {
             last_advert_ts: 0,
             mt_router: meshtastic::router::Router::new(num, 64),
             mc_router: meshcore::router::Router::new(&mc_pk, 128),
+            seed: *seed,
+            mc_repeater_id: None,
             relays_queued: 0,
             acks_queued: 0,
             duplicates: 0,
@@ -338,6 +383,21 @@ impl Compat {
         self.mt_duty_percent = duty;
         self.mt_channel = mt_channel_name(&c.meshtastic);
         self.ctx.ok_to_mqtt = c.meshtastic.ok_to_mqtt;
+        // MeshCore repeater "second device": own key (from the seed, searched
+        // for the wanted first byte), relaying under its hash.
+        let client_pk = self.meshcore_public_key();
+        self.mc_repeater_id = None;
+        c.meshcore.repeater_public_key = Vec::new();
+        if c.meshcore.repeater {
+            if let Some((id, pk)) = derive_repeater_identity(&self.seed, &c.meshcore.repeater_name, c.meshcore.repeater_id, client_pk[0]) {
+                c.meshcore.repeater_public_key = pk.to_vec();
+                self.mc_router.self_hash = [pk[0], pk[1], pk[2]];
+                self.mc_repeater_id = Some(id);
+            }
+        }
+        if self.mc_repeater_id.is_none() {
+            self.mc_router.self_hash = [client_pk[0], client_pk[1], client_pk[2]];
+        }
         // Meshtastic's primary channel MUST come first: the Meshtastic adapter
         // uses the first channel when none is named (NodeInfo, NAKs). With
         // MeshCore's Public first, our NodeInfo went out under a key stock
@@ -1031,7 +1091,25 @@ impl Compat {
             }
             _ => None,
         };
-        let frames: Vec<Vec<u8>> = frame.map(|f| alloc::vec![f.bytes]).unwrap_or_default();
+        let mut frames: Vec<Vec<u8>> = frame.map(|f| alloc::vec![f.bytes]).unwrap_or_default();
+        // The repeater "second device" adverts too (own key, ADV_TYPE_REPEATER).
+        if mode == ProtocolId::MeshCore {
+            if let Some(rid) = self.mc_repeater_id.clone() {
+                let saved = self.ctx.local.replace(rid);
+                let mut a = meshcore::MeshCoreAdapter::new();
+                a.node_type = meshcore::identity::node_type::REPEATER;
+                if self.pos_cfg.mc_share {
+                    if let Some((lat, lon, _)) = self.my_pos {
+                        a.location_e6 = Some((lat / 10, lon / 10));
+                    }
+                }
+                match a.build_advert(&self.ctx, self.last_advert_ts, None, false) {
+                    Ok(f) => frames.push(f.bytes),
+                    Err(e) => esp_println::println!("[MeshCore] repeater advert build failed: {}", e),
+                }
+                self.ctx.local = saved;
+            }
+        }
         for f in frames.iter() {
             self.remember_sent(mode, f, now);
         }
