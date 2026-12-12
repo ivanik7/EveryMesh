@@ -286,7 +286,7 @@ impl<'d> Wifi<'d> {
                 }
                 self.ip = Some(a);
                 self.failures = 0;
-                esp_println::println!("wifi: connected, http://{}.{}.{}.{}/", a[0], a[1], a[2], a[3]);
+                println!("wifi: connected, http://{}.{}.{}.{}/", a[0], a[1], a[2], a[3]);
             }
             Some(dhcpv4::Event::Deconfigured) => {
                 self.ip = None;
