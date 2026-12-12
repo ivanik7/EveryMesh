@@ -1,0 +1,58 @@
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "a14a995dff8e861a3e4a20bfc45cf2ef82d18f13",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 78,
+          "output_tokens": 24432,
+          "cache_read_tokens": 15178257,
+          "cache_write_5m_tokens": 31617,
+          "cache_write_1h_tokens": 26829,
+          "assistant_messages": 36,
+          "turns": 0,
+          "ai_wall_ms": 115283,
+          "first_ts": "2026-12-12T22:43:00.022Z",
+          "last_ts": "2026-12-12T22:53:54.558Z",
+          "session_total_output_tokens": 4463841
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 18,
+          "result_chars": 17946,
+          "result_input_tokens": 36,
+          "result_cache_write_5m_tokens": 16882,
+          "result_cache_write_1h_tokens": 6651,
+          "call_output_tokens": 10195
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 3357
+        }
+      ],
+      "overridden_lines": 0
+    }
+  },
+  "merge_usage": "own",
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
