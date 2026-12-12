@@ -28,21 +28,20 @@ enum Proto {
   static Proto fromCode(int v) => Proto.values.firstWhere((p) => p.code == v, orElse: () => Proto.unknown);
 }
 
+/// Message protection. User-visible labels live in `l10n/l10n.dart`.
 enum Security {
-  none(0, '--', 'No session yet', false),
-  e2e(1, 'E2E', 'MeshStar E2E · Noise XX, forward secrecy', true),
-  envelope(2, 'ENV', 'MeshStar sealed envelope (Noise X)', true),
-  group(3, 'GRP', 'MeshStar network group key', false),
-  channel(4, 'CH', 'Shared channel key only (anyone with the key reads it)', false),
-  direct(5, 'DM', 'Direct message, per-node keys', true),
-  bridged(6, 'BR', 'Crossed a compatibility gateway', false),
-  plain(7, 'TXT', 'PLAINTEXT on the air', false),
-  opaque(8, '?', 'Encrypted, we have no key', false);
+  none(0, false),
+  e2e(1, true),
+  envelope(2, true),
+  group(3, false),
+  channel(4, false),
+  direct(5, true),
+  bridged(6, false),
+  plain(7, false),
+  opaque(8, false);
 
-  const Security(this.code, this.short, this.long, this.strong);
+  const Security(this.code, this.strong);
   final int code;
-  final String short;
-  final String long;
   /// Whether the message is protected end to end with per-node keys.
   final bool strong;
 
@@ -50,15 +49,14 @@ enum Security {
 }
 
 /// Radio mode. MeshStar native (wire value 0) is gone: the firmware treats
-/// 0 as scan, and so does the decoder.
+/// 0 as scan, and so does the decoder. Labels live in `l10n/l10n.dart`.
 enum Mode {
-  meshCore(1, 'MeshCore only'),
-  meshtastic(2, 'Meshtastic only'),
-  scan(3, 'Scan (both)');
+  meshCore(1),
+  meshtastic(2),
+  scan(3);
 
-  const Mode(this.code, this.label);
+  const Mode(this.code);
   final int code;
-  final String label;
 
   /// Modes offered in the UI, in display order.
   static const offered = [Mode.scan, Mode.meshCore, Mode.meshtastic];
@@ -131,8 +129,6 @@ class NodeInfo {
   final String firmware;
   final int frequencyHz, bandwidthHz, spreadingFactor, codingRate, txPowerDbm, capabilities;
 
-  String get roleName => const ['NORMAL', 'LEAF', 'ANCHOR'].elementAtOrNull(role) ?? 'role $role';
-  String get radio => '${(frequencyHz / 1e6).toStringAsFixed(3)} MHz · BW${bandwidthHz ~/ 1000} · SF$spreadingFactor · CR4/$codingRate · $txPowerDbm dBm';
 }
 
 class NodeEntry {
@@ -223,8 +219,10 @@ class Settings {
   int role, profile, txPowerDbm, beaconIntervalS;
   Mode mode;
 
-  static const roles = ['NORMAL', 'LEAF', 'ANCHOR'];
-  static const profiles = ['EU868 (SF8, 125 kHz)', 'EU868 long range (SF10)', 'EU868 fast (SF7, 250 kHz)', 'US915 (SF8, 125 kHz)'];
+  /// Wire values: role 0 normal, 1 leaf, 2 anchor; profile 0 EU868,
+  /// 1 EU868 long, 2 EU868 fast, 3 US915 (labels in `l10n/l10n.dart`).
+  static const roleCount = 3;
+  static const profileCount = 4;
 
   Settings copy() => Settings(name: name, role: role, profile: profile, txPowerDbm: txPowerDbm, mode: mode, beaconIntervalS: beaconIntervalS);
 }
@@ -249,18 +247,7 @@ class _W {
     _b.add(n);
     _b.addAll(b.sublist(0, n));
   }
-  void str(String s) {
-    var enc = utf8.encode(s);
-    if (enc.length > 255) {
-      // Cut on a character boundary.
-      var n = 255;
-      while (n > 0 && (enc[n] & 0xC0) == 0x80) {
-        n--;
-      }
-      enc = enc.sublist(0, n);
-    }
-    bytes(enc);
-  }
+  void str(String s) => bytes(utf8Clip(s, 255));
   void id(NodeId id) {
     u8(id.proto.code);
     bytes(id.bytes);
@@ -649,14 +636,13 @@ class IdentitiesResponse extends Response {
 }
 
 enum WifiState {
-  off(0, 'Off'),
-  connecting(1, 'Connecting'),
-  connected(2, 'Connected'),
-  failed(3, 'Failed');
+  off(0),
+  connecting(1),
+  connected(2),
+  failed(3);
 
-  const WifiState(this.code, this.label);
+  const WifiState(this.code);
   final int code;
-  final String label;
   static WifiState fromCode(int v) => WifiState.values.firstWhere((s) => s.code == v, orElse: () => WifiState.failed);
 }
 
@@ -715,4 +701,19 @@ class Framer {
   }
 }
 
-String errorText(int code) => const {1: 'bad frame', 2: 'unknown request', 3: 'no route', 4: 'queue full', 5: 'unsupported', 6: 'busy', 10: 'no ack', 11: 'no session', 12: 'no key', 13: 'too large', 14: 'rejected'}[code] ?? 'error $code';
+/// UTF-8 bytes of [s], at most [maxBytes], cut on a character boundary so a
+/// multi-byte character (Cyrillic is 2 bytes, emoji 4) is never split.
+Uint8List utf8Clip(String s, int maxBytes) {
+  final enc = utf8.encode(s);
+  if (enc.length <= maxBytes) return enc;
+  var n = maxBytes;
+  // enc[n] is the first byte left out: while it is a continuation byte
+  // (10xxxxxx) the character it belongs to started before the cut.
+  while (n > 0 && (enc[n] & 0xC0) == 0x80) {
+    n--;
+  }
+  return Uint8List.sublistView(enc, 0, n);
+}
+
+/// [s] shortened to at most [maxBytes] of UTF-8, on a character boundary.
+String utf8ClipString(String s, int maxBytes) => utf8.decode(utf8Clip(s, maxBytes));

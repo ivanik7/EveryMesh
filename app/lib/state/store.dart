@@ -5,11 +5,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ble/link.dart';
+import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/share_links.dart' as sl;
 
@@ -68,6 +70,9 @@ class Store extends ChangeNotifier {
 
   final BleLink link;
   StreamSubscription? _sub;
+  /// Strings for texts the store writes itself (previews, notifications,
+  /// event log). The app sets this to the active UI language.
+  AppLocalizations l10n = lookupAppLocalizations(const Locale('en'));
   p.NodeInfo? info;
   p.Status? status;
   p.Settings? settings;
@@ -204,7 +209,7 @@ class Store extends ChangeNotifier {
   Future<void> _notify(Thread t, ChatMessage m) async {
     if (!_notificationsReady || inForeground) return;
     try {
-      const details = NotificationDetails(android: AndroidNotificationDetails('messages', 'Messages', channelDescription: 'Incoming mesh messages', importance: Importance.high, priority: Priority.high));
+      final details = NotificationDetails(android: AndroidNotificationDetails('messages', l10n.notifChannelName, channelDescription: l10n.notifChannelDesc, importance: Importance.high, priority: Priority.high));
       await _notifications.show(m.seq ?? DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF, '${t.title} · ${t.proto.label}', t.channel != null ? '${m.fromName}: ${m.text}' : m.text, details);
     } catch (e) {
       debugPrint('notify: $e');
@@ -235,7 +240,7 @@ class Store extends ChangeNotifier {
       var perm = await Geolocator.checkPermission();
       if (perm == LocationPermission.denied) perm = await Geolocator.requestPermission();
       if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
-        log.add('position: permission denied');
+        log.add(l10n.logPositionDenied);
         sharePosition = false;
         notifyListeners();
         return;
@@ -249,7 +254,7 @@ class Store extends ChangeNotifier {
       _posTimer = Timer.periodic(const Duration(minutes: 5), (_) => _pushPosition());
       Future.delayed(const Duration(seconds: 5), _pushPosition);
     } catch (e) {
-      log.add('position: $e');
+      log.add(l10n.logFailed('position', '$e'));
       notifyListeners();
     }
   }
@@ -277,7 +282,7 @@ class Store extends ChangeNotifier {
     messages.add(cm);
     t.unread += 1;
     t.last = at;
-    t.preview = '📷 image';
+    t.preview = l10n.previewImage;
     if (r.ageS < 120) _notify(t, cm);
     _save();
     notifyListeners();
@@ -293,20 +298,20 @@ class Store extends ChangeNotifier {
   Future<void> sendImage(Thread t, Uint8List thumb) async {
     final target = t.target ?? p.NodeId.broadcast(t.proto);
     if (target.proto != p.Proto.meshStar) {
-      log.add('images are a MeshStar feature');
+      log.add(l10n.logImagesMeshStarOnly);
       notifyListeners();
       return;
     }
     final m = ChatMessage(thread: t.key, text: '', mine: true, at: DateTime.now(), security: target.isBroadcast ? p.Security.group : p.Security.e2e)..image = thumb;
     messages.add(m);
     t.last = m.at;
-    t.preview = 'you: 📷 image';
+    t.preview = l10n.previewYou(l10n.previewImage);
     notifyListeners();
     try {
       await link.send(p.SendImage(target, thumb, reliability: target.isBroadcast ? 0 : 1));
     } catch (e) {
       m.delivery = p.Delivery.failed;
-      log.add('image: $e');
+      log.add(l10n.logFailed('image', '$e'));
     }
     _save();
   }
@@ -318,7 +323,7 @@ class Store extends ChangeNotifier {
     try {
       await link.send(p.SetProfilePhoto(thumb));
     } catch (e) {
-      log.add('profile: $e');
+      log.add(l10n.logFailed('profile', '$e'));
     }
     notifyListeners();
   }
@@ -327,10 +332,10 @@ class Store extends ChangeNotifier {
     try {
       traces.remove(to);
       await link.send(p.Trace(to));
-      log.add('trace to ${to.short} started');
+      log.add(l10n.logTraceStarted(to.short));
       notifyListeners();
     } catch (e) {
-      log.add('trace: $e');
+      log.add(l10n.logFailed('trace', '$e'));
       notifyListeners();
     }
   }
@@ -378,7 +383,7 @@ class Store extends ChangeNotifier {
         _onImage(r);
       case p.TraceResponse():
         traces[r.to] = r;
-        log.add(r.reached ? 'trace ${r.to.short}: ${r.hops.isEmpty ? 'direct' : r.hops.map((h) => h.short).join(' > ')} (${r.rttMs} ms)' : 'trace ${r.to.short}: no answer');
+        log.add(r.reached ? l10n.logTraceResult(r.to.short, r.hops.isEmpty ? l10n.logTraceDirect : r.hops.map((h) => h.short).join(' > '), '${r.rttMs}') : l10n.logTraceNoAnswer(r.to.short));
       case p.StatusResponse(:final status):
         this.status = status;
       case p.NodeResponse(:final node):
@@ -425,7 +430,7 @@ class Store extends ChangeNotifier {
           refresh();
         }
       case p.ErrorResponse(:final code, :final text):
-        log.add('error ${p.errorText(code)}: $text');
+        log.add(l10n.logNodeError(errorText(l10n, code), text));
       case p.Pong():
         break;
     }
@@ -433,12 +438,12 @@ class Store extends ChangeNotifier {
   }
 
   String _eventText(p.Event e) => switch (e) {
-        p.NeighborUp(:final id) => 'neighbour up ${id.short}',
-        p.NeighborDown(:final id) => 'neighbour down ${id.short}',
-        p.SessionEstablished(:final id) => 'E2E session with ${id.short}',
-        p.RouteFound(:final dst, :final hops) => 'route to ${dst.short}: $hops hops',
-        p.RouteLost(:final id) => 'route lost ${id.short}',
-        p.ModeChanged(:final mode) => 'mode: ${mode.label}',
+        p.NeighborUp(:final id) => l10n.evNeighborUp(id.short),
+        p.NeighborDown(:final id) => l10n.evNeighborDown(id.short),
+        p.SessionEstablished(:final id) => l10n.evSession(id.short),
+        p.RouteFound(:final dst, :final hops) => l10n.evRouteFound(dst.short, l10n.hopsCount(hops)),
+        p.RouteLost(:final id) => l10n.evRouteLost(id.short),
+        p.ModeChanged(:final mode) => l10n.evMode(mode.localized(l10n)),
       };
 
   /// Thread key for an incoming message: channel threads per network, direct
@@ -482,13 +487,13 @@ class Store extends ChangeNotifier {
     final m = ChatMessage(thread: t.key, text: text, mine: true, at: DateTime.now(), security: target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel));
     messages.add(m);
     t.last = m.at;
-    t.preview = 'you: $text';
+    t.preview = l10n.previewYou(text);
     notifyListeners();
     try {
       await link.send(p.SendText(target, text, reliability: target.isBroadcast ? 0 : 1));
     } catch (e) {
       m.delivery = p.Delivery.failed;
-      log.add('send failed: $e');
+      log.add(l10n.logSendFailed('$e'));
       notifyListeners();
     }
     _save();
@@ -506,7 +511,7 @@ class Store extends ChangeNotifier {
     try {
       await link.send(p.SetMode(m));
     } catch (e) {
-      log.add('mode: $e');
+      log.add(l10n.logFailed('mode', '$e'));
       notifyListeners();
     }
   }
@@ -517,7 +522,7 @@ class Store extends ChangeNotifier {
       await Future.delayed(const Duration(milliseconds: 300));
       await link.send(p.GetInfo());
     } catch (e) {
-      log.add('name: $e');
+      log.add(l10n.logFailed('name', '$e'));
       notifyListeners();
     }
   }
@@ -528,10 +533,10 @@ class Store extends ChangeNotifier {
     try {
       await link.send(p.SetSettings(s));
       settings = s;
-      log.add('settings saved, node restarting');
+      log.add(l10n.logSettingsSaved);
       notifyListeners();
     } catch (e) {
-      log.add('settings: $e');
+      log.add(l10n.logFailed('settings', '$e'));
       notifyListeners();
     }
   }
@@ -542,7 +547,7 @@ class Store extends ChangeNotifier {
     try {
       await link.send(p.GetIdentities());
     } catch (e) {
-      log.add('identities: $e');
+      log.add(l10n.logFailed('identities', '$e'));
       notifyListeners();
     }
   }
@@ -551,7 +556,7 @@ class Store extends ChangeNotifier {
     try {
       await link.send(p.GetWifi());
     } catch (e) {
-      log.add('wifi: $e');
+      log.add(l10n.logFailed('wifi', '$e'));
       notifyListeners();
     }
   }
@@ -559,7 +564,7 @@ class Store extends ChangeNotifier {
   /// Save Wi-Fi credentials on the node; empty [ssid] turns Wi-Fi off.
   Future<void> setWifi(String ssid, String password) async {
     await link.send(p.SetWifi(ssid, password));
-    log.add(ssid.isEmpty ? 'wifi: off' : 'wifi: connecting to $ssid');
+    log.add(ssid.isEmpty ? l10n.logWifiOff : l10n.logWifiConnecting(ssid));
     notifyListeners();
   }
 

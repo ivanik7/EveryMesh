@@ -1,0 +1,865 @@
+{
+  "@@locale": "en",
+  "appTitle": "MeshStar",
+  "cancel": "Cancel",
+  "save": "Save",
+  "ok": "OK",
+  "add": "Add",
+  "copy": "Copy",
+  "share": "Share",
+  "delete": "Delete",
+  "refresh": "Refresh",
+  "linkCopied": "Link copied",
+  "noName": "(no name)",
+  "failedWithError": "Failed: {error}",
+  "@failedWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "notConnected": "Not connected to the node.",
+  "me": "me",
+  "@me": {
+    "description": "The user themself, e.g. in a route \"me > relay > node\""
+  },
+  "tabChats": "Chats",
+  "tabNodes": "Nodes",
+  "tabMap": "Map",
+  "tabNetworks": "Networks",
+  "tabDevice": "Device",
+  "linkStateOff": "off",
+  "linkStateScanning": "scanning",
+  "linkStateConnecting": "connecting",
+  "linkStateConnected": "connected",
+  "linkStateReconnecting": "reconnecting",
+  "linkErrUnsupported": "Bluetooth is not supported on this phone.",
+  "linkErrLocationOff": "Turn on Location: Android requires it to scan for Bluetooth devices (the app does not use your location).",
+  "linkErrBluetoothOff": "Turn on Bluetooth to find your node.",
+  "linkErrScan": "Could not scan: {detail}",
+  "@linkErrScan": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "linkErrConnect": "Could not connect to the node. Is it powered and in range?",
+  "connectTagline": "One mesh client. Three networks.",
+  "connectScanning": "Scanning…",
+  "connectScan": "Scan for nodes",
+  "openSettings": "Open settings",
+  "tryAgain": "Try again",
+  "connectReconnecting": "Reconnecting to your node…",
+  "connectConnecting": "Connecting…",
+  "connectStop": "Stop",
+  "connectEmptyTitle": "No MeshStar nodes yet",
+  "connectEmptyBody": "Power the node: it advertises as MS-xxxx.\nMake sure Bluetooth and location are on.",
+  "language": "Language",
+  "languageSystem": "System",
+  "languageRussian": "Русский",
+  "languageEnglish": "English",
+  "chatsEmptyTitle": "No conversations yet",
+  "chatsEmptyBody": "Messages from MeshCore and Meshtastic land here. Start one from a node or a contact, or open a channel with +.",
+  "newChatTooltip": "New chat",
+  "chatsLongFastSubtitle": "Meshtastic default channel (shared key)",
+  "chatsPublicSubtitle": "MeshCore public channel (shared key)",
+  "contacts": "Contacts",
+  "chatsContactsSubtitle": "{count} saved · scan a QR or paste a link",
+  "@chatsContactsSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "myQrCode": "My QR code",
+  "chatsMyQrSubtitle": "Share this node with MeshCore / Meshtastic apps",
+  "previewYou": "you: {text}",
+  "@previewYou": {
+    "description": "Chat list preview of my own last message",
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "previewImage": "📷 image",
+  "threadGone": "This conversation no longer exists.",
+  "threadHint": "Message {title}…",
+  "@threadHint": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "attachImageTooltip": "Send an image",
+  "sendTooltip": "Send",
+  "threadImagesMeshStarOnly": "Images work on MeshStar only (E2E). Meshtastic and MeshCore channels carry text.",
+  "threadSendingThumb": "Sending {size} B thumbnail…",
+  "@threadSendingThumb": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "threadPickImage": "Pick an image to send as a ~40×40 thumbnail",
+  "threadGalleryNote": "(Picking from the gallery needs an online build, see app/README)",
+  "sampleSunset": "Sunset",
+  "sampleMountain": "Mountain",
+  "sampleHeart": "Heart",
+  "sampleRobot": "Robot",
+  "detailsFrom": "From",
+  "detailsPath": "Path",
+  "pathDirect": "Direct (heard from the sender)",
+  "pathRelayUnknown": "{hops}, relay unknown",
+  "@pathRelayUnknown": {
+    "placeholders": {
+      "hops": {
+        "type": "String"
+      }
+    }
+  },
+  "pathVia": "{hops} · via {via}",
+  "@pathVia": {
+    "placeholders": {
+      "hops": {
+        "type": "String"
+      },
+      "via": {
+        "type": "String"
+      }
+    }
+  },
+  "detailsSignal": "Signal",
+  "signalAtLastHop": "{rssi} dBm at the last hop",
+  "@signalAtLastHop": {
+    "placeholders": {
+      "rssi": {
+        "type": "String"
+      }
+    }
+  },
+  "detailsSecurity": "Security",
+  "detailsTime": "Time",
+  "detailsDelivery": "Delivery",
+  "detailsSenderPosition": "Sender position",
+  "traceToSender": "Trace route to sender",
+  "deliveryQueued": "queued",
+  "deliverySent": "sent",
+  "deliveryHopAcked": "accepted by a relay",
+  "deliveryDelivered": "delivered",
+  "deliveryStored": "stored for later delivery",
+  "deliveryFailed": "failed",
+  "errBadFrame": "bad frame",
+  "errUnknownRequest": "unknown request",
+  "errNoRoute": "no route",
+  "errQueueFull": "queue full",
+  "errUnsupported": "unsupported",
+  "errBusy": "busy",
+  "errNoAck": "no ack",
+  "errNoSession": "no session",
+  "errNoKey": "no key",
+  "errTooLarge": "too large",
+  "errRejected": "rejected",
+  "errCode": "error {code}",
+  "@errCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "secShortNone": "--",
+  "secShortE2e": "E2E",
+  "secShortEnvelope": "ENV",
+  "@secShortEnvelope": {
+    "description": "Short badge: sealed envelope"
+  },
+  "secShortGroup": "GRP",
+  "@secShortGroup": {
+    "description": "Short badge: group key"
+  },
+  "secShortChannel": "CH",
+  "@secShortChannel": {
+    "description": "Short badge: shared channel key"
+  },
+  "secShortDirect": "DM",
+  "@secShortDirect": {
+    "description": "Short badge: direct (private) message"
+  },
+  "secShortBridged": "BR",
+  "@secShortBridged": {
+    "description": "Short badge: crossed a gateway"
+  },
+  "secShortPlain": "TXT",
+  "@secShortPlain": {
+    "description": "Short badge: plaintext"
+  },
+  "secShortOpaque": "?",
+  "secNone": "No session yet",
+  "secE2e": "MeshStar E2E · Noise XX, forward secrecy",
+  "secEnvelope": "MeshStar sealed envelope (Noise X)",
+  "secGroup": "MeshStar network group key",
+  "secChannel": "Shared channel key only (anyone with the key reads it)",
+  "secDirect": "Direct message, per-node keys",
+  "secBridged": "Crossed a compatibility gateway",
+  "secPlain": "PLAINTEXT on the air",
+  "secOpaque": "Encrypted, we have no key",
+  "modeScan": "Scan (both)",
+  "modeMeshCore": "MeshCore only",
+  "modeMeshtastic": "Meshtastic only",
+  "modeScanDesc": "MeshCore + Meshtastic, time-shared on one radio",
+  "modeMeshCoreDesc": "869.618 MHz · BW62.5 · SF8 · CR4/6 · Public (Regional)",
+  "modeMeshtasticDesc": "869.075 MHz · LongFast (SF11) · default key (Regional)",
+  "wifiStateOff": "Off",
+  "wifiStateConnecting": "Connecting",
+  "wifiStateConnected": "Connected",
+  "wifiStateFailed": "Failed",
+  "roleNormal": "NORMAL",
+  "roleLeaf": "LEAF",
+  "roleAnchor": "ANCHOR",
+  "roleUnknown": "role {n}",
+  "@roleUnknown": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "roleDescNormal": "NORMAL: sends, receives and relays.",
+  "roleDescLeaf": "LEAF: battery node; sleeps and attaches to a host, never relays.",
+  "roleDescAnchor": "ANCHOR: always on; relays, hosts leaves, keeps a store-and-forward mailbox.",
+  "profileEu868": "EU868 (SF8, 125 kHz)",
+  "profileEu868Long": "EU868 long range (SF10)",
+  "profileEu868Fast": "EU868 fast (SF7, 250 kHz)",
+  "profileUs915": "US915 (SF8, 125 kHz)",
+  "protoUnknown": "unknown",
+  "dbm": "{value} dBm",
+  "@dbm": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "signalWithSnr": "{rssi} dBm, SNR {snr} dB",
+  "@signalWithSnr": {
+    "placeholders": {
+      "rssi": {
+        "type": "String"
+      },
+      "snr": {
+        "type": "String"
+      }
+    }
+  },
+  "radioSummary": "{freq} MHz · BW{bw} · SF{sf} · CR4/{cr} · {power} dBm",
+  "@radioSummary": {
+    "placeholders": {
+      "freq": {
+        "type": "String"
+      },
+      "bw": {
+        "type": "String"
+      },
+      "sf": {
+        "type": "String"
+      },
+      "cr": {
+        "type": "String"
+      },
+      "power": {
+        "type": "String"
+      }
+    }
+  },
+  "volts": "{value} V",
+  "@volts": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "seconds": "{value} s",
+  "@seconds": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "uptimeValue": "{h}h {m}m {s}s",
+  "@uptimeValue": {
+    "placeholders": {
+      "h": {
+        "type": "String"
+      },
+      "m": {
+        "type": "String"
+      },
+      "s": {
+        "type": "String"
+      }
+    }
+  },
+  "hopsCount": "{count, plural, =1{{count} hop} other{{count} hops}}",
+  "@hopsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nodesCount": "{count, plural, =1{{count} node} other{{count} nodes}}",
+  "@nodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "framesCount": "{count, plural, =1{{count} frame} other{{count} frames}}",
+  "@framesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agoSecondsShort": "{n}s",
+  "@agoSecondsShort": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "agoMinutesShort": "{n}m",
+  "@agoMinutesShort": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "agoHoursShort": "{n}h",
+  "@agoHoursShort": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "agoDaysShort": "{n}d",
+  "@agoDaysShort": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "agoShortSuffix": "{ago} ago",
+  "@agoShortSuffix": {
+    "description": "Compact \"time ago\", e.g. \"5m ago\"",
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "timeNever": "never",
+  "agoJustNow": "just now",
+  "agoSeconds": "{count, plural, =1{{count} second ago} other{{count} seconds ago}}",
+  "@agoSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agoMinutes": "{count, plural, =1{{count} minute ago} other{{count} minutes ago}}",
+  "@agoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agoHours": "{count, plural, =1{{count} hour ago} other{{count} hours ago}}",
+  "@agoHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agoDays": "{count, plural, =1{{count} day ago} other{{count} days ago}}",
+  "@agoDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "nodesEmptyTitle": "Listening…",
+  "nodesEmptyBody": "Every node heard on Meshtastic and MeshCore will show here, with its network badge and how well it is protected.",
+  "rowNetwork": "Network",
+  "rowIdentity": "Identity",
+  "rowSignal": "Signal",
+  "rowHops": "Hops",
+  "rowRole": "Role",
+  "rowSecurity": "Security",
+  "rowLastHeard": "Last heard",
+  "rowPosition": "Position",
+  "nodeRoleAnchor": "Anchor (always on, store-and-forward mailbox)",
+  "nodeRoleLeafAsleep": "Leaf, asleep now",
+  "nodeRoleNode": "Node",
+  "noMessageYet": "No message exchanged yet",
+  "messageE2e": "Message (E2E)",
+  "messageOn": "Message on {network}",
+  "@messageOn": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "traceRoute": "Trace route",
+  "traceDirect": "Direct, {ms} ms round trip",
+  "@traceDirect": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "traceVia": "{path}  ·  {ms} ms round trip",
+  "@traceVia": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "traceNoAnswer": "No answer (no route or the node is asleep)",
+  "repliesGoOut": "Replies go out on {network} with its own security ({security}), never re-encrypted as MeshStar.",
+  "@repliesGoOut": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "security": {
+        "type": "String"
+      }
+    }
+  },
+  "mapSharePosition": "Share my position",
+  "mapWaitingGps": "waiting for GPS…",
+  "mapBroadcasting": "broadcast on MeshStar every 5 min",
+  "mapNodesWithPosition": "{count, plural, =1{{count} node with a position} other{{count} nodes with a position}}",
+  "@mapNodesWithPosition": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "mapNoPositions": "No positions yet. Turn on \"Share my position\" (needs GPS + internet for tiles), or a node appears here when it announces a position.",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "fitAll": "Show all nodes",
+  "latNorth": "{deg}° N",
+  "@latNorth": {
+    "placeholders": {
+      "deg": {
+        "type": "String"
+      }
+    }
+  },
+  "latSouth": "{deg}° S",
+  "@latSouth": {
+    "placeholders": {
+      "deg": {
+        "type": "String"
+      }
+    }
+  },
+  "networksHeard": "Networks heard",
+  "networksNothing": "Nothing heard yet. In \"{scan}\" the node listens to MeshCore and Meshtastic in turn.",
+  "@networksNothing": {
+    "placeholders": {
+      "scan": {
+        "type": "String"
+      }
+    }
+  },
+  "networkSubtitle": "{nodes} · {frames} · last {ago}",
+  "@networkSubtitle": {
+    "placeholders": {
+      "nodes": {
+        "type": "String"
+      },
+      "frames": {
+        "type": "String"
+      },
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "radioMode": "Radio mode",
+  "radioModeHint": "One radio, two networks: in \"{scan}\" the node time-shares MeshCore and Meshtastic.",
+  "@radioModeHint": {
+    "placeholders": {
+      "scan": {
+        "type": "String"
+      }
+    }
+  },
+  "announceNow": "Announce now",
+  "securityBoundary": "Security boundary",
+  "securityBoundaryBody": "Meshtastic LongFast and MeshCore Public channel traffic is protected only by a shared key that every member of the channel has. MeshCore direct messages use per-node keys. Each message is labelled accordingly.",
+  "rowName": "Name",
+  "rowAddress": "Address",
+  "rowPublicKey": "Public key",
+  "rowFirmware": "Firmware",
+  "rowRadio": "Radio",
+  "rowMode": "Mode",
+  "rowBattery": "Battery",
+  "batteryNoGauge": "no gauge / USB",
+  "rowUptime": "Uptime",
+  "rowNeighbours": "Neighbours",
+  "rowFrames": "Frames",
+  "framesRxTx": "rx {rx} · tx {tx}",
+  "@framesRxTx": {
+    "placeholders": {
+      "rx": {
+        "type": "String"
+      },
+      "tx": {
+        "type": "String"
+      }
+    }
+  },
+  "rowDutyCycle": "Duty cycle",
+  "rowLastSignal": "Last signal",
+  "rowLink": "Link",
+  "settings": "Settings",
+  "myQr": "My QR",
+  "wifi": "Wi-Fi",
+  "rename": "Rename",
+  "disconnect": "Disconnect",
+  "events": "Events",
+  "nodeNameTitle": "Node name",
+  "nodeNameHint": "Shown on the screen and to other networks",
+  "settingsApp": "App",
+  "settingsNode": "Node",
+  "settingsNodeHint": "Saved on the node, which restarts to apply them.",
+  "nameHelper": "Shown on the screen, in beacons and to Meshtastic/MeshCore users",
+  "regionProfile": "Region / radio profile",
+  "txPower": "TX power: {value} dBm",
+  "@txPower": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "beaconInterval": "Beacon interval: {value} s",
+  "@beaconInterval": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "bootMode": "Radio mode at boot",
+  "settingsSaved": "Saved. The node restarts and reconnects in a few seconds.",
+  "saveAndRestart": "Save and restart node",
+  "identityNote": "Identity (address and keys) never changes here: it lives in the node.",
+  "myQrTooltip": "My QR",
+  "pasteLink": "Paste link",
+  "scanQr": "Scan QR",
+  "addFromLink": "Add contact from link",
+  "notAContactLink": "Not a contact link: {reason}",
+  "@notAContactLink": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidMeshCoreKey": "MeshCore link without a valid 64-hex public_key",
+  "invalidMeshCoreUnknown": "unknown MeshCore link",
+  "invalidMeshtasticKind": "unknown Meshtastic link (/{kind}/)",
+  "@invalidMeshtasticKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidMeshtasticContact": "bad Meshtastic contact: {detail}",
+  "@invalidMeshtasticContact": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidNotALink": "not a MeshCore or Meshtastic link",
+  "channelLinkTitle": "{network} channel link",
+  "@channelLinkTitle": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "channelLinksUnsupported": "Channel links are not supported yet: this node uses the default channels (Meshtastic LongFast, MeshCore Public).",
+  "addContactTitle": "Add {network} contact?",
+  "@addContactTitle": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "contactType": "Type: {type}",
+  "@contactType": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "mcTypeChat": "chat",
+  "mcTypeRepeater": "repeater",
+  "mcTypeRoom": "room server",
+  "mcTypeSensor": "sensor",
+  "mcTypeOther": "type {n}",
+  "@mcTypeOther": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "contactSaved": "Contact saved",
+  "contactUpdated": "Contact updated",
+  "noContactsTitle": "No {network} contacts",
+  "@noContactsTitle": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "noContactsBody": "Scan a contact QR from the {network} app, or paste a share link.",
+  "@noContactsBody": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "heardAgo": "heard {ago}",
+  "@heardAgo": {
+    "placeholders": {
+      "ago": {
+        "type": "String"
+      }
+    }
+  },
+  "copyLink": "Copy link",
+  "shareLink": "Share link",
+  "scanContactQr": "Scan contact QR",
+  "torch": "Flashlight",
+  "cameraUnavailable": "Camera unavailable: {code}\nAllow camera access in Android settings, or paste the link instead.",
+  "@cameraUnavailable": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "scanHint": "MeshCore or Meshtastic contact QR",
+  "qrAsking": "Asking the node for its identities…",
+  "qrConnect": "Connect to the node to show its QR code.",
+  "qrNeedsFirmware": "Needs firmware with GET_IDENTITIES (0x14).",
+  "qrNoMeshCoreKey": "The node reported no MeshCore key.",
+  "shareSubject": "Contact {name}",
+  "@shareSubject": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "qrNoMeshtasticKey": "Note: the node does not publish a Meshtastic public key, and recent Meshtastic apps refuse to import a contact without one. The node is still reachable on LongFast and by DM to its !id.",
+  "qrScanMeshCore": "Scan with the MeshCore app (Contacts → Scan QR) to add this node as a chat contact.",
+  "qrScanMeshtastic": "Scan with the Meshtastic app (Nodes → share/scan contact) to add this node.",
+  "wifiSaved": "Saved. The node is connecting to \"{ssid}\"…",
+  "@wifiSaved": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "wifiTurnedOff": "Wi-Fi turned off",
+  "wifiAsking": "Asking the node… (needs firmware with GET_WIFI 0x16)",
+  "ipAddress": "IP address",
+  "urlCopied": "URL copied",
+  "wifiEndpoints": "Endpoints: {list}. The phone must be on the same network.",
+  "@wifiEndpoints": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "wifiConnectTitle": "Connect the node to Wi-Fi",
+  "wifiConnectHint": "2.4 GHz networks only. Settings are saved on the node.",
+  "ssidLabel": "Network name (SSID)",
+  "password": "Password",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "saveConnect": "Save & connect",
+  "turnOff": "Turn off",
+  "notifChannelName": "Messages",
+  "notifChannelDesc": "Incoming mesh messages",
+  "logPositionDenied": "position: permission denied",
+  "logFailed": "{what}: {error}",
+  "@logFailed": {
+    "description": "Technical failure in the event log; {what} is an internal operation id",
+    "placeholders": {
+      "what": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "logImagesMeshStarOnly": "images are a MeshStar feature",
+  "logSendFailed": "send failed: {error}",
+  "@logSendFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "logTraceStarted": "trace to {id} started",
+  "@logTraceStarted": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "logTraceResult": "trace {id}: {path} ({ms} ms)",
+  "@logTraceResult": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      },
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "logTraceDirect": "direct",
+  "logTraceNoAnswer": "trace {id}: no answer",
+  "@logTraceNoAnswer": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "logNodeError": "error {code}: {text}",
+  "@logNodeError": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "logSettingsSaved": "settings saved, node restarting",
+  "logWifiOff": "Wi-Fi: off",
+  "logWifiConnecting": "Wi-Fi: connecting to {ssid}",
+  "@logWifiConnecting": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "evNeighborUp": "neighbour up {id}",
+  "@evNeighborUp": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "evNeighborDown": "neighbour down {id}",
+  "@evNeighborDown": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "evSession": "E2E session with {id}",
+  "@evSession": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "evRouteFound": "route to {id}: {hops}",
+  "@evRouteFound": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "hops": {
+        "type": "String"
+      }
+    }
+  },
+  "evRouteLost": "route lost {id}",
+  "@evRouteLost": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "evMode": "mode: {mode}",
+  "@evMode": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  }
+}

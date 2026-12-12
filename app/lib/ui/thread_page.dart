@@ -1,12 +1,11 @@
-
 import 'package:flutter/material.dart';
-
-import '../protocol/gallery_stub.dart' as gallery;
-import '../protocol/thumb.dart' as th;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
+import '../protocol/gallery_stub.dart' as gallery;
+import '../protocol/thumb.dart' as th;
 import '../state/store.dart';
 import 'widgets.dart';
 
@@ -25,7 +24,8 @@ class _ThreadPageState extends State<ThreadPage> {
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
     final t = store.threads[widget.threadKey];
-    if (t == null) return const Scaffold(body: Center(child: Text('gone')));
+    final l = context.l10n;
+    if (t == null) return Scaffold(appBar: AppBar(), body: Center(child: Text(l.threadGone)));
     WidgetsBinding.instance.addPostFrameCallback((_) => store.markRead(t));
     final msgs = store.messagesOf(t.key);
     final target = t.target ?? p.NodeId.broadcast(t.proto);
@@ -37,8 +37,8 @@ class _ThreadPageState extends State<ThreadPage> {
           ProtoBadge(t.proto, size: 32),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(t.title, style: const TextStyle(fontSize: 17)),
-            Text('${t.proto.label} · ${outSec.long}', style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
+            Text(t.title, style: const TextStyle(fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text('${t.proto.localized(l)} · ${outSec.longLabel(l)}', style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
           ])),
           SecurityChip(outSec),
           const SizedBox(width: 12),
@@ -66,11 +66,12 @@ class _ThreadPageState extends State<ThreadPage> {
                   maxLines: 4,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(store, t),
-                  decoration: InputDecoration(hintText: 'Message ${t.title}…', border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(hintText: l.threadHint(t.title), hintMaxLines: 1, border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(24))), contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
                 ),
               ),
-              IconButton(onPressed: () => _attach(store, t), icon: const Icon(Icons.add_photo_alternate_outlined)),
-              IconButton.filled(onPressed: () => _send(store, t), icon: const Icon(Icons.send)),
+              IconButton(tooltip: l.attachImageTooltip, onPressed: () => _attach(store, t), icon: const Icon(Icons.add_photo_alternate_outlined)),
+              IconButton.filled(tooltip: l.sendTooltip, onPressed: () => _send(store, t), icon: const Icon(Icons.send)),
             ]),
           ),
         ),
@@ -86,15 +87,16 @@ class _ThreadPageState extends State<ThreadPage> {
   }
 
   Future<void> _attach(Store store, Thread t) async {
+    final l = context.l10n;
     if ((t.target?.proto ?? p.Proto.meshStar) != p.Proto.meshStar) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Images work on MeshStar only (E2E). Foreign channels carry text.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.threadImagesMeshStarOnly)));
       return;
     }
     if (gallery.galleryAvailable) {
       final bytes = await gallery.pickThumbnail();
       if (bytes == null) return;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sending ${bytes.length} B thumbnail…')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.threadSendingThumb('${bytes.length}'))));
       await store.sendImage(t, bytes);
       return;
     }
@@ -102,12 +104,12 @@ class _ThreadPageState extends State<ThreadPage> {
       context: context,
       showDragHandle: true,
       builder: (_) => Column(mainAxisSize: MainAxisSize.min, children: [
-        const Padding(padding: EdgeInsets.fromLTRB(12, 8, 12, 4), child: Text('Pick an image to send as a ~40x40 thumbnail')),
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('(Gallery picking needs an online build, see app/README)', style: TextStyle(fontSize: 11, color: Colors.white54))),
+        Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 4), child: Text(l.threadPickImage, textAlign: TextAlign.center)),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(l.threadGalleryNote, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Colors.white54))),
         const SizedBox(height: 8),
         Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
-          for (final (path, name) in th.sampleImages)
-            InkWell(onTap: () => Navigator.pop(context, path), child: Column(mainAxisSize: MainAxisSize.min, children: [Image.asset(path, width: 72, height: 72), Text(name)])),
+          for (final (path, _) in th.sampleImages)
+            InkWell(onTap: () => Navigator.pop(context, path), child: Column(mainAxisSize: MainAxisSize.min, children: [Image.asset(path, width: 72, height: 72), Text(sampleImageName(l, path))])),
         ]),
         const SizedBox(height: 20),
       ]),
@@ -115,7 +117,7 @@ class _ThreadPageState extends State<ThreadPage> {
     if (asset == null) return;
     final thumb = await th.encodeFromAsset(asset, edge: 40);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Sending ${thumb.length} B thumbnail…')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.threadSendingThumb('${thumb.length}'))));
     await store.sendImage(t, thumb);
   }
 }
@@ -129,8 +131,9 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final bg = m.mine ? cs.primary.withValues(alpha: 0.25) : cs.surfaceContainerHigh;
-    final time = DateFormat.Hm().format(m.at);
-    final delivery = switch (m.delivery) {
+    final l = context.l10n;
+    final time = DateFormat.Hm(l.localeName).format(m.at);
+    final deliveryIcon = switch (m.delivery) {
       p.Delivery.queued => const Icon(Icons.schedule, size: 13),
       p.Delivery.sent => const Icon(Icons.done, size: 13),
       p.Delivery.hopAcked => const Icon(Icons.done, size: 13),
@@ -138,6 +141,7 @@ class _Bubble extends StatelessWidget {
       p.Delivery.stored => const Icon(Icons.inventory_2_outlined, size: 13, color: Color(0xFFFFC857)),
       p.Delivery.failed => const Icon(Icons.error_outline, size: 13, color: Colors.redAccent),
     };
+    final delivery = Tooltip(message: m.delivery.localized(l), child: deliveryIcon);
     return Align(
       alignment: m.mine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -152,14 +156,14 @@ class _Bubble extends StatelessWidget {
           if (m.image != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: ClipRRect(borderRadius: BorderRadius.circular(8), child: th.ThumbView(m.image!, size: 160))),
           if (m.text.isNotEmpty) Text(m.text, style: const TextStyle(fontSize: 15)),
           const SizedBox(height: 4),
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            SecurityChip(m.security, dense: true),
-            const SizedBox(width: 6),
-            if (!m.mine && m.rssiDbm != 0) Text('${m.rssiDbm} dBm · ${m.hops} hop ', style: Theme.of(context).textTheme.labelSmall),
+          // Wrap, not Row: localized meta (hops, error reason) may not fit.
+          Wrap(spacing: 4, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Padding(padding: const EdgeInsets.only(right: 2), child: SecurityChip(m.security, dense: true)),
+            if (!m.mine && m.rssiDbm != 0) Text('${l.dbm('${m.rssiDbm}')} · ${l.hopsCount(m.hops)}', style: Theme.of(context).textTheme.labelSmall),
             Text(time, style: Theme.of(context).textTheme.labelSmall),
-            if (m.mine) ...[const SizedBox(width: 4), delivery],
-            if (m.mine && m.delivery == p.Delivery.failed) Padding(padding: const EdgeInsets.only(left: 4), child: Text(p.errorText(m.reason), style: const TextStyle(fontSize: 10, color: Colors.redAccent))),
-            if (!m.mine && (m.via.isNotEmpty || m.hops > 0)) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.alt_route, size: 13)),
+            if (m.mine) delivery,
+            if (m.mine && m.delivery == p.Delivery.failed) Text(errorText(l, m.reason), style: const TextStyle(fontSize: 10, color: Colors.redAccent)),
+            if (!m.mine && (m.via.isNotEmpty || m.hops > 0)) const Icon(Icons.alt_route, size: 13),
           ]),
         ]),
       ),
@@ -170,17 +174,18 @@ class _Bubble extends StatelessWidget {
   void _details(BuildContext context) {
     final store = context.read<Store>();
     final fromNode = m.from == null ? null : store.nodes[m.from!];
+    final l = context.l10n;
     final path = m.mine
         ? null
-        : (m.via.isEmpty ? (m.hops == 0 ? 'Direct (heard from the sender)' : '${m.hops} hop${m.hops == 1 ? '' : 's'}, relay unknown') : '${m.hops} hop${m.hops == 1 ? '' : 's'} · via ${m.via}');
+        : (m.via.isEmpty ? (m.hops == 0 ? l.pathDirect : l.pathRelayUnknown(l.hopsCount(m.hops))) : l.pathVia(l.hopsCount(m.hops), m.via));
     final rows = <(String, String)>[
-      ('From', m.mine ? 'me' : '${m.fromName.isNotEmpty ? m.fromName : ''} ${m.from?.canonical ?? ''}'.trim()),
-      if (path != null) ('Path', path),
-      if (!m.mine && m.rssiDbm != 0) ('Signal', '${m.rssiDbm} dBm at the last hop'),
-      ('Security', m.security.long),
-      ('Time', DateFormat.yMd().add_Hms().format(m.at)),
-      if (m.mine) ('Delivery', '${m.delivery.name}${m.reason != 0 ? ' (${p.errorText(m.reason)})' : ''}'),
-      if (fromNode != null && fromNode.hasPosition) ('Sender position', '${fromNode.lat.toStringAsFixed(5)}, ${fromNode.lon.toStringAsFixed(5)}'),
+      (l.detailsFrom, m.mine ? l.me : '${m.fromName.isNotEmpty ? m.fromName : ''} ${m.from?.canonical ?? ''}'.trim()),
+      if (path != null) (l.detailsPath, path),
+      if (!m.mine && m.rssiDbm != 0) (l.detailsSignal, l.signalAtLastHop('${m.rssiDbm}')),
+      (l.detailsSecurity, m.security.longLabel(l)),
+      (l.detailsTime, DateFormat.yMd(l.localeName).add_Hms().format(m.at)),
+      if (m.mine) (l.detailsDelivery, '${m.delivery.localized(l)}${m.reason != 0 ? ' (${errorText(l, m.reason)})' : ''}'),
+      if (fromNode != null && fromNode.hasPosition) (l.detailsSenderPosition, '${fromNode.lat.toStringAsFixed(5)}, ${fromNode.lon.toStringAsFixed(5)}'),
     ];
     showModalBottomSheet(
       context: context,
@@ -196,14 +201,14 @@ class _Bubble extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(width: 110, child: Text(k, style: Theme.of(context).textTheme.bodySmall)),
+                SizedBox(width: 120, child: Text(k, style: Theme.of(context).textTheme.bodySmall)),
                 Expanded(child: SelectableText(v)),
               ]),
             ),
           if (!m.mine && m.from?.proto == p.Proto.meshStar)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: OutlinedButton.icon(onPressed: () => store.trace(m.from!), icon: const Icon(Icons.route_outlined), label: const Text('Trace route to sender')),
+              child: OutlinedButton.icon(onPressed: () => store.trace(m.from!), icon: const Icon(Icons.route_outlined), label: Text(l.traceToSender)),
             ),
         ]),
       ),
