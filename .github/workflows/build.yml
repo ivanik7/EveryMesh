@@ -104,6 +104,32 @@ jobs:
           name: everymesh-specter-stm32f1
           path: examples/stm32f1-specter/out/*
 
+  firmware-nrf52840:
+    name: Firmware nrf52840 ${{ matrix.board }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rak4631, t-echo, heltec-t114, xiao-nrf52840-kit, thinknode-m1, nano-g2-ultra, wio-tracker-l1, promicro-diy]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: examples/nrf52840 -> target
+          key: nrf52840-${{ matrix.board }}
+      - name: Build and make the UF2
+        run: tools/build_nrf52.sh ${{ matrix.board }}
+      - name: Bring-up build (Pro Micro only)
+        if: matrix.board == 'promicro-diy'
+        run: EXTRA_FEATURES=bringup tools/build_nrf52.sh promicro-diy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: everymesh-nrf52840-${{ matrix.board }}
+          path: examples/nrf52840/out/*
+
   android:
     name: Android app
     runs-on: ubuntu-latest

@@ -1,0 +1,73 @@
+[package]
+name = "everymesh-nrf52840"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "EveryMesh platform layer for nRF52840 + SX1262 boards (Meshtastic-compatible boot layout)"
+
+[features]
+default = []
+# Standalone bring-up instead of the full runtime: LongFast EU868 receive
+# printed to USB, BLE echo, boot counter in flash.
+bringup = []
+# The SX1262 module has a crystal instead of a TCXO (DIY boards: E22-900MM22S,
+# RA-01SH): do not power DIO3 as TCXO supply.
+sx126x-xtal = []
+# Boards (exactly one). Each selects the SoftDevice that the stock
+# Meshtastic/Adafruit bootloader of that board carries (it decides where the
+# application starts: S140 6.1.1 -> 0x26000, S140 7.3.0 -> 0x27000).
+rak4631 = ["sd-s140-v6", "embassy-nrf/nfc-pins-as-gpio"]
+t-echo = ["sd-s140-v6"]
+heltec-t114 = ["sd-s140-v6"]
+xiao-nrf52840-kit = ["sd-s140-v7", "embassy-nrf/nfc-pins-as-gpio"]
+thinknode-m1 = ["sd-s140-v6"]
+nano-g2-ultra = ["sd-s140-v6"]
+wio-tracker-l1 = ["sd-s140-v7"]
+promicro-diy = ["sd-s140-v6", "embassy-nrf/nfc-pins-as-gpio"]
+# Internal: which SoftDevice sits below the application (build.rs -> memory.x).
+sd-s140-v6 = []
+sd-s140-v7 = []
+
+[dependencies]
+everymesh-core = { path = "../../crates/everymesh-core", default-features = false }
+everymesh-radio-sx126x = { path = "../../crates/everymesh-radio-sx126x" }
+everymesh-protocols = { path = "../../crates/everymesh-protocols", default-features = false, features = ["meshtastic", "meshcore"] }
+everymesh-companion = { path = "../../crates/everymesh-companion" }
+
+embassy-nrf = { version = "0.11", features = ["nrf52840", "time-driver-rtc1", "gpiote", "unstable-pac", "rt"] }
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "executor-interrupt"] }
+embassy-time = "0.5"
+embassy-sync = "0.8"
+embassy-futures = "0.1"
+embassy-usb = "0.6"
+nrf-sdc = { version = "0.4", features = ["peripheral", "nrf52840"] }
+nrf-mpsl = { version = "0.4", features = ["critical-section-impl", "nrf52840"] }
+trouble-host = { version = "0.8", default-features = false, features = ["derive", "gatt", "peripheral", "default-packet-pool", "att-queued-writes"] }
+bt-hci = "0.10"
+static_cell = "2"
+
+cortex-m = "0.7"
+cortex-m-rt = { version = "0.7", features = ["set-vtor"] }
+embedded-alloc = "0.6"
+embedded-hal = "1.0"
+embedded-hal-bus = "0.2"
+embedded-storage = "0.3"
+embedded-storage-async = "0.4"
+heapless = "0.8"
+heapless09 = { package = "heapless", version = "0.9" }
+rand_chacha = { version = "0.3", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+log = "0.4"
+rand_core = { version = "0.6", default-features = false }
+rand_core_09 = { package = "rand_core", version = "0.9", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = true
+panic = "abort"
+
+[profile.dev]
+opt-level = "s"
+panic = "abort"

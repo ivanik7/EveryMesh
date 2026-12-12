@@ -4,6 +4,7 @@
 |---|---|---|
 | `esp32-sx1262` | Heltec WiFi LoRa 32 V3 (ESP32-S3) | SX1262 |
 | `esp32-sx1276` | Heltec WiFi LoRa 32 V2, TTGO LoRa32 (ESP32) | SX1276 |
+| `nrf52840` | RAK4631, T-Echo, Heltec T114, XIAO nRF52840 Kit, ThinkNode M1, Nano G2 Ultra, Wio Tracker L1, nRF52 Pro Micro DIY (one feature each; UF2 for the stock Meshtastic bootloader, see docs/NRF52.md) | SX1262 |
 
 Both share `common/console.rs` (serial console with the `everymesh shell`
 vocabulary) and the same main loop:
