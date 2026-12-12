@@ -107,7 +107,7 @@ class _CachedTileImage extends ImageProvider<_CachedTileImage> {
       if (await _file.exists()) bytes = await _file.readAsBytes();
     } catch (_) {}
     if (bytes == null || bytes.isEmpty) {
-      final client = HttpClient()..userAgent = 'org.meshstar.meshstar';
+      final client = HttpClient()..userAgent = 'org.everymesh.everymesh';
       try {
         final req = await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds: 8));
         final resp = await req.close().timeout(const Duration(seconds: 8));

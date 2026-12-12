@@ -2,7 +2,7 @@
 //! font (plus 2x scaling), small icons, and the screens described in
 //! `docs/UI.md`. The look borrows the inverted status bar and signal/battery
 //! icons from Meshtastic and the contact/message lists from MeshCore; what is
-//! MeshStar's own is that every list mixes the three networks, each entry
+//! EveryMesh's own is that every list mixes the three networks, each entry
 //! tagged with its protocol badge and an honest security label.
 //!
 //! One button drives everything: short press moves the cursor (and past the
@@ -22,11 +22,11 @@ mod logo;
 mod font;
 
 use embedded_hal::i2c::I2c;
-use meshstar_core::identity::Address;
-use meshstar_core::node::{Node, Protection};
-use meshstar_core::protocol::Role;
-use meshstar_core::radio::RadioStats;
-use meshstar_protocols::model::{ContentType, IdentityRef, ProtocolId, SecurityLevel, UnifiedMessage};
+use everymesh_core::identity::Address;
+use everymesh_core::node::{Node, Protection};
+use everymesh_core::protocol::Role;
+use everymesh_core::radio::RadioStats;
+use everymesh_protocols::model::{ContentType, IdentityRef, ProtocolId, SecurityLevel, UnifiedMessage};
 
 pub const WIDTH: usize = 128;
 pub const HEIGHT: usize = 64;
@@ -310,7 +310,7 @@ impl<I: I2c> Ssd1306<I> {
         }
     }
 
-    /// Protocol badge (7x9): a star for MeshStar, an inverted box with a
+    /// Protocol badge (7x9): a star for EveryMesh, an inverted box with a
     /// letter for foreign networks.
     pub fn badge(&mut self, x: i32, y: i32, p: Proto, on: bool) {
         match p {
@@ -336,7 +336,7 @@ pub enum Proto {
 impl Proto {
     pub fn from_id(p: ProtocolId) -> Self {
         match p {
-            ProtocolId::MeshStar => Self::Star,
+            ProtocolId::EveryMesh => Self::Star,
             ProtocolId::Meshtastic => Self::Meshtastic,
             ProtocolId::MeshCore => Self::MeshCore,
             _ => Self::Unknown,
@@ -352,7 +352,7 @@ impl Proto {
     }
     pub fn name(self) -> &'static str {
         match self {
-            Self::Star => "MeshStar",
+            Self::Star => "EveryMesh",
             Self::Meshtastic => "Meshtastic",
             Self::MeshCore => "MeshCore",
             Self::Unknown => "unknown",
@@ -393,9 +393,9 @@ pub enum Sec {
 impl Sec {
     pub fn from_level(l: &SecurityLevel) -> Self {
         match l {
-            SecurityLevel::MeshStarE2E => Self::E2e,
-            SecurityLevel::MeshStarEnvelope => Self::Envelope,
-            SecurityLevel::MeshStarGroup => Self::Group,
+            SecurityLevel::EveryMeshE2E => Self::E2e,
+            SecurityLevel::EveryMeshEnvelope => Self::Envelope,
+            SecurityLevel::EveryMeshGroup => Self::Group,
             SecurityLevel::Plaintext => Self::Plain,
             SecurityLevel::ForeignSharedKey { .. } => Self::Channel,
             SecurityLevel::ForeignDirect { .. } => Self::Direct,
@@ -518,11 +518,11 @@ pub struct UiNode {
     pub lon_e7: i32,
 }
 
-/// Application payload of a MeshStar DATA message: text, or a position
+/// Application payload of a EveryMesh DATA message: text, or a position
 /// record `[0x01][lat_e7 i32 BE][lon_e7 i32 BE]` (9 bytes).
 pub const APP_POSITION: u8 = 0x01;
 
-#[allow(dead_code)] // MeshStar position payloads (off the air in this build)
+#[allow(dead_code)] // EveryMesh position payloads (off the air in this build)
 pub fn encode_position(lat_e7: i32, lon_e7: i32) -> [u8; 9] {
     let mut b = [0u8; 9];
     b[0] = APP_POSITION;
@@ -613,7 +613,7 @@ impl UiModel {
         let mut short_id = heapless::String::new();
         let s = u32::from_be_bytes([addr.0[4], addr.0[5], addr.0[6], addr.0[7]]);
         let _ = write!(short_id, "{:04X}.{:04X}", s >> 16, s & 0xFFFF);
-        // MeshStar is off the air: only the foreign networks are listed.
+        // EveryMesh is off the air: only the foreign networks are listed.
         let mut nets = heapless::Vec::new();
         let _ = nets.push(UiNet { proto: Proto::Meshtastic, name: Name::try_from("LongFast").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
         let _ = nets.push(UiNet { proto: Proto::MeshCore, name: Name::try_from("Public").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
@@ -641,7 +641,7 @@ impl UiModel {
 
     fn short_ref(r: &IdentityRef) -> Name {
         match r {
-            IdentityRef::MeshStar(a) => Self::short_addr(a),
+            IdentityRef::EveryMesh(a) => Self::short_addr(a),
             IdentityRef::Meshtastic(n) => {
                 let mut s = Name::new();
                 let _ = write!(s, "!{:08x}", n);
@@ -655,7 +655,7 @@ impl UiModel {
         }
     }
 
-    /// Refresh the MeshStar entries from the node's tables.
+    /// Refresh the EveryMesh entries from the node's tables.
     pub fn sync_native(&mut self, node: &Node, now: u64) {
         self.role = node.role();
         let positions: heapless::Vec<(IdentityRef, i32, i32), 16> = self.nodes.iter().filter(|n| n.proto == Proto::Star && (n.lat_e7 != 0 || n.lon_e7 != 0)).map(|n| (n.key.clone(), n.lat_e7, n.lon_e7)).collect();
@@ -663,7 +663,7 @@ impl UiModel {
         let sessions = node.sessions();
         let mut count = 0u8;
         for nb in node.neighbors().iter() {
-            let key = IdentityRef::MeshStar(nb.addr);
+            let key = IdentityRef::EveryMesh(nb.addr);
             let sec = if sessions.contains_key(&nb.addr) { Sec::E2e } else { Sec::None };
             let sleeping = nb.role == Role::Leaf && nb.awake_until.map(|u| u < now).unwrap_or(true);
             let (lat_e7, lon_e7) = positions.iter().find(|(k, _, _)| *k == key).map(|(_, a, b)| (*a, *b)).unwrap_or((0, 0));
@@ -674,7 +674,7 @@ impl UiModel {
             }
         }
         for z in node.zone().iter().filter(|z| z.distance > 1) {
-            let key = IdentityRef::MeshStar(z.addr);
+            let key = IdentityRef::EveryMesh(z.addr);
             let sec = if sessions.contains_key(&z.addr) { Sec::E2e } else { Sec::None };
             let (lat_e7, lon_e7) = positions.iter().find(|(k, _, _)| *k == key).map(|(_, a, b)| (*a, *b)).unwrap_or((0, 0));
             let e = UiNode { proto: Proto::Star, key, name: Self::short_addr(&z.addr), rssi: 0, sec, hops: z.distance, sleeping: false, anchor: false, last_seen: now, lat_e7, lon_e7 };
@@ -705,7 +705,7 @@ impl UiModel {
         self.nodes = v;
     }
 
-    /// A MeshStar message arrived.
+    /// A EveryMesh message arrived.
     pub fn push_native(&mut self, from: Address, text: &str, protection: Protection, rssi: i16, hops: u8, relay: Option<Address>, now: u64) {
         let via = relay.map(|r| Self::short_addr(&r)).unwrap_or_default();
         // Broadcasts (plaintext or group key) belong to the "all" channel.
@@ -713,7 +713,7 @@ impl UiModel {
             Protection::Session | Protection::Envelope => "direct",
             Protection::Group | Protection::Plaintext => "all",
         };
-        self.push_msg(UiMsg { seq: 0, proto: Proto::Star, from_id: IdentityRef::MeshStar(from), from: Self::short_addr(&from), channel: Name::try_from(channel).unwrap_or_default(), text: clip_text(text), sec: Sec::from_protection(protection), rssi, hops, at: now, unread: true, via });
+        self.push_msg(UiMsg { seq: 0, proto: Proto::Star, from_id: IdentityRef::EveryMesh(from), from: Self::short_addr(&from), channel: Name::try_from(channel).unwrap_or_default(), text: clip_text(text), sec: Sec::from_protection(protection), rssi, hops, at: now, unread: true, via });
     }
 
     /// A node told us where it is.
@@ -740,7 +740,7 @@ impl UiModel {
             _ => Sec::from_level(&m.security),
         };
         // MeshCore channel texts carry no sender hash: nothing to list as a node.
-        let anonymous = matches!(&m.source, IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::HashPrefix(h)) if h.is_empty());
+        let anonymous = matches!(&m.source, IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::HashPrefix(h)) if h.is_empty());
         if !m.source.is_broadcast() && !anonymous {
             if let Some(n) = self.nodes.iter_mut().find(|n| n.key == m.source) {
                 n.rssi = rssi;
@@ -1324,7 +1324,7 @@ impl Default for Ui {
     }
 }
 
-/// Boot screen: the MeshStar logo (emblem above the wordmark).
+/// Boot screen: the EveryMesh logo (emblem above the wordmark).
 pub fn splash<I: I2c>(d: &mut Ssd1306<I>) {
     d.clear();
     d.bitmap((WIDTH as i32 - logo::EMBLEM_W as i32) / 2, 0, logo::EMBLEM_W, logo::EMBLEM_H, &logo::EMBLEM);

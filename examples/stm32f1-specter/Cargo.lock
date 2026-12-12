@@ -412,7 +412,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
-name = "meshstar-core"
+name = "everymesh-core"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
@@ -428,15 +428,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "meshstar-radio-sx126x"
+name = "everymesh-radio-sx126x"
 version = "0.1.0"
 dependencies = [
  "embedded-hal 1.0.0",
- "meshstar-core",
+ "everymesh-core",
 ]
 
 [[package]]
-name = "meshstar-specter-relay"
+name = "everymesh-specter-relay"
 version = "0.1.0"
 dependencies = [
  "cortex-m",
@@ -445,8 +445,8 @@ dependencies = [
  "embedded-hal 1.0.0",
  "embedded-hal-bus",
  "embedded-hal-nb",
- "meshstar-core",
- "meshstar-radio-sx126x",
+ "everymesh-core",
+ "everymesh-radio-sx126x",
  "nb 1.1.0",
  "panic-halt",
  "rand_core",

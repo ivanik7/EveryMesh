@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/protocol/companion.dart';
-import 'package:meshstar/protocol/radio_tables.dart';
+import 'package:everymesh/protocol/companion.dart';
+import 'package:everymesh/protocol/radio_tables.dart';
 
 /// Byte vectors are the output of the Rust reference codec
-/// (crates/meshstar-companion `Request::encode` / `Response::encode`) for
+/// (crates/everymesh-companion `Request::encode` / `Response::encode`) for
 /// the same RadioConfig values.
 Response decodeFrame(List<int> f) {
   final frames = Framer().push(f);

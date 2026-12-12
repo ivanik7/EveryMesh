@@ -5,19 +5,19 @@ tested on the two Heltec V3 boards and the two phones on the bench.
 
 ## Works, verified on hardware
 
-* **MeshStar node ↔ node** over LoRa: signed beacons, zone routing, Noise XX
+* **EveryMesh node ↔ node** over LoRa: signed beacons, zone routing, Noise XX
   end-to-end sessions, acknowledged delivery, store-and-forward, route
   traces. (integration tests + two real boards)
 * **Phone ↔ node over BLE** (companion protocol) and **phone ↔ phone chat**
-  through the two nodes, in the MeshStar band. (2026-09-18, two Android
+  through the two nodes, in the EveryMesh band. (2026-09-18, two Android
   phones)
-* **Send on all three networks** from the app or console: MeshStar,
+* **Send on all three networks** from the app or console: EveryMesh,
   Meshtastic `LongFast`, MeshCore `Public`. Transmit is reliable in every
   mode. A MeshCore repeater in range (CF-Bolivar) relays our Public texts.
-* **Receive MeshStar + MeshCore while scanning** all networks with one
+* **Receive EveryMesh + MeshCore while scanning** all networks with one
   radio: reliable (both use a 32-symbol preamble).
 * **Images over the mesh**: a thumbnail (~200-400 B) picked on one phone,
-  encoded, fragmented, sent over MeshStar E2E, received and shown on the
+  encoded, fragmented, sent over EveryMesh E2E, received and shown on the
   other phone. Profile photos broadcast the same way and show as avatars.
 * **Node settings** (name, role, region/profile, power, beacon, radio mode)
   saved to flash and applied on reboot; the app reconnects automatically.
@@ -42,9 +42,9 @@ tested on the two Heltec V3 boards and the two phones on the bench.
      the radio sits in continuous receive on the Meshtastic profile for
      450 ms out of every 1500 ms (locked before the preamble, it decodes the
      whole frame). With no Meshtastic around, the dwell is off and
-     MeshCore/MeshStar reception stays at full strength.
+     MeshCore/EveryMesh reception stays at full strength.
   Measured desk-range in scan: **Meshtastic 0 → 7-10 of 20**, MeshCore
-  6-11 of 12, MeshStar always. **Transmitting to Meshtastic is 20/20.**
+  6-11 of 12, EveryMesh always. **Transmitting to Meshtastic is 20/20.**
 
   This is a physical limit of one radio, not a bug: one radio can only be on
   one channel at a time, and a short preamble cannot be caught by a scanner.

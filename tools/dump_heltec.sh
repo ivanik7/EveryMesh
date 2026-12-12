@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Read-only backup of the Heltec that carries the original MeshStar firmware.
+# Read-only backup of the Heltec that carries the original EveryMesh firmware.
 # NOTHING is written to the device. Run as:  sudo tools/dump_heltec.sh [/dev/ttyUSB0]
 #
 # Produces in firmware-dump/:

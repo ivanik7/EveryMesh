@@ -4,8 +4,8 @@
 #   tools/flash_example.sh esp32-sx1262 /dev/ttyUSB0 [app-only|full]
 # "app-only" (default) writes just the application partition at 0x10000 and
 # keeps the bootloader, partition table and NVS already on the board (a board
-# that ran the original MeshStar firmware keeps its identity).
-# "full" also writes a stock ESP-IDF bootloader and the MeshStar partition
+# that ran the original EveryMesh firmware keeps its identity).
+# "full" also writes a stock ESP-IDF bootloader and the EveryMesh partition
 # table (needed on a board coming from another firmware).
 set -euo pipefail
 EX="${1:-esp32-sx1262}"; PORT="${2:-/dev/ttyUSB0}"; MODE="${3:-app-only}"
@@ -19,7 +19,7 @@ mkdir -p .cargo && cp -n .cargo-config.toml .cargo/config.toml 2>/dev/null || tr
 # shellcheck disable=SC1090
 source "$HOME/export-esp.sh"
 cargo +esp build --release -j 2
-ELF="target/$TARGET/release/meshstar-$EX"
+ELF="target/$TARGET/release/everymesh-$EX"
 OUT="$(mktemp -d)"
 python3 -m esptool --chip "$CHIP" elf2image --flash-mode dio --flash-freq 80m --flash-size 8MB -o "$OUT/app.bin" "$ELF"
 if [ "$MODE" = full ]; then

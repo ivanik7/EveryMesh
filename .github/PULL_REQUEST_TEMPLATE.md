@@ -12,7 +12,7 @@
 
 - [ ] `cargo test --workspace` passes
 - [ ] `cargo clippy --workspace --all-targets` is clean
-- [ ] `cargo build -p meshstar-core --no-default-features` still builds (no_std)
+- [ ] `cargo build -p everymesh-core --no-default-features` still builds (no_std)
 - [ ] New decoders have a garbage-does-not-panic test (and a fuzz target if on-air)
 - [ ] New bounded structures have an exhaustion test
 - [ ] Protocol changes are backed by simulator data (and `docs/BENCHMARKS.md` updated if relevant)

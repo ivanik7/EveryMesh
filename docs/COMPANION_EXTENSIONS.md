@@ -3,9 +3,9 @@
 All three workstreams code against this file. Do not change it without telling the integrator.
 
 ## Goals
-1. MeshStar native protocol is removed from the air. The radio time-shares ONLY
+1. EveryMesh native protocol is removed from the air. The radio time-shares ONLY
    Meshtastic and MeshCore, each on its app-configurable radio settings (see "Radio / network settings").
-   No MeshStar beacons/TX, no MeshStar RX slot in scan.
+   No EveryMesh beacons/TX, no EveryMesh RX slot in scan.
 2. Wi-Fi station mode + HTTP JSON API to read/write messages.
 3. App: QR codes to exchange MeshCore and Meshtastic contacts; Wi-Fi setup screen.
 
@@ -36,13 +36,13 @@ Sector 0x7FF000 (seed at +0x000, settings at +0x100). Wi-Fi record at +0x200:
 - `GET  /api/nodes`      → {"nodes":[{"network":..,"id":..,"name":..,"rssi":..,"snr":..,"last_seen_s":..}]}
 - `POST /api/send`  body {"network":"meshtastic"|"meshcore","to":null|"<id>","text":".."} → {"ok":true,"handle":N} or {"ok":false,"error":".."}
   ids: meshtastic "!hex8" node id; meshcore hex public key (full 64 hex or prefix). null/absent = public channel (Meshtastic primary channel / first MeshCore channel, see round 3).
-Implementation rule: the HTTP layer builds `meshstar_companion::Request`s and runs them through the SAME dispatch
+Implementation rule: the HTTP layer builds `everymesh_companion::Request`s and runs them through the SAME dispatch
 the BLE path uses, then renders the `Response`s as JSON. No second copy of message logic.
 Node keeps at least the last 64 messages (was 8).
 
 ## Repeater settings + trace (round 2)
 
-Companion frames (codec in crates/meshstar-companion, already implemented + tested):
+Companion frames (codec in crates/everymesh-companion, already implemented + tested):
 
 | dir | type | name | payload |
 |---|---|---|---|
@@ -61,7 +61,7 @@ Timeout for a trace: 30 s → TRACE_RESULT reached=0.
 
 ## Radio / network settings (round 3)
 
-Companion frames (codec done + tested in crates/meshstar-companion: Request::GetRadio/SetRadio, Response::Radio,
+Companion frames (codec done + tested in crates/everymesh-companion: Request::GetRadio/SetRadio, Response::Radio,
 RadioConfig { meshtastic: MeshtasticRadio, meshcore: MeshCoreRadio, mt_effective_* }):
 
 | dir | type | name | payload |

@@ -1,14 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/protocol/companion.dart';
-import 'package:meshstar/protocol/trace_path.dart';
-import 'package:meshstar/ble/link.dart';
-import 'package:meshstar/state/store.dart';
+import 'package:everymesh/protocol/companion.dart';
+import 'package:everymesh/protocol/trace_path.dart';
+import 'package:everymesh/ble/link.dart';
+import 'package:everymesh/state/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Byte vectors below are the output of the Rust reference codec
-/// (crates/meshstar-companion, `Request::encode` / `Response::encode`).
+/// (crates/everymesh-companion, `Request::encode` / `Response::encode`).
 Uint8List frame(List<int> f) => Uint8List.fromList(f);
 
 /// Decode a full frame (0xAA | len | body) the way the BLE framer does.

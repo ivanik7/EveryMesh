@@ -1,0 +1,14 @@
+[package]
+name = "everymesh-radio-sx126x"
+description = "SX1261/SX1262/SX1268 LoRa driver implementing everymesh_core::radio::Radio over embedded-hal 1.0"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+everymesh-core = { path = "../everymesh-core", default-features = false }
+embedded-hal = { workspace = true }
+
+[dev-dependencies]

@@ -9,7 +9,7 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'MeshStar';
+  String get appTitle => 'EveryMesh';
 
   @override
   String get cancel => 'Отмена';
@@ -127,7 +127,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get connectStop => 'Стоп';
 
   @override
-  String get connectEmptyTitle => 'Узлы MeshStar не найдены';
+  String get connectEmptyTitle => 'Узлы EveryMesh не найдены';
 
   @override
   String get connectEmptyBody =>
@@ -322,13 +322,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get secNone => 'Сессии пока нет';
 
   @override
-  String get secE2e => 'MeshStar E2E · Noise XX, прямая секретность';
+  String get secE2e => 'EveryMesh E2E · Noise XX, прямая секретность';
 
   @override
-  String get secEnvelope => 'Запечатанный конверт MeshStar (Noise X)';
+  String get secEnvelope => 'Запечатанный конверт EveryMesh (Noise X)';
 
   @override
-  String get secGroup => 'Групповой ключ сети MeshStar';
+  String get secGroup => 'Групповой ключ сети EveryMesh';
 
   @override
   String get secChannel =>
@@ -647,7 +647,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String repliesGoOut(String network, String security) {
-    return 'Ответы уходят в $network с защитой этой сети ($security) и не перешифровываются в MeshStar.';
+    return 'Ответы уходят в $network с защитой этой сети ($security) и не перешифровываются в EveryMesh.';
   }
 
   @override

@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'MeshStar';
+  String get appTitle => 'EveryMesh';
 
   @override
   String get cancel => 'Cancel';
@@ -126,7 +126,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connectStop => 'Stop';
 
   @override
-  String get connectEmptyTitle => 'No MeshStar nodes yet';
+  String get connectEmptyTitle => 'No EveryMesh nodes yet';
 
   @override
   String get connectEmptyBody =>
@@ -320,13 +320,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get secNone => 'No session yet';
 
   @override
-  String get secE2e => 'MeshStar E2E · Noise XX, forward secrecy';
+  String get secE2e => 'EveryMesh E2E · Noise XX, forward secrecy';
 
   @override
-  String get secEnvelope => 'MeshStar sealed envelope (Noise X)';
+  String get secEnvelope => 'EveryMesh sealed envelope (Noise X)';
 
   @override
-  String get secGroup => 'MeshStar network group key';
+  String get secGroup => 'EveryMesh network group key';
 
   @override
   String get secChannel =>
@@ -629,7 +629,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String repliesGoOut(String network, String security) {
-    return 'Replies go out on $network with its own security ($security), never re-encrypted as MeshStar.';
+    return 'Replies go out on $network with its own security ($security), never re-encrypted as EveryMesh.';
   }
 
   @override

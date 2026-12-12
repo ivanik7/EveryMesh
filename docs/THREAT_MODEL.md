@@ -1,4 +1,4 @@
-# MeshStar threat model
+# EveryMesh threat model
 
 ## Assets
 
@@ -9,7 +9,7 @@
 3. **Availability** of the mesh under bounded resources (RAM, airtime).
 4. **Membership** of a private mesh (who may inject control traffic).
 5. Not an asset: metadata. Addresses, sizes, timing and topology are visible
-   to anyone with a receiver in range. MeshStar does not claim anonymity.
+   to anyone with a receiver in range. EveryMesh does not claim anonymity.
 
 ## Adversaries
 
@@ -41,7 +41,7 @@
 | Mailbox abuse | per-destination and global limits, TTL cap, delivery attempt cap, only session-authenticated depositors, GC | `store_forward` |
 | Malformed frames | strict decoder; fuzz-style tests feed random and corrupted frames to every codec and to a running node | `packet`, tests |
 | Handshake state exhaustion | bounded pending handshakes with timeouts; duplicate m1 answered from stored state instead of new state | `node/session.rs` |
-| Downgrade through interoperability | bridged messages are labelled `Bridged{via, gateway, original}`; MeshStar E2E/envelope traffic is never translated; bridging is off by default | `meshstar-protocols` |
+| Downgrade through interoperability | bridged messages are labelled `Bridged{via, gateway, original}`; EveryMesh E2E/envelope traffic is never translated; bridging is off by default | `everymesh-protocols` |
 
 ## Known limits (honest list)
 
@@ -56,7 +56,7 @@
   private meshes.
 * **Insider misbehaviour.** A node holding the network key can advertise false
   zone entries or costs, drop packets, or answer discoveries for targets it
-  cannot reach. MeshStar limits the blast radius (bounded floods, alternative
+  cannot reach. EveryMesh limits the blast radius (bounded floods, alternative
   routes, hop confirmations, end-to-end retries) but does not detect Byzantine
   routers. Envelopes and sessions stay confidential and authentic regardless.
 * **Envelopes have no forward secrecy for the recipient's static key.** Noise X
@@ -64,7 +64,7 @@
   exposes envelopes recorded earlier. Sessions (XX) do have forward secrecy.
 * **Traffic analysis.** Addresses and sizes are visible; sizes are not padded.
 * **Denial of service by jamming** is not mitigable at this layer.
-* **Time.** Beacon timestamps are informational; MeshStar does not rely on
+* **Time.** Beacon timestamps are informational; EveryMesh does not rely on
   synchronised clocks.
 * **Bridged traffic.** Whatever crosses a gateway into Meshtastic or MeshCore
   inherits that network's security (shared channel keys). The gateway is part
@@ -79,6 +79,6 @@
 * `tests/integration.rs`: replay, malformed and corrupted frames, malicious
   TTL, fragment loss, mailbox exhaustion, node disappearance, group key
   outsiders.
-* `meshstar-protocols/tests/interop.rs`: false detection, malformed foreign
+* `everymesh-protocols/tests/interop.rs`: false detection, malformed foreign
   frames, identity collision, loops, duplicates, rate limiting of storms,
   security downgrade labelling.

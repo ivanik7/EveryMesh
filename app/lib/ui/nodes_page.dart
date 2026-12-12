@@ -70,7 +70,7 @@ class NodeSheet extends StatelessWidget {
       if (n.rssiDbm != 0) (l.rowSignal, l.signalWithSnr('${n.rssiDbm}', (n.snrQ / 4).toStringAsFixed(1))),
       (l.rowHops, '${n.hops}'),
       (l.rowRole, n.anchor ? l.nodeRoleAnchor : (n.sleeping ? l.nodeRoleLeafAsleep : l.nodeRoleNode)),
-      (l.rowSecurity, n.proto == p.Proto.meshStar ? n.security.longLabel(l) : (n.security == p.Security.none ? l.noMessageYet : n.security.longLabel(l))),
+      (l.rowSecurity, n.proto == p.Proto.everyMesh ? n.security.longLabel(l) : (n.security == p.Security.none ? l.noMessageYet : n.security.longLabel(l))),
       (l.rowLastHeard, agoLong(l, n.lastSeenS)),
       if (n.hasPosition) (l.rowPosition, '${n.lat.toStringAsFixed(5)}, ${n.lon.toStringAsFixed(5)}'),
     ];
@@ -103,11 +103,11 @@ class NodeSheet extends StatelessWidget {
                 Navigator.push(context, MaterialPageRoute(builder: (_) => ThreadPage(t.key)));
               },
               icon: const Icon(Icons.chat_bubble_outline),
-              label: Text(n.proto == p.Proto.meshStar ? l.messageE2e : l.messageOn(n.proto.localized(l)), overflow: TextOverflow.ellipsis),
+              label: Text(n.proto == p.Proto.everyMesh ? l.messageE2e : l.messageOn(n.proto.localized(l)), overflow: TextOverflow.ellipsis),
             ),
           ),
         ]),
-        if (n.proto == p.Proto.meshStar) ...[
+        if (n.proto == p.Proto.everyMesh) ...[
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: OutlinedButton.icon(onPressed: () => context.read<Store>().trace(n.id), icon: const Icon(Icons.route_outlined), label: Text(l.traceRoute))),
@@ -140,7 +140,7 @@ class NodeSheet extends StatelessWidget {
             ),
           ]),
         ],
-        if (n.proto != p.Proto.meshStar)
+        if (n.proto != p.Proto.everyMesh)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(l.repliesGoOut(n.proto.localized(l), n.security.longLabel(l).toLowerCase()), style: Theme.of(context).textTheme.bodySmall),

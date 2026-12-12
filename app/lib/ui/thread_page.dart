@@ -28,7 +28,7 @@ class _ThreadPageState extends State<ThreadPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => store.markRead(t));
     final msgs = store.messagesOf(t.key);
     final target = t.target ?? p.NodeId.broadcast(t.proto);
-    final outSec = target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel);
+    final outSec = target.proto == p.Proto.everyMesh ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel);
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
@@ -184,7 +184,7 @@ class _Bubble extends StatelessWidget {
                 label: Text(l.traceToSender),
               ),
             ),
-          if (!m.mine && m.from?.proto == p.Proto.meshStar)
+          if (!m.mine && m.from?.proto == p.Proto.everyMesh)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: OutlinedButton.icon(onPressed: () => store.trace(m.from!), icon: const Icon(Icons.route_outlined), label: Text(l.traceToSender)),

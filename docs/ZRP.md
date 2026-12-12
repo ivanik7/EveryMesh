@@ -1,8 +1,8 @@
-# MeshStar ZRP - Zone Routing Protocol for LoRa
+# EveryMesh ZRP - Zone Routing Protocol for LoRa
 
-MeshStar routes unicast traffic. It does not flood data. This document is
+EveryMesh routes unicast traffic. It does not flood data. This document is
 the normative description of how routes are learned, chosen, used and
-repaired. Implementation: `crates/meshstar-core/src/{neighbor,zrp,routing,storm,node}`.
+repaired. Implementation: `crates/everymesh-core/src/{neighbor,zrp,routing,storm,node}`.
 
 ## 1. Why a hybrid
 
@@ -22,7 +22,7 @@ Every node transmits a BEACON (1 hop, never relayed):
 
 ```
 flags | role | seq u16 | zone radius | neighbour count | battery | announce interval s u16 | awake window ms u16
-[FULL]     pubkey(32) | timestamp u32 | Ed25519 signature(64) over "MeshStar/beacon/v1" ‖ addr ‖ pubkey ‖ seq ‖ timestamp ‖ role
+[FULL]     pubkey(32) | timestamp u32 | Ed25519 signature(64) over "EveryMesh/beacon/v1" ‖ addr ‖ pubkey ‖ seq ‖ timestamp ‖ role
 [ATTACHED] count | address(8)...        (ANCHOR: its LEAF nodes; LEAF: its ANCHOR)
 [ZONE]     count | (address(8) distance quality flags)...
 ```

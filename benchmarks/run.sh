@@ -2,8 +2,8 @@
 # Reproduces docs/BENCHMARKS.md. ~20-30 minutes on a laptop.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build --release -p meshstar-cli
-M=target/release/meshstar
+cargo build --release -p everymesh-cli
+M=target/release/everymesh
 OUT=benchmarks/out
 mkdir -p "$OUT"
 echo "== A. local traffic (partners within 3 radio ranges), 2 msg/min, 3 seeds"
@@ -27,7 +27,7 @@ for z in 1 2 3; do
   $M sim run --nodes 100 --pattern local --rate 2 --zone-radius $z --duration 1800 --json "$OUT/zone_$z.json" | tee "$OUT/zone_$z.txt"
 done
 
-echo "== G. interoperability: 30 MeshStar + 10 Meshtastic + 10 MeshCore, two gateways"
+echo "== G. interoperability: 30 EveryMesh + 10 Meshtastic + 10 MeshCore, two gateways"
 for r in 1 2; do
   echo "-- gateway radios: $r"
   $M sim interop --nodes 30 --meshtastic 10 --meshcore 10 --gateways 0,15 --radios $r --duration 1800 --json "$OUT/interop_r$r.json" | tee "$OUT/interop_r$r.txt"

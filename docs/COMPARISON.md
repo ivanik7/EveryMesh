@@ -1,12 +1,12 @@
-# MeshStar next to Meshtastic and MeshCore
+# EveryMesh next to Meshtastic and MeshCore
 
 Meshtastic and MeshCore are excellent projects with large communities, real
-deployments and hardware support MeshStar does not have yet. MeshStar can
-talk to both (see INTEROP.md). This page explains why MeshStar exists as a
+deployments and hardware support EveryMesh does not have yet. EveryMesh can
+talk to both (see INTEROP.md). This page explains why EveryMesh exists as a
 separate protocol, without pretending the others are wrong: they optimise for
 different things.
 
-| | Meshtastic | MeshCore | MeshStar |
+| | Meshtastic | MeshCore | EveryMesh |
 |---|---|---|---|
 | unicast forwarding | managed flooding (every node rebroadcasts once, SNR-based delay, hop limit 7) | flood, or source-routed direct path learned from a previous flood; repeaters relay, companions do not | routed: proactive 2-hop zone + reactive discovery with pruned, expanding-ring floods; hop limit 255 |
 | control traffic | NodeInfo every 3 h, position, telemetry | adverts (signed) on demand / periodic | beacons every 2 min (adaptive up to 8 min), signed every 6th, with link quality tracking |
@@ -23,10 +23,10 @@ different things.
 
 * You want a phone app, many supported boards and a community: Meshtastic.
 * You want lean repeaters, rooms and direct paths with tiny firmware: MeshCore.
-* You need proven field behaviour now. MeshStar has a simulator and tests,
+* You need proven field behaviour now. EveryMesh has a simulator and tests,
   not years of deployments.
 
-## Why MeshStar
+## Why EveryMesh
 
 * **Bounded, measurable behaviour as the network grows.** Zone routing keeps
   most traffic local and off the flood path; every cache, table and queue has
@@ -41,13 +41,13 @@ different things.
 * **Open addressing.** Addresses derive from keys: no central registry, no
   collisions by configuration, verifiable on the air.
 * **Explicit interoperability.** Instead of ignoring the other meshes,
-  MeshStar detects them, speaks to them, and bridges only when told to, while
+  EveryMesh detects them, speaks to them, and bridges only when told to, while
   saying honestly which security guarantees survived the crossing.
 
-## What MeshStar learned from them
+## What EveryMesh learned from them
 
 * Meshtastic's SNR-based rebroadcast delay and implicit-ack idea (overhearing
-  the relay) are used in MeshStar's storm protection and hop confirmation.
+  the relay) are used in EveryMesh's storm protection and hop confirmation.
 * MeshCore's signed adverts and Ed25519 identities validated the choice of
   Ed25519 as the root of identity, and its airtime budgeting the idea of a
   regulatory duty-cycle accountant inside the node.

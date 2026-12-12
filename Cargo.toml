@@ -1,13 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/meshstar-core",
-    "crates/meshstar-protocols",
-    "crates/meshstar-radio-sx126x",
-    "crates/meshstar-radio-sx127x",
-    "crates/meshstar-sim",
-    "crates/meshstar-cli",
-    "crates/meshstar-companion",
+    "crates/everymesh-core",
+    "crates/everymesh-protocols",
+    "crates/everymesh-radio-sx126x",
+    "crates/everymesh-radio-sx127x",
+    "crates/everymesh-sim",
+    "crates/everymesh-cli",
+    "crates/everymesh-companion",
 ]
 # ESP32 firmware examples need the Xtensa/RISC-V toolchain (espup) and are
 # built on their own: `cd examples/esp32-sx1262 && cargo build --release`.
@@ -17,8 +17,8 @@ exclude = ["examples/esp32-sx1262", "examples/esp32-sx1276", "examples/stm32f1-s
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-only"
-repository = "https://github.com/meshstar/meshstar"
-authors = ["MeshStar contributors"]
+repository = "https://github.com/everymesh/everymesh"
+authors = ["EveryMesh contributors"]
 
 [workspace.dependencies]
 ed25519-dalek = { version = "2", default-features = false }

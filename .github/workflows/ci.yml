@@ -33,7 +33,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Build core without default features
-        run: cargo build -p meshstar-core --no-default-features
+        run: cargo build -p everymesh-core --no-default-features
 
   fuzz-smoke:
     name: Fuzz smoke (short)
@@ -45,7 +45,7 @@ jobs:
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
       - name: Run every decoder target for a short burst
-        working-directory: crates/meshstar-core
+        working-directory: crates/everymesh-core
         run: |
           for t in $(cargo +nightly fuzz list); do
             echo "::group::fuzz $t"

@@ -1,4 +1,4 @@
-//! MeshStar node on a Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262).
+//! EveryMesh node on a Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262).
 //!
 //! Pin map (Heltec V3): SCK 9, MISO 11, MOSI 10, NSS 8, RST 12, BUSY 13,
 //! DIO1 14. Serial console on UART0 (USB). The identity seed lives in the
@@ -6,7 +6,7 @@
 //!
 //! Build: see docs/HARDWARE.md ("Building the examples").
 //!
-//! MeshStar's own protocol is off the air. The node keeps its identity seed
+//! EveryMesh's own protocol is off the air. The node keeps its identity seed
 //! (the MeshCore and Meshtastic identities derive from it) and time-shares
 //! one radio between Meshtastic and MeshCore (see "Scan"). Both networks'
 //! radio settings come from the app (GET_RADIO / SET_RADIO, flash record at
@@ -48,11 +48,11 @@ use bleps::{gatt, Ble, HciConnector};
 use esp_wifi::ble::controller::BleConnector;
 use esp_println::println;
 use esp_storage::FlashStorage;
-use meshstar_core::identity::Identity;
-use meshstar_core::node::{Node, NodeConfig, NodeEvent};
-use meshstar_core::platform::rng_from_seed;
-use meshstar_core::radio::{LoRaProfile, Radio};
-use meshstar_radio_sx126x::{BoardConfig, Sx126x};
+use everymesh_core::identity::Identity;
+use everymesh_core::node::{Node, NodeConfig, NodeEvent};
+use everymesh_core::platform::rng_from_seed;
+use everymesh_core::radio::{LoRaProfile, Radio};
+use everymesh_radio_sx126x::{BoardConfig, Sx126x};
 use rand_core::RngCore;
 
 /// Diagnostic build switch: BLE advertising (radio activity of the ESP32).
@@ -69,13 +69,13 @@ const SETTINGS_ADDR: u32 = SEED_ADDR + 0x100;
 const SETTINGS_MAGIC: &[u8; 4] = b"MSC1";
 const NAME_MAGIC: &[u8; 4] = b"MSN1";
 
-use meshstar_companion::{Mode, Settings};
+use everymesh_companion::{Mode, Settings};
 
-fn default_settings(addr: &meshstar_core::identity::Address) -> Settings {
-    Settings { name: alloc::format!("MeshStar-{:02X}{:02X}", addr.0[6], addr.0[7]), role: 0, profile: 0, tx_power_dbm: 14, mode: Mode::Scan, beacon_interval_s: 120 }
+fn default_settings(addr: &everymesh_core::identity::Address) -> Settings {
+    Settings { name: alloc::format!("EveryMesh-{:02X}{:02X}", addr.0[6], addr.0[7]), role: 0, profile: 0, tx_power_dbm: 14, mode: Mode::Scan, beacon_interval_s: 120 }
 }
 
-fn load_settings(flash: &mut FlashStorage, addr: &meshstar_core::identity::Address) -> Settings {
+fn load_settings(flash: &mut FlashStorage, addr: &everymesh_core::identity::Address) -> Settings {
     let mut d = default_settings(addr);
     let mut buf = [0u8; 42];
     if flash.read(SETTINGS_ADDR, &mut buf).is_err() {
@@ -131,8 +131,8 @@ const REPEAT_ADDR: u32 = SEED_ADDR + 0x300;
 const REPEAT_MAGIC: &[u8; 4] = b"MSR2";
 const REPEAT_MAGIC_V1: &[u8; 4] = b"MSR1";
 
-fn load_repeat(flash: &mut FlashStorage) -> meshstar_companion::RepeatConfig {
-    let mut c = meshstar_companion::RepeatConfig::default();
+fn load_repeat(flash: &mut FlashStorage) -> everymesh_companion::RepeatConfig {
+    let mut c = everymesh_companion::RepeatConfig::default();
     let mut buf = [0u8; 11];
     if flash.read(REPEAT_ADDR, &mut buf).is_ok() {
         if &buf[..4] == REPEAT_MAGIC || &buf[..4] == REPEAT_MAGIC_V1 {
@@ -148,7 +148,7 @@ fn load_repeat(flash: &mut FlashStorage) -> meshstar_companion::RepeatConfig {
     c
 }
 
-fn save_repeat(flash: &mut FlashStorage, c: &meshstar_companion::RepeatConfig) {
+fn save_repeat(flash: &mut FlashStorage, c: &everymesh_companion::RepeatConfig) {
     let mut buf = [0u8; 11];
     buf[..4].copy_from_slice(REPEAT_MAGIC);
     buf[4] = u8::from(c.meshtastic) | (u8::from(c.meshcore) << 1);
@@ -245,9 +245,9 @@ fn start_meshtastic_trace(compat: &mut compat::Compat, to: u32, now: u64, r: [u8
 const POSITION_ADDR: u32 = SEED_ADDR + 0x400;
 const POSITION_MAGIC: &[u8; 4] = b"MSP1";
 
-fn load_position_cfg(flash: &mut FlashStorage) -> meshstar_companion::PositionConfig {
+fn load_position_cfg(flash: &mut FlashStorage) -> everymesh_companion::PositionConfig {
     let mut b = [0u8; 10];
-    let mut c = meshstar_companion::PositionConfig::default();
+    let mut c = everymesh_companion::PositionConfig::default();
     if flash.read(POSITION_ADDR, &mut b).is_ok() && &b[..4] == POSITION_MAGIC {
         c.mt_broadcast = b[4] & 1 != 0;
         c.mc_share = b[4] & 2 != 0;
@@ -257,7 +257,7 @@ fn load_position_cfg(flash: &mut FlashStorage) -> meshstar_companion::PositionCo
     c
 }
 
-fn save_position_cfg(flash: &mut FlashStorage, c: &meshstar_companion::PositionConfig) {
+fn save_position_cfg(flash: &mut FlashStorage, c: &everymesh_companion::PositionConfig) {
     let mut b = [0u8; 10];
     b[..4].copy_from_slice(POSITION_MAGIC);
     b[4] = u8::from(c.mt_broadcast) | (u8::from(c.mc_share) << 1);
@@ -269,9 +269,9 @@ fn save_position_cfg(flash: &mut FlashStorage, c: &meshstar_companion::PositionC
 }
 
 /// Push repeater settings into the radio layer.
-fn apply_repeat(compat: &mut compat::Compat, c: &meshstar_companion::RepeatConfig) {
-    compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, c.meshtastic);
-    compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, c.meshcore);
+fn apply_repeat(compat: &mut compat::Compat, c: &everymesh_companion::RepeatConfig) {
+    compat.set_repeat(everymesh_protocols::model::ProtocolId::Meshtastic, c.meshtastic);
+    compat.set_repeat(everymesh_protocols::model::ProtocolId::MeshCore, c.meshcore);
     compat.set_mc_delay_factors(c.mc_tx_delay_x100, c.mc_direct_tx_delay_x100);
     compat.set_mt_delay_factor(c.mt_delay_x100);
 }
@@ -288,7 +288,7 @@ fn fnv1a32(b: &[u8]) -> u32 {
     b.iter().fold(0x811c_9dc5u32, |h, &x| (h ^ x as u32).wrapping_mul(0x0100_0193))
 }
 
-fn load_radio(flash: &mut FlashStorage) -> Option<meshstar_companion::RadioConfig> {
+fn load_radio(flash: &mut FlashStorage) -> Option<everymesh_companion::RadioConfig> {
     let mut head = [0u8; 6];
     flash.read(RADIO_ADDR, &mut head).ok()?;
     if &head[..4] != RADIO_MAGIC {
@@ -304,14 +304,14 @@ fn load_radio(flash: &mut FlashStorage) -> Option<meshstar_companion::RadioConfi
     if fnv1a32(frame) != u32::from_le_bytes([sum[0], sum[1], sum[2], sum[3]]) {
         return None;
     }
-    match meshstar_companion::Response::decode(&frame[3..]).ok()? {
-        meshstar_companion::Response::Radio(c) if compat::validate_radio(&c).is_ok() => Some(c),
+    match everymesh_companion::Response::decode(&frame[3..]).ok()? {
+        everymesh_companion::Response::Radio(c) if compat::validate_radio(&c).is_ok() => Some(c),
         _ => None,
     }
 }
 
-fn save_radio(flash: &mut FlashStorage, c: &meshstar_companion::RadioConfig) {
-    let frame = meshstar_companion::Response::Radio(c.clone()).encode();
+fn save_radio(flash: &mut FlashStorage, c: &everymesh_companion::RadioConfig) {
+    let frame = everymesh_companion::Response::Radio(c.clone()).encode();
     if frame.len() > RADIO_MAX_LEN {
         log::warn!("radio settings too large to save");
         return;
@@ -349,11 +349,11 @@ fn ui_net_names(model: &mut ui::UiModel, compat: &compat::Compat) {
 fn print_radio(compat: &compat::Compat) {
     let c = compat.radio();
     let m = &c.meshtastic;
-    let region = meshstar_protocols::meshtastic::profiles::region_by_code(m.region).map(|r| r.name).unwrap_or("?");
+    let region = everymesh_protocols::meshtastic::profiles::region_by_code(m.region).map(|r| r.name).unwrap_or("?");
     println!(
         "radio mt: region {} ({}) {} bw {} sf {} cr {} slot {} override {} kHz power {} hop {} channel \"{}\" psk {} B mqtt {} -> {} kHz bw {} sf {} cr {} | {}",
-        region, m.region, if m.use_preset { meshstar_protocols::meshtastic::profiles::preset_display_name(m.preset, true) } else { "custom" }, m.bandwidth_hz, m.spreading_factor, m.coding_rate, m.channel_num, m.override_freq_khz, m.tx_power_dbm, m.hop_limit, compat.mt_channel_name(), m.psk.len(), m.ok_to_mqtt,
-        c.mt_effective_freq_khz, c.mt_effective_bandwidth_hz, c.mt_effective_sf, c.mt_effective_cr, compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic)
+        region, m.region, if m.use_preset { everymesh_protocols::meshtastic::profiles::preset_display_name(m.preset, true) } else { "custom" }, m.bandwidth_hz, m.spreading_factor, m.coding_rate, m.channel_num, m.override_freq_khz, m.tx_power_dbm, m.hop_limit, compat.mt_channel_name(), m.psk.len(), m.ok_to_mqtt,
+        c.mt_effective_freq_khz, c.mt_effective_bandwidth_hz, c.mt_effective_sf, c.mt_effective_cr, compat.profile(everymesh_protocols::model::ProtocolId::Meshtastic)
     );
     let mc = &c.meshcore;
     let names: Vec<&str> = mc.channels.iter().map(|ch| ch.name.as_str()).collect();
@@ -365,7 +365,7 @@ fn print_radio(compat: &compat::Compat) {
 }
 
 /// `radio mt|mc <key> <value>` / `radio reset`: the changed settings, or a usage error.
-fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_companion::RadioConfig, alloc::string::String> {
+fn radio_console(compat: &compat::Compat, args: &str) -> Result<everymesh_companion::RadioConfig, alloc::string::String> {
     let mut c = compat.radio();
     let mut it = args.split_whitespace();
     let net = it.next().unwrap_or("");
@@ -378,9 +378,9 @@ fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_compani
     let bad = || alloc::string::String::from("usage: radio | radio reset | radio mt freq|region|preset|slot|power|hop|channel|mqtt <v> | radio mc freq|bw|sf|cr|power|role|repeater|rname|rid <v> (freq MHz, bw kHz; mt freq 0 = computed, channel - = preset name)");
     match (net, key) {
         ("mt", "freq") => c.meshtastic.override_freq_khz = if val == "0" { 0 } else { khz(val).ok_or_else(bad)? },
-        ("mt", "region") => c.meshtastic.region = num(val).map(|n| n as u8).or_else(|| meshstar_protocols::meshtastic::profiles::region_by_name(val).map(|r| r.code)).ok_or_else(bad)?,
+        ("mt", "region") => c.meshtastic.region = num(val).map(|n| n as u8).or_else(|| everymesh_protocols::meshtastic::profiles::region_by_name(val).map(|r| r.code)).ok_or_else(bad)?,
         ("mt", "preset") => {
-            c.meshtastic.preset = num(val).map(|n| n as u8).or_else(|| meshstar_protocols::meshtastic::profiles::preset_params(val).map(|p| p.value)).ok_or_else(bad)?;
+            c.meshtastic.preset = num(val).map(|n| n as u8).or_else(|| everymesh_protocols::meshtastic::profiles::preset_params(val).map(|p| p.value)).ok_or_else(bad)?;
             c.meshtastic.use_preset = true;
             c.meshtastic.coding_rate = 0;
         }
@@ -481,7 +481,7 @@ const DM_RETRY_MS: u64 = 6_000;
 /// A MeshCore direct message of ours waiting for its ACK (stock companion:
 /// resent with attempt+1, new ACK code, up to 3 sends).
 struct PendingMcDm {
-    to: meshstar_protocols::model::IdentityRef,
+    to: everymesh_protocols::model::IdentityRef,
     text: alloc::string::String,
     ts: u32,
     attempt: u8,
@@ -494,26 +494,26 @@ const MC_DM_RETRY_MS: u64 = 8_000;
 
 /// A trace we started (Meshtastic traceroute / MeshCore TRACE).
 struct PendingTrace {
-    proto: meshstar_protocols::model::ProtocolId,
+    proto: everymesh_protocols::model::ProtocolId,
     key: u32,
-    target: meshstar_companion::NodeId,
+    target: everymesh_companion::NodeId,
     started: u64,
 }
 const TRACE_TIMEOUT_MS: u64 = 30_000;
 
-fn ref_to_node_id(r: &meshstar_protocols::model::IdentityRef) -> meshstar_companion::NodeId {
-    use meshstar_protocols::model::{IdentityRef, MeshCoreId};
+fn ref_to_node_id(r: &everymesh_protocols::model::IdentityRef) -> everymesh_companion::NodeId {
+    use everymesh_protocols::model::{IdentityRef, MeshCoreId};
     match r {
-        IdentityRef::Meshtastic(n) => meshstar_companion::NodeId::Meshtastic(*n),
-        IdentityRef::MeshCore(MeshCoreId::PublicKey(k)) => meshstar_companion::NodeId::MeshCore(k.to_vec()),
-        IdentityRef::MeshCore(MeshCoreId::HashPrefix(h)) => meshstar_companion::NodeId::MeshCore(h.clone()),
-        _ => meshstar_companion::NodeId::Broadcast(meshstar_companion::Proto::Unknown),
+        IdentityRef::Meshtastic(n) => everymesh_companion::NodeId::Meshtastic(*n),
+        IdentityRef::MeshCore(MeshCoreId::PublicKey(k)) => everymesh_companion::NodeId::MeshCore(k.to_vec()),
+        IdentityRef::MeshCore(MeshCoreId::HashPrefix(h)) => everymesh_companion::NodeId::MeshCore(h.clone()),
+        _ => everymesh_companion::NodeId::Broadcast(everymesh_companion::Proto::Unknown),
     }
 }
 const DM_MAX_SENDS: u8 = 3;
 
 struct TxItem {
-    proto: meshstar_protocols::model::ProtocolId,
+    proto: everymesh_protocols::model::ProtocolId,
     frame: Vec<u8>,
     due: u64,
     /// A relay for somebody else (lowest priority, droppable).
@@ -538,10 +538,10 @@ fn rx_limits(p: &LoRaProfile) -> (u64, u64) {
 
 fn profile_for(st: &Settings) -> LoRaProfile {
     let mut p = match st.profile {
-        1 => LoRaProfile::MESHSTAR_EU868_LONG,
-        2 => LoRaProfile::MESHSTAR_EU868_FAST,
-        3 => LoRaProfile::MESHSTAR_US915,
-        _ => LoRaProfile::MESHSTAR_EU868,
+        1 => LoRaProfile::EVERYMESH_EU868_LONG,
+        2 => LoRaProfile::EVERYMESH_EU868_FAST,
+        3 => LoRaProfile::EVERYMESH_US915,
+        _ => LoRaProfile::EVERYMESH_EU868,
     };
     p.tx_power_dbm = st.tx_power_dbm.clamp(-9, 22);
     p
@@ -551,9 +551,9 @@ fn now_ms() -> u64 {
     esp_hal::time::now().duration_since_epoch().to_millis()
 }
 
-/// ESP-IDF NVS partition of the original MeshStar firmware (see
+/// ESP-IDF NVS partition of the original EveryMesh firmware (see
 /// docs/research/ORIGINAL_FIRMWARE_NOTES.md): if it still holds the
-/// `meshstar/ed25519_sk` key, the node keeps its original identity.
+/// `everymesh/ed25519_sk` key, the node keeps its original identity.
 const NVS_ADDR: u32 = 0x9000;
 const NVS_LEN: usize = 0x6000;
 
@@ -567,8 +567,8 @@ fn load_or_create_seed(flash: &mut FlashStorage, rng: &mut Rng) -> [u8; 32] {
     }
     let mut nvs = alloc::vec![0u8; NVS_LEN];
     if flash.read(NVS_ADDR, &mut nvs).is_ok() {
-        if let Some(s) = meshstar_core::platform::nvs::original_identity_seed(&nvs) {
-            println!("identity: reusing the original MeshStar firmware's Ed25519 key from NVS");
+        if let Some(s) = everymesh_core::platform::nvs::original_identity_seed(&nvs) {
+            println!("identity: reusing the original EveryMesh firmware's Ed25519 key from NVS");
             return s;
         }
     }
@@ -623,7 +623,7 @@ fn main() -> ! {
     radio.init().expect("sx1262 init");
     // Settings saved by the app (name, role, profile, power, mode, beacons).
     let settings = load_settings(&mut flash, &identity.address());
-    // MeshStar profile: only the (off-air) node's configuration uses it.
+    // EveryMesh profile: only the (off-air) node's configuration uses it.
     let profile = profile_for(&settings);
 
     // Node.
@@ -636,7 +636,7 @@ fn main() -> ! {
     cfg.neighbor.beacon_interval_ms = settings.beacon_interval_s as u64 * 1000;
     cfg.name = settings.name.clone();
     let mut node = Node::new(cfg, identity, rng_from_seed(rng_seed), now_ms());
-    println!("MeshStar {} role {} profile {}", node.address(), node.role().name(), profile);
+    println!("EveryMesh {} role {} profile {}", node.address(), node.role().name(), profile);
 
     // OLED (SSD1306 over I2C): Vext (GPIO36, active low) powers the display on
     // the Heltec V3; reset it, then init.
@@ -717,7 +717,7 @@ fn main() -> ! {
     print_radio(&compat);
     ui_net_names(&mut model, &compat);
 
-    // Scan: MeshStar is off the air; the radio time-shares Meshtastic and
+    // Scan: EveryMesh is off the air; the radio time-shares Meshtastic and
     // MeshCore (on their configured channels, which should not overlap).
     //
     // The receiver parks in continuous RX on Meshtastic (e.g. LongFast). Its
@@ -748,12 +748,12 @@ fn main() -> ! {
     const AGC_RESET_INTERVAL_MS: u64 = 60_000;
     const MC_CAD_SYMBOLS: u8 = 4;
     // Recomputed when the app changes the radio settings (SET_RADIO).
-    let mut mt_profile = compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic);
-    let mut mc_profile = compat.profile(meshstar_protocols::model::ProtocolId::MeshCore);
+    let mut mt_profile = compat.profile(everymesh_protocols::model::ProtocolId::Meshtastic);
+    let mut mc_profile = compat.profile(everymesh_protocols::model::ProtocolId::MeshCore);
     let (mut mc_head_ms, mut mc_header_by, mut mc_frame_max) = mc_lock_timings(&mc_profile);
     let mut foreign = [
-        (meshstar_protocols::model::ProtocolId::Meshtastic, mt_profile),
-        (meshstar_protocols::model::ProtocolId::MeshCore, mc_profile),
+        (everymesh_protocols::model::ProtocolId::Meshtastic, mt_profile),
+        (everymesh_protocols::model::ProtocolId::MeshCore, mc_profile),
     ];
     let mut settings = settings;
     if settings.mode == Mode::Native {
@@ -843,7 +843,7 @@ fn main() -> ! {
     // Companion requests that arrived over HTTP, processed with the BLE ones.
     let mut http_actions: Vec<companion::CompanionAction> = Vec::new();
     let mut http_sends: Vec<companion::ForeignSend> = Vec::new();
-    let adv_name = alloc::format!("{}{}", meshstar_companion::ADV_NAME_PREFIX, &model.short_id[5..]);
+    let adv_name = alloc::format!("{}{}", everymesh_companion::ADV_NAME_PREFIX, &model.short_id[5..]);
     let ble_rx: core::cell::RefCell<Vec<u8>> = core::cell::RefCell::new(Vec::new());
     'ble: loop {
         let connector = BleConnector::new(&wifi_init, &mut bluetooth);
@@ -867,7 +867,7 @@ fn main() -> ! {
             advertising_channel_map: 7,
             filter_policy: bleps::AdvertisingFilterPolicy::All,
         });
-        match create_advertising_data(&[AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED), AdStructure::ServiceUuids128(&[bleps::att::Uuid::Uuid128(meshstar_companion::SERVICE_UUID_LE)]), AdStructure::CompleteLocalName(&adv_name)]) {
+        match create_advertising_data(&[AdStructure::Flags(LE_GENERAL_DISCOVERABLE | BR_EDR_NOT_SUPPORTED), AdStructure::ServiceUuids128(&[bleps::att::Uuid::Uuid128(everymesh_companion::SERVICE_UUID_LE)]), AdStructure::CompleteLocalName(&adv_name)]) {
             Ok(adv) => {
                 let _ = ble.cmd_set_le_advertising_data(adv);
             }
@@ -907,7 +907,7 @@ fn main() -> ! {
         match rx {
             Ok(Some((n, mut meta))) => {
                 meta.timestamp_ms = now;
-                let on = if mc_lock.is_some() { meshstar_protocols::model::ProtocolId::MeshCore } else { compat.mode.unwrap_or(meshstar_protocols::model::ProtocolId::Meshtastic) };
+                let on = if mc_lock.is_some() { everymesh_protocols::model::ProtocolId::MeshCore } else { compat.mode.unwrap_or(everymesh_protocols::model::ProtocolId::Meshtastic) };
                 if scan {
                     scan_frames += 1;
                 }
@@ -917,13 +917,13 @@ fn main() -> ! {
                 if let Some(t) = res.trace.as_ref() {
                     if let Some(i) = pending_traces.iter().position(|p| p.proto == t.proto && p.key == t.key) {
                         let p = pending_traces.remove(i);
-                        let hops = |v: &Vec<(meshstar_protocols::model::IdentityRef, i8)>| v.iter().map(|(id, q)| meshstar_companion::TraceHop { id: ref_to_node_id(id), snr_q: *q }).collect::<Vec<_>>();
+                        let hops = |v: &Vec<(everymesh_protocols::model::IdentityRef, i8)>| v.iter().map(|(id, q)| everymesh_companion::TraceHop { id: ref_to_node_id(id), snr_q: *q }).collect::<Vec<_>>();
                         println!("[{}] trace {:08x}: {} hops there, {} back, {} ms", t.proto, t.key, t.towards.len(), t.back.len(), now.saturating_sub(p.started));
-                        let proto = if t.proto == meshstar_protocols::model::ProtocolId::MeshCore { meshstar_companion::Proto::MeshCore } else { meshstar_companion::Proto::Meshtastic };
+                        let proto = if t.proto == everymesh_protocols::model::ProtocolId::MeshCore { everymesh_companion::Proto::MeshCore } else { everymesh_companion::Proto::Meshtastic };
                         companion.trace_result(proto, p.target, true, now.saturating_sub(p.started) as u32, hops(&t.towards), hops(&t.back));
                     }
                 }
-                if on == meshstar_protocols::model::ProtocolId::MeshCore && !pending_mc.is_empty() {
+                if on == everymesh_protocols::model::ProtocolId::MeshCore && !pending_mc.is_empty() {
                     if let Some(code) = compat.meshcore_ack_in(&rx_buf[..n]) {
                         if let Some(i) = pending_mc.iter().position(|p| p.code == code) {
                             let p = pending_mc.remove(i);
@@ -953,7 +953,7 @@ fn main() -> ! {
                     txq.push(TxItem { proto: o.proto, frame: o.frame, due: now + o.delay_ms as u64, relay: o.relay, key: o.key, handle: None, what: if o.relay { "relay" } else { "ack" } });
                 }
                 if let Some(m) = res.msg.as_ref() {
-                    if m.content_type == meshstar_protocols::model::ContentType::Ack {
+                    if m.content_type == everymesh_protocols::model::ContentType::Ack {
                         if let Some(req) = m.meta("request_id").and_then(|r| u32::from_str_radix(r, 16).ok()) {
                             if let Some(i) = pending_dms.iter().position(|p| p.id == req) {
                                 let p = pending_dms.remove(i);
@@ -967,28 +967,28 @@ fn main() -> ! {
                 }
                 if let Some(m) = res.msg {
                     if !res.duplicate {
-                        if m.content_type == meshstar_protocols::model::ContentType::Text {
+                        if m.content_type == everymesh_protocols::model::ContentType::Text {
                             led_until = now + 400;
                         }
                         // Direct message: ours (shown as a DM thread) or someone
                         // else's that we only relay (decodable with the channel
                         // key on Meshtastic, but not for our chat).
                         let to_us = match &m.destination {
-                            meshstar_protocols::model::IdentityRef::Broadcast(_) => None,
-                            meshstar_protocols::model::IdentityRef::Meshtastic(n) => Some(*n == compat.meshtastic_num()),
+                            everymesh_protocols::model::IdentityRef::Broadcast(_) => None,
+                            everymesh_protocols::model::IdentityRef::Meshtastic(n) => Some(*n == compat.meshtastic_num()),
                             // A MeshCore TXT_MSG only decrypts with our key.
-                            meshstar_protocols::model::IdentityRef::MeshCore(_) => Some(true),
+                            everymesh_protocols::model::IdentityRef::MeshCore(_) => Some(true),
                             _ => None,
                         };
                         // A MeshCore DM to us that we cannot decrypt (sender's key
                         // unknown): show a notice instead of dropping it silently.
-                        if m.protocol == meshstar_protocols::model::ProtocolId::MeshCore
-                            && m.content_type == meshstar_protocols::model::ContentType::Opaque
-                            && m.meta(meshstar_protocols::meshcore::meta::OPAQUE_REASON) == Some("no matching peer key")
+                        if m.protocol == everymesh_protocols::model::ProtocolId::MeshCore
+                            && m.content_type == everymesh_protocols::model::ContentType::Opaque
+                            && m.meta(everymesh_protocols::meshcore::meta::OPAQUE_REASON) == Some("no matching peer key")
                         {
                             println!("[MeshCore] DM to us from {} not decrypted: sender key unknown", m.source);
                             let mut n = m.clone();
-                            n.content_type = meshstar_protocols::model::ContentType::Text;
+                            n.content_type = everymesh_protocols::model::ContentType::Text;
                             n.payload = alloc::string::String::from("[зашифрованное ЛС: нет ключа отправителя. Добавьте его контакт по QR или дождитесь его анонса]").into_bytes();
                             model.observe_foreign(&n, meta.rssi_dbm, now, Some(true));
                         }
@@ -1095,13 +1095,13 @@ fn main() -> ! {
                     companion.foreign_sent(h, ok);
                 }
                 // Our MeshCore DM: (re)arm its ACK timeout.
-                if t.proto == meshstar_protocols::model::ProtocolId::MeshCore && !t.relay {
+                if t.proto == everymesh_protocols::model::ProtocolId::MeshCore && !t.relay {
                     if let Some(p) = pending_mc.iter_mut().find(|p| p.frame == t.frame) {
                         p.retry_at = now_ms() + MC_DM_RETRY_MS;
                     }
                 }
                 // Our Meshtastic DM: (re)arm its ACK timeout.
-                if t.proto == meshstar_protocols::model::ProtocolId::Meshtastic && !t.relay && t.frame.len() >= 16 {
+                if t.proto == everymesh_protocols::model::ProtocolId::Meshtastic && !t.relay && t.frame.len() >= 16 {
                     let id = u32::from_le_bytes([t.frame[8], t.frame[9], t.frame[10], t.frame[11]]);
                     if let Some(p) = pending_dms.iter_mut().find(|p| p.id == id) {
                         p.retry_at = now_ms() + DM_RETRY_MS;
@@ -1188,8 +1188,8 @@ fn main() -> ! {
                 }
             }
         }
-        // The MeshStar node only keeps the identity and its bookkeeping:
-        // whatever it wants to transmit is dropped (MeshStar is off the air).
+        // The EveryMesh node only keeps the identity and its bookkeeping:
+        // whatever it wants to transmit is dropped (EveryMesh is off the air).
         node.poll(now);
         while node.next_tx(now_ms()).is_some() {}
         // Events.
@@ -1198,7 +1198,7 @@ fn main() -> ! {
                 NodeEvent::MessageReceived { from, payload, protection, hops, rssi_dbm, snr_db, relay, .. } => {
                     if let Some((lat, lon)) = ui::decode_position(payload) {
                         println!("[pos] {} at {} {}", from, lat, lon);
-                        model.set_position(&meshstar_protocols::model::IdentityRef::MeshStar(*from), lat, lon);
+                        model.set_position(&everymesh_protocols::model::IdentityRef::EveryMesh(*from), lat, lon);
                     } else {
                         let text = core::str::from_utf8(payload).unwrap_or("<binary>");
                         println!("[msg] {} ({:?}, {} hops, {} dBm, {:.1} dB, via {:?}): {}", from, protection, hops, rssi_dbm, snr_db, relay, text);
@@ -1258,7 +1258,7 @@ fn main() -> ! {
                     p.sends += 1;
                     p.retry_at = u64::MAX; // re-armed when it is on air
                     println!("[Meshtastic] DM {:08x} to !{:08x}: no ACK, send {}", p.id, p.to, p.sends);
-                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::Meshtastic, frame: p.frame.clone(), due: now, relay: false, key: None, handle: None, what: "dm retry" });
+                    txq.push(TxItem { proto: everymesh_protocols::model::ProtocolId::Meshtastic, frame: p.frame.clone(), due: now, relay: false, key: None, handle: None, what: "dm retry" });
                 }
                 i += 1;
             }
@@ -1269,7 +1269,7 @@ fn main() -> ! {
             while let Some(i) = pending_traces.iter().position(|p| now.saturating_sub(p.started) > TRACE_TIMEOUT_MS) {
                 let p = pending_traces.remove(i);
                 println!("[{}] trace {:08x}: no answer", p.proto, p.key);
-                let proto = if p.proto == meshstar_protocols::model::ProtocolId::MeshCore { meshstar_companion::Proto::MeshCore } else { meshstar_companion::Proto::Meshtastic };
+                let proto = if p.proto == everymesh_protocols::model::ProtocolId::MeshCore { everymesh_companion::Proto::MeshCore } else { everymesh_companion::Proto::Meshtastic };
                 companion.trace_result(proto, p.target, false, 0, Vec::new(), Vec::new());
             }
         }
@@ -1297,7 +1297,7 @@ fn main() -> ! {
                             println!("[MeshCore] DM to {}: no ACK, attempt {}", p.to, p.attempt);
                             p.code = code;
                             p.frame = f.clone();
-                            txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::MeshCore, frame: f, due: now, relay: false, key: None, handle: None, what: "dm retry" });
+                            txq.push(TxItem { proto: everymesh_protocols::model::ProtocolId::MeshCore, frame: f, due: now, relay: false, key: None, handle: None, what: "dm retry" });
                         }
                         _ => {
                             pending_mc.remove(i);
@@ -1312,9 +1312,9 @@ fn main() -> ! {
         {
             let mut r = [0u8; 32];
             lbt_rng.fill_bytes(&mut r);
-            if compat.mode.is_none_or(|m| m == meshstar_protocols::model::ProtocolId::Meshtastic) {
+            if compat.mode.is_none_or(|m| m == everymesh_protocols::model::ProtocolId::Meshtastic) {
                 if let Some(f) = compat.periodic_position(now_ms(), r) {
-                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::Meshtastic, frame: f, due: now_ms(), relay: false, key: None, handle: None, what: "position" });
+                    txq.push(TxItem { proto: everymesh_protocols::model::ProtocolId::Meshtastic, frame: f, due: now_ms(), relay: false, key: None, handle: None, what: "position" });
                 }
             }
         }
@@ -1368,14 +1368,14 @@ fn main() -> ! {
                             if let Some(arg) = text.strip_prefix("compat ") {
                                 let a = arg.trim();
                                 let mode = match a {
-                                    "meshcore" | "mc" => Some(meshstar_protocols::model::ProtocolId::MeshCore),
-                                    "meshtastic" | "mt" => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+                                    "meshcore" | "mc" => Some(everymesh_protocols::model::ProtocolId::MeshCore),
+                                    "meshtastic" | "mt" => Some(everymesh_protocols::model::ProtocolId::Meshtastic),
                                     _ => None,
                                 };
                                 compat.mode = mode;
                                 scan = mode.is_none();
                                 settings.mode = match mode {
-                                    Some(meshstar_protocols::model::ProtocolId::MeshCore) => Mode::MeshCore,
+                                    Some(everymesh_protocols::model::ProtocolId::MeshCore) => Mode::MeshCore,
                                     Some(_) => Mode::Meshtastic,
                                     None => Mode::Scan,
                                 };
@@ -1438,9 +1438,9 @@ fn main() -> ! {
                                 let v = v.trim();
                                 let req = if let Some(p) = v.strip_prefix("mc ") {
                                     let path: Vec<u8> = p.split(',').filter_map(|h| u8::from_str_radix(h.trim(), 16).ok()).collect();
-                                    Some(meshstar_companion::Request::TracePath { path })
+                                    Some(everymesh_companion::Request::TracePath { path })
                                 } else if let Some(n) = v.strip_prefix("mt ") {
-                                    u32::from_str_radix(n.trim().trim_start_matches('!'), 16).ok().map(|n| meshstar_companion::Request::Trace { to: meshstar_companion::NodeId::Meshtastic(n) })
+                                    u32::from_str_radix(n.trim().trim_start_matches('!'), 16).ok().map(|n| everymesh_companion::Request::Trace { to: everymesh_companion::NodeId::Meshtastic(n) })
                                 } else {
                                     None
                                 };
@@ -1491,25 +1491,25 @@ fn main() -> ! {
                                 let to = match net {
                                     "mt" => {
                                         let d = dest.trim_start_matches('!');
-                                        u32::from_str_radix(d, 16).ok().filter(|_| dest.starts_with('!')).or_else(|| d.parse::<u32>().ok()).map(meshstar_companion::NodeId::Meshtastic)
+                                        u32::from_str_radix(d, 16).ok().filter(|_| dest.starts_with('!')).or_else(|| d.parse::<u32>().ok()).map(everymesh_companion::NodeId::Meshtastic)
                                     }
                                     "mc" => {
                                         let b: Vec<u8> = (0..dest.len() / 2).filter_map(|i| u8::from_str_radix(dest.get(i * 2..i * 2 + 2)?, 16).ok()).collect();
-                                        if b.is_empty() { None } else { Some(meshstar_companion::NodeId::MeshCore(b)) }
+                                        if b.is_empty() { None } else { Some(everymesh_companion::NodeId::MeshCore(b)) }
                                     }
                                     _ => None,
                                 };
                                 match to {
                                     None => println!("usage: dm mt <!hex8|num> <text> | dm mc <hex key> <text>"),
                                     Some(to) => {
-                                        let req = meshstar_companion::Request::SendText { to, reliability: 1, text: alloc::string::String::from(body) };
+                                        let req = everymesh_companion::Request::SendText { to, reliability: 1, text: alloc::string::String::from(body) };
                                         let stats = radio.stats();
                                         let (_, _, send) = companion.dispatch(req, &mut node, &model, &stats, model.battery_mv, (now_ms() - boot_ms) / 1000);
                                         if let Some(fs) = send {
                                             let mut r = [0u8; 32];
                                             lbt_rng.fill_bytes(&mut r);
                                             let ts = compat.now_unix(now_ms());
-                                            let enc = if fs.proto == meshstar_protocols::model::ProtocolId::MeshCore {
+                                            let enc = if fs.proto == everymesh_protocols::model::ProtocolId::MeshCore {
                                                 compat.encode_meshcore_dm(&fs.to, &fs.text, ts, 0, now_ms(), r).map(|(f, code)| {
                                                     if let (Some(code), false) = (code, fs.text.starts_with("--dry")) {
                                                         pending_mc.push(PendingMcDm { to: fs.to.clone(), text: fs.text.clone(), ts, attempt: 0, code, frame: f.clone(), handle: None, retry_at: u64::MAX });
@@ -1523,7 +1523,7 @@ fn main() -> ! {
                                                 Ok(f) => {
                                                     println!("dm {} to {}: {} B, head {:02x?}", fs.proto, fs.to, f.len(), &f[..f.len().min(16)]);
                                                     if fs.text.starts_with("--dry") { continue; }
-                                                    if let meshstar_protocols::model::IdentityRef::Meshtastic(to) = fs.to {
+                                                    if let everymesh_protocols::model::IdentityRef::Meshtastic(to) = fs.to {
                                                         let id = u32::from_le_bytes([f[8], f[9], f[10], f[11]]);
                                                         pending_dms.push(PendingDm { id, to, frame: f.clone(), handle: None, sends: 1, retry_at: u64::MAX });
                                                     }
@@ -1538,15 +1538,15 @@ fn main() -> ! {
                                 // `csend [mt|mc] <text>`; without a network: the
                                 // current one, or both while scanning.
                                 let msg = msg.trim();
-                                let (targets, body): (&[meshstar_protocols::model::ProtocolId], &str) = if let Some(t) = msg.strip_prefix("mt ") {
-                                    (&[meshstar_protocols::model::ProtocolId::Meshtastic], t)
+                                let (targets, body): (&[everymesh_protocols::model::ProtocolId], &str) = if let Some(t) = msg.strip_prefix("mt ") {
+                                    (&[everymesh_protocols::model::ProtocolId::Meshtastic], t)
                                 } else if let Some(t) = msg.strip_prefix("mc ") {
-                                    (&[meshstar_protocols::model::ProtocolId::MeshCore], t)
+                                    (&[everymesh_protocols::model::ProtocolId::MeshCore], t)
                                 } else {
                                     match compat.mode {
-                                        Some(meshstar_protocols::model::ProtocolId::MeshCore) => (&[meshstar_protocols::model::ProtocolId::MeshCore], msg),
-                                        Some(_) => (&[meshstar_protocols::model::ProtocolId::Meshtastic], msg),
-                                        None => (&[meshstar_protocols::model::ProtocolId::Meshtastic, meshstar_protocols::model::ProtocolId::MeshCore], msg),
+                                        Some(everymesh_protocols::model::ProtocolId::MeshCore) => (&[everymesh_protocols::model::ProtocolId::MeshCore], msg),
+                                        Some(_) => (&[everymesh_protocols::model::ProtocolId::Meshtastic], msg),
+                                        None => (&[everymesh_protocols::model::ProtocolId::Meshtastic, everymesh_protocols::model::ProtocolId::MeshCore], msg),
                                     }
                                 };
                                 for pid in targets {
@@ -1562,8 +1562,8 @@ fn main() -> ! {
                                 let mut it = text.split_whitespace().skip(1);
                                 if let (Some(net), Some(v)) = (it.next(), it.next()) {
                                     let pid = match net {
-                                        "mt" | "meshtastic" => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
-                                        "mc" | "meshcore" => Some(meshstar_protocols::model::ProtocolId::MeshCore),
+                                        "mt" | "meshtastic" => Some(everymesh_protocols::model::ProtocolId::Meshtastic),
+                                        "mc" | "meshcore" => Some(everymesh_protocols::model::ProtocolId::MeshCore),
                                         _ => None,
                                     };
                                     let on = match v {
@@ -1573,7 +1573,7 @@ fn main() -> ! {
                                     };
                                     match (pid, on) {
                                         (Some(pid), Some(on)) => {
-                                            if pid == meshstar_protocols::model::ProtocolId::Meshtastic { repeat_cfg.meshtastic = on } else { repeat_cfg.meshcore = on }
+                                            if pid == everymesh_protocols::model::ProtocolId::Meshtastic { repeat_cfg.meshtastic = on } else { repeat_cfg.meshcore = on }
                                             apply_repeat(&mut compat, &repeat_cfg);
                                             save_repeat(&mut flash, &repeat_cfg);
                                         }
@@ -1583,8 +1583,8 @@ fn main() -> ! {
                                 let used = duty.used(now_ms());
                                 println!(
                                     "repeat: mt {} mc {} | relays queued {} sent {} cancelled {} | acks {} | dups {} | queue {} dropped {} | airtime {} s in the last hour ({}.{} %, cap {} %)",
-                                    if compat.repeat(meshstar_protocols::model::ProtocolId::Meshtastic) { "on" } else { "off" },
-                                    if compat.repeat(meshstar_protocols::model::ProtocolId::MeshCore) { "on" } else { "off" },
+                                    if compat.repeat(everymesh_protocols::model::ProtocolId::Meshtastic) { "on" } else { "off" },
+                                    if compat.repeat(everymesh_protocols::model::ProtocolId::MeshCore) { "on" } else { "off" },
                                     compat.relays_queued, relays_sent, tx_cancelled, compat.acks_queued, compat.duplicates, txq.len(), tx_dropped,
                                     used / 1000, used / 36_000, (used / 3_600) % 10, compat.duty_percent()
                                 );
@@ -1764,13 +1764,13 @@ fn main() -> ! {
                     ui::Action::CycleCompat => {
                         // scan -> MeshCore -> Meshtastic -> scan
                         compat.mode = match compat.mode {
-                            None => Some(meshstar_protocols::model::ProtocolId::MeshCore),
-                            Some(meshstar_protocols::model::ProtocolId::MeshCore) => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+                            None => Some(everymesh_protocols::model::ProtocolId::MeshCore),
+                            Some(everymesh_protocols::model::ProtocolId::MeshCore) => Some(everymesh_protocols::model::ProtocolId::Meshtastic),
                             Some(_) => None,
                         };
                         scan = compat.mode.is_none();
                         settings.mode = match compat.mode {
-                            Some(meshstar_protocols::model::ProtocolId::MeshCore) => Mode::MeshCore,
+                            Some(everymesh_protocols::model::ProtocolId::MeshCore) => Mode::MeshCore,
                             Some(_) => Mode::Meshtastic,
                             None => Mode::Scan,
                         };
@@ -1783,9 +1783,9 @@ fn main() -> ! {
                         }
                         home_since = now_ms();
                         companion.mode_changed(match compat.mode {
-                            Some(meshstar_protocols::model::ProtocolId::MeshCore) => meshstar_companion::Mode::MeshCore,
-                            Some(_) => meshstar_companion::Mode::Meshtastic,
-                            None => meshstar_companion::Mode::Scan,
+                            Some(everymesh_protocols::model::ProtocolId::MeshCore) => everymesh_companion::Mode::MeshCore,
+                            Some(_) => everymesh_companion::Mode::Meshtastic,
+                            None => everymesh_companion::Mode::Scan,
                         });
                     }
                     ui::Action::Advert => announce_now = true,
@@ -1944,7 +1944,7 @@ fn main() -> ! {
                             println!("name: {}", name);
                         }
                         companion::CompanionAction::GetSettings => companion.settings(&settings),
-                        // MeshStar is off the air: position and profile photo
+                        // EveryMesh is off the air: position and profile photo
                         // are accepted but not broadcast.
                         companion::CompanionAction::SetPosition(lat, lon) => {
                             compat.set_my_position(lat, lon, now);
@@ -1963,11 +1963,11 @@ fn main() -> ! {
                             lbt_rng.fill_bytes(&mut r);
                             match compat.meshcore_trace(&path, now, r) {
                                 Some((f, tag)) => {
-                                    let target = meshstar_companion::NodeId::MeshCore(path.last().map(|h| alloc::vec![*h]).unwrap_or_default());
-                                    pending_traces.push(PendingTrace { proto: meshstar_protocols::model::ProtocolId::MeshCore, key: tag, target, started: now });
-                                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::MeshCore, frame: f, due: now, relay: false, key: None, handle: None, what: "trace" });
+                                    let target = everymesh_companion::NodeId::MeshCore(path.last().map(|h| alloc::vec![*h]).unwrap_or_default());
+                                    pending_traces.push(PendingTrace { proto: everymesh_protocols::model::ProtocolId::MeshCore, key: tag, target, started: now });
+                                    txq.push(TxItem { proto: everymesh_protocols::model::ProtocolId::MeshCore, frame: f, due: now, relay: false, key: None, handle: None, what: "trace" });
                                 }
-                                None => companion.trace_result(meshstar_companion::Proto::MeshCore, meshstar_companion::NodeId::MeshCore(Vec::new()), false, 0, Vec::new(), Vec::new()),
+                                None => companion.trace_result(everymesh_companion::Proto::MeshCore, everymesh_companion::NodeId::MeshCore(Vec::new()), false, 0, Vec::new(), Vec::new()),
                             }
                         }
                         companion::CompanionAction::TraceMeshtastic(to) => {
@@ -1975,10 +1975,10 @@ fn main() -> ! {
                             lbt_rng.fill_bytes(&mut r);
                             match start_meshtastic_trace(&mut compat, to, now, r) {
                                 Some((f, id)) => {
-                                    pending_traces.push(PendingTrace { proto: meshstar_protocols::model::ProtocolId::Meshtastic, key: id, target: meshstar_companion::NodeId::Meshtastic(to), started: now });
-                                    txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::Meshtastic, frame: f, due: now, relay: false, key: None, handle: None, what: "traceroute" });
+                                    pending_traces.push(PendingTrace { proto: everymesh_protocols::model::ProtocolId::Meshtastic, key: id, target: everymesh_companion::NodeId::Meshtastic(to), started: now });
+                                    txq.push(TxItem { proto: everymesh_protocols::model::ProtocolId::Meshtastic, frame: f, due: now, relay: false, key: None, handle: None, what: "traceroute" });
                                 }
-                                None => companion.trace_result(meshstar_companion::Proto::Meshtastic, meshstar_companion::NodeId::Meshtastic(to), false, 0, Vec::new(), Vec::new()),
+                                None => companion.trace_result(everymesh_companion::Proto::Meshtastic, everymesh_companion::NodeId::Meshtastic(to), false, 0, Vec::new(), Vec::new()),
                             }
                         }
                         companion::CompanionAction::GetRepeat => {
@@ -2001,10 +2001,10 @@ fn main() -> ! {
                             if rpt_after.is_some() && rpt_after != rpt_before {
                                 announce_now = true;
                             }
-                            mt_profile = compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic);
-                            mc_profile = compat.profile(meshstar_protocols::model::ProtocolId::MeshCore);
+                            mt_profile = compat.profile(everymesh_protocols::model::ProtocolId::Meshtastic);
+                            mc_profile = compat.profile(everymesh_protocols::model::ProtocolId::MeshCore);
                             (mc_head_ms, mc_header_by, mc_frame_max) = mc_lock_timings(&mc_profile);
-                            foreign = [(meshstar_protocols::model::ProtocolId::Meshtastic, mt_profile), (meshstar_protocols::model::ProtocolId::MeshCore, mc_profile)];
+                            foreign = [(everymesh_protocols::model::ProtocolId::Meshtastic, mt_profile), (everymesh_protocols::model::ProtocolId::MeshCore, mc_profile)];
                             home = compat.home_profile(compat.mode);
                             mc_lock = None;
                             home_busy_since = 0;
@@ -2050,7 +2050,7 @@ fn main() -> ! {
                     lbt_rng.fill_bytes(&mut r);
                     // Unknown PKI key: send our NodeInfo asking for theirs first,
                     // like stock nodes; this DM goes out channel-encrypted.
-                    if let meshstar_protocols::model::IdentityRef::Meshtastic(n) = fs.to {
+                    if let everymesh_protocols::model::IdentityRef::Meshtastic(n) = fs.to {
                         if !compat.has_meshtastic_peer(n) {
                             if let Some(f) = compat.meshtastic_nodeinfo_to(n, true, now, r) {
                                 txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: None, what: "nodeinfo request" });
@@ -2059,7 +2059,7 @@ fn main() -> ! {
                         }
                     }
                     // MeshCore DM: encoded with an attempt counter, ACK awaited.
-                    if fs.proto == meshstar_protocols::model::ProtocolId::MeshCore && !fs.to.is_broadcast() {
+                    if fs.proto == everymesh_protocols::model::ProtocolId::MeshCore && !fs.to.is_broadcast() {
                         let ts = compat.now_unix(now);
                         match compat.encode_meshcore_dm(&fs.to, &fs.text, ts, 0, now, r) {
                             Ok((f, code)) => {
@@ -2078,7 +2078,7 @@ fn main() -> ! {
                     match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now, r) {
                         // Reported to the app once it is on air.
                         Ok(f) => {
-                            if let meshstar_protocols::model::IdentityRef::Meshtastic(to) = fs.to {
+                            if let everymesh_protocols::model::IdentityRef::Meshtastic(to) = fs.to {
                                 if f.len() >= 16 {
                                     let id = u32::from_le_bytes([f[8], f[9], f[10], f[11]]);
                                     pending_dms.push(PendingDm { id, to, frame: f.clone(), handle: Some(fs.handle), sends: 1, retry_at: u64::MAX });
@@ -2135,17 +2135,17 @@ fn main() -> ! {
 }
 
 /// The single network of a mode, or None for scan (and the retired native mode).
-fn mode_proto(m: Mode) -> Option<meshstar_protocols::model::ProtocolId> {
+fn mode_proto(m: Mode) -> Option<everymesh_protocols::model::ProtocolId> {
     match m {
-        Mode::MeshCore => Some(meshstar_protocols::model::ProtocolId::MeshCore),
-        Mode::Meshtastic => Some(meshstar_protocols::model::ProtocolId::Meshtastic),
+        Mode::MeshCore => Some(everymesh_protocols::model::ProtocolId::MeshCore),
+        Mode::Meshtastic => Some(everymesh_protocols::model::ProtocolId::Meshtastic),
         Mode::Native | Mode::Scan => None,
     }
 }
 
 /// Transmit `frame` on `profile` with listen-before-talk, then go back to
 /// receive on `home`.
-fn transmit_on(radio: &mut Sx126x<impl embedded_hal::spi::SpiDevice, Output<'static>, Output<'static>, Input<'static>, Input<'static>, Delay>, profile: &LoRaProfile, home: &LoRaProfile, frame: &[u8], delay: &Delay, rng: &mut impl RngCore) -> Result<(), meshstar_core::radio::RadioError> {
+fn transmit_on(radio: &mut Sx126x<impl embedded_hal::spi::SpiDevice, Output<'static>, Output<'static>, Input<'static>, Input<'static>, Delay>, profile: &LoRaProfile, home: &LoRaProfile, frame: &[u8], delay: &Delay, rng: &mut impl RngCore) -> Result<(), everymesh_core::radio::RadioError> {
     let same = profile == home;
     let res = (if same { Ok(()) } else { radio.configure(profile) }).and_then(|_| {
         radio.start_receive()?;

@@ -35,7 +35,7 @@ pub const STATE_FAILED: u8 = 3;
 const ATTEMPT_MS: u64 = 10_000;
 /// Consecutive failed attempts before the state reads "failed" (retries go on).
 const FAILED_AFTER: u8 = 2;
-const HOSTNAME: &str = "meshstar";
+const HOSTNAME: &str = "everymesh";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Credentials {

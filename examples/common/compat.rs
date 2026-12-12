@@ -4,12 +4,12 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use meshstar_companion::{MeshCoreChannel, MeshCoreRadio, MeshtasticRadio, RadioConfig};
-use meshstar_core::radio::{LoRaProfile, RxMeta};
-use meshstar_protocols::adapter::ProtocolContext;
-use meshstar_protocols::detector::Detector;
-use meshstar_protocols::model::{IdentityRef, ProtocolId, UnifiedMessage};
-use meshstar_protocols::{meshcore, meshtastic};
+use everymesh_companion::{MeshCoreChannel, MeshCoreRadio, MeshtasticRadio, RadioConfig};
+use everymesh_core::radio::{LoRaProfile, RxMeta};
+use everymesh_protocols::adapter::ProtocolContext;
+use everymesh_protocols::detector::Detector;
+use everymesh_protocols::model::{IdentityRef, ProtocolId, UnifiedMessage};
+use everymesh_protocols::{meshcore, meshtastic};
 
 /// A frame the compat layer wants transmitted (relay or routing answer).
 pub struct OutFrame {
@@ -71,12 +71,12 @@ pub struct Compat {
     pub seen: u32,
     /// (unix seconds, uptime ms) when the app last set the time.
     time_base: Option<(u32, u64)>,
-    meshcore_id: meshstar_protocols::adapter::LocalProtocolIdentity,
+    meshcore_id: everymesh_protocols::adapter::LocalProtocolIdentity,
     /// The node seed (second MeshCore identity derivation).
     seed: [u8; 32],
     /// MeshCore repeater identity ("second device"), when enabled.
-    mc_repeater_id: Option<meshstar_protocols::adapter::LocalProtocolIdentity>,
-    meshtastic_id: meshstar_protocols::adapter::LocalProtocolIdentity,
+    mc_repeater_id: Option<everymesh_protocols::adapter::LocalProtocolIdentity>,
+    meshtastic_id: everymesh_protocols::adapter::LocalProtocolIdentity,
     /// When the next periodic MeshCore advert / Meshtastic NodeInfo is due
     /// (uptime ms; index 0 Meshtastic, 1 MeshCore).
     next_announce: [u64; 2],
@@ -98,7 +98,7 @@ pub struct Compat {
     /// Our position from the phone: (lat_e7, lon_e7, set at uptime ms).
     my_pos: Option<(i32, i32, u64)>,
     /// How our position goes on air.
-    pos_cfg: meshstar_companion::PositionConfig,
+    pos_cfg: everymesh_companion::PositionConfig,
     /// Next Meshtastic position broadcast (uptime ms).
     next_mt_pos: u64,
     /// Last position reply per node (rate limit).
@@ -162,7 +162,7 @@ pub fn mt_effective(m: &MeshtasticRadio) -> Option<meshtastic::profiles::Effecti
 /// Second MeshCore identity for the repeater: key = SHA-256("meshcore-repeater"
 /// | seed | n) for the first n whose public key starts with `want` (when
 /// given) and differs from the client's first byte and 00/FF.
-fn derive_repeater_identity(seed: &[u8; 32], name: &str, want: Option<u8>, client_first: u8) -> Option<(meshstar_protocols::adapter::LocalProtocolIdentity, [u8; 32])> {
+fn derive_repeater_identity(seed: &[u8; 32], name: &str, want: Option<u8>, client_first: u8) -> Option<(everymesh_protocols::adapter::LocalProtocolIdentity, [u8; 32])> {
     use sha2::Digest;
     if want == Some(client_first) {
         return None;
@@ -175,7 +175,7 @@ fn derive_repeater_identity(seed: &[u8; 32], name: &str, want: Option<u8>, clien
         let sk: [u8; 32] = h.finalize().into();
         let id = meshcore::local_identity_from_seed(&sk, name);
         let pk = match &id.id {
-            IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
+            IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::PublicKey(k)) => *k,
             _ => return None,
         };
         let ok = match want {
@@ -302,13 +302,13 @@ const MC_ADVERT_INTERVAL_MS: u64 = 12 * 3_600_000;
 
 impl Compat {
     pub fn new(seed: &[u8; 32], name: &str) -> Self {
-        let mut ctx = ProtocolContext::new(0, 1_700_000_000, LoRaProfile::MESHSTAR_EU868);
+        let mut ctx = ProtocolContext::new(0, 1_700_000_000, LoRaProfile::EVERYMESH_EU868);
         // Channels: see `apply_radio` (the Meshtastic primary channel first).
         ctx.channels.push(meshtastic::default_channel_key());
         ctx.channels.push(meshcore::public_channel());
         let meshcore_id = meshcore::local_identity_from_seed(seed, name);
         // Meshtastic node number: low 32 bits of the seed-derived address.
-        let addr = meshstar_core::identity::Identity::from_seed(seed).address();
+        let addr = everymesh_core::identity::Identity::from_seed(seed).address();
         let num = u32::from_be_bytes([addr.0[4], addr.0[5], addr.0[6], addr.0[7]]);
         // Meshtastic PKI key (X25519), derived from the seed so it never
         // changes across reflashes (stock nodes flag a changed key).
@@ -319,15 +319,15 @@ impl Compat {
             h.update(seed);
             h.finalize().into()
         };
-        let meshtastic_id = meshstar_protocols::adapter::LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(num), display_name: String::from(name), short_name: name.chars().take(4).collect(), secret: mt_secret.to_vec() };
+        let meshtastic_id = everymesh_protocols::adapter::LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(num), display_name: String::from(name), short_name: name.chars().take(4).collect(), secret: mt_secret.to_vec() };
         ctx.local = Some(meshcore_id.clone());
         let mc_pk = match &meshcore_id.id {
-            IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
+            IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::PublicKey(k)) => *k,
             _ => [0; 32],
         };
         let mut c = Self {
             radio: default_radio(),
-            profiles: [LoRaProfile::MESHSTAR_EU868; 2],
+            profiles: [LoRaProfile::EVERYMESH_EU868; 2],
             mt_duty_percent: 100,
             mt_channel: String::new(),
             mc_channels: Vec::new(),
@@ -335,7 +335,7 @@ impl Compat {
             mt_peers_dirty: false,
             nodeinfo_replied: Vec::new(),
             my_pos: None,
-            pos_cfg: meshstar_companion::PositionConfig::default(),
+            pos_cfg: everymesh_companion::PositionConfig::default(),
             next_mt_pos: 60_000,
             pos_replied: Vec::new(),
             mc_traces: Vec::new(),
@@ -372,7 +372,7 @@ impl Compat {
     pub fn apply_radio(&mut self, mut c: RadioConfig) {
         fill_effective(&mut c);
         let mt = mt_effective(&c.meshtastic).map(|e| (e.profile(), e.region.duty_cycle_percent));
-        let (mt_profile, duty) = mt.unwrap_or_else(|| (meshtastic::profiles::apply_modem_config(&modem_config(&default_radio().meshtastic), "LongFast").map(|e| e.profile()).unwrap_or(LoRaProfile::MESHSTAR_EU868), 10));
+        let (mt_profile, duty) = mt.unwrap_or_else(|| (meshtastic::profiles::apply_modem_config(&modem_config(&default_radio().meshtastic), "LongFast").map(|e| e.profile()).unwrap_or(LoRaProfile::EVERYMESH_EU868), 10));
         let mut mc = meshcore::profiles::build_default();
         mc.frequency_hz = c.meshcore.freq_khz * 1000;
         mc.bandwidth_hz = c.meshcore.bandwidth_hz;
@@ -405,10 +405,10 @@ impl Compat {
         // The name is stored resolved ("" -> preset name), the PSK raw (the
         // adapter expands 1-byte indexes).
         self.ctx.channels.clear();
-        self.ctx.channels.push(meshstar_protocols::adapter::ChannelKey { name: self.mt_channel.clone(), key: c.meshtastic.psk.clone() });
+        self.ctx.channels.push(everymesh_protocols::adapter::ChannelKey { name: self.mt_channel.clone(), key: c.meshtastic.psk.clone() });
         self.mc_channels.clear();
         for ch in c.meshcore.channels.iter() {
-            self.ctx.channels.push(meshstar_protocols::adapter::ChannelKey { name: ch.name.clone(), key: ch.secret.clone() });
+            self.ctx.channels.push(everymesh_protocols::adapter::ChannelKey { name: ch.name.clone(), key: ch.secret.clone() });
             self.mc_channels.push(ch.name.clone());
         }
         self.radio = c;
@@ -441,7 +441,7 @@ impl Compat {
     /// Our MeshCore public key (Ed25519, derived from the identity seed).
     pub fn meshcore_public_key(&self) -> [u8; 32] {
         match &self.meshcore_id.id {
-            IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
+            IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::PublicKey(k)) => *k,
             _ => [0; 32],
         }
     }
@@ -562,7 +562,7 @@ impl Compat {
     fn meshcore_trace_report(&mut self, t: &meshcore::trace::Trace, snr_db: f32, now: u64) -> Option<TraceReport> {
         let i = self.mc_traces.iter().position(|(tag, at)| *tag == t.tag && now.saturating_sub(*at) < MC_TRACE_TIMEOUT_MS)?;
         self.mc_traces.remove(i);
-        let hp = |h: Vec<u8>| IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::HashPrefix(h));
+        let hp = |h: Vec<u8>| IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::HashPrefix(h));
         let me = self.mc_router.self_hash[0];
         let target = hp(t.last_hop().map(|h| h.to_vec()).unwrap_or_default());
         let towards = t.hops_report(&[me], meshcore::trace::snr_q(snr_db)).into_iter().map(|(h, s)| (hp(h), s)).collect();
@@ -614,7 +614,7 @@ impl Compat {
                 }
                 // A direct message we decrypted is for us: deliver, don't re-flood
                 // it (stock firmware forwards only what it can't consume).
-                let mine = msg.as_ref().is_some_and(|m| m.content_type == meshstar_protocols::model::ContentType::Text && m.destination == IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(self.meshcore_public_key())));
+                let mine = msg.as_ref().is_some_and(|m| m.content_type == everymesh_protocols::model::ContentType::Text && m.destination == IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::PublicKey(self.meshcore_public_key())));
                 if let Some((f, delay_ms)) = d.forward.filter(|_| !mine) {
                     self.relays_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms, relay: true, key: None });
@@ -623,7 +623,7 @@ impl Compat {
                     self.learn_meshcore_peer(m);
                     // A direct text to us: ACK it like the stock chat firmware
                     // (flood ACK with the 4-byte code; CLI data is not acked).
-                    if !d.duplicate && m.content_type == meshstar_protocols::model::ContentType::Text && m.meta(meshcore::meta::TXT_TYPE).is_some_and(|t| t == "plain" || t == "signed") {
+                    if !d.duplicate && m.content_type == everymesh_protocols::model::ContentType::Text && m.meta(meshcore::meta::TXT_TYPE).is_some_and(|t| t == "plain" || t == "signed") {
                         if let Some(code) = m.meta(meshcore::meta::ACK_CODE).and_then(parse_hex4) {
                             let f = meshcore::router::ack_frame(code);
                             self.mc_router.remember_frame(&f);
@@ -674,7 +674,7 @@ impl Compat {
                 }
                 // NodeInfo: learn the sender's PKI key; answer a want_response
                 // request with our NodeInfo (key exchange, NodeInfoModule).
-                if let Some(m) = msg.as_ref().filter(|m| m.content_type == meshstar_protocols::model::ContentType::NodeInfo && !d.duplicate) {
+                if let Some(m) = msg.as_ref().filter(|m| m.content_type == everymesh_protocols::model::ContentType::NodeInfo && !d.duplicate) {
                     if let IdentityRef::Meshtastic(from) = m.source {
                         if let Some(k) = m.meta("public_key").and_then(parse_hex32) {
                             if self.add_meshtastic_peer(from, &k) {
@@ -698,7 +698,7 @@ impl Compat {
                 }
                 // Position request (want_response) to us: answer with ours
                 // (PositionModule::allocReply), rate-limited per node.
-                if let Some(m) = msg.as_ref().filter(|m| m.content_type == meshstar_protocols::model::ContentType::Position && !d.duplicate && m.meta("want_response") == Some("true")) {
+                if let Some(m) = msg.as_ref().filter(|m| m.content_type == everymesh_protocols::model::ContentType::Position && !d.duplicate && m.meta("want_response") == Some("true")) {
                     if let IdentityRef::Meshtastic(from) = m.source {
                         let to_us = m.destination == IdentityRef::Meshtastic(self.meshtastic_num());
                         let recent = self.pos_replied.iter().any(|(n, t)| *n == from && now.saturating_sub(*t) < 300_000);
@@ -736,9 +736,9 @@ impl Compat {
         if h.to != self.meshtastic_num() || !h.want_ack {
             return None;
         }
-        let undecoded = msg.is_none_or(|m| m.content_type == meshstar_protocols::model::ContentType::Opaque);
+        let undecoded = msg.is_none_or(|m| m.content_type == everymesh_protocols::model::ContentType::Opaque);
         // Never answer an answer.
-        if msg.is_some_and(|m| matches!(m.content_type, meshstar_protocols::model::ContentType::Ack | meshstar_protocols::model::ContentType::RouteControl)) {
+        if msg.is_some_and(|m| matches!(m.content_type, everymesh_protocols::model::ContentType::Ack | everymesh_protocols::model::ContentType::RouteControl)) {
             return None;
         }
         let (err, channel) = if !undecoded {
@@ -751,7 +751,7 @@ impl Compat {
         // ReliableRouter::sniffReceived: a decoded non-text reply (request_id
         // / reply_id, e.g. a traceroute response) was implicitly ACKed
         // already; only a 0-hop ACK when it came directly or via next-hop.
-        let reply = !undecoded && msg.is_some_and(|m| m.content_type != meshstar_protocols::model::ContentType::Text && (m.meta("request_id").is_some() || m.reply_to.is_some()));
+        let reply = !undecoded && msg.is_some_and(|m| m.content_type != everymesh_protocols::model::ContentType::Text && (m.meta("request_id").is_some() || m.reply_to.is_some()));
         let hop = if reply {
             if h.hops_away() == Some(0) || h.next_hop != 0 {
                 0
@@ -815,11 +815,11 @@ impl Compat {
         }
     }
 
-    pub fn position_config(&self) -> meshstar_companion::PositionConfig {
+    pub fn position_config(&self) -> everymesh_companion::PositionConfig {
         self.pos_cfg
     }
 
-    pub fn set_position_config(&mut self, c: meshstar_companion::PositionConfig, now: u64) {
+    pub fn set_position_config(&mut self, c: everymesh_companion::PositionConfig, now: u64) {
         let mc_turned_on = c.mc_share && !self.pos_cfg.mc_share;
         let mt_turned_on = c.mt_broadcast && !self.pos_cfg.mt_broadcast;
         self.pos_cfg = c;
@@ -867,10 +867,10 @@ impl Compat {
     /// Keep the public key of a MeshCore node that adverted (to decrypt and
     /// ACK its direct messages).
     fn learn_meshcore_peer(&mut self, m: &UnifiedMessage) {
-        if m.content_type != meshstar_protocols::model::ContentType::Advert {
+        if m.content_type != everymesh_protocols::model::ContentType::Advert {
             return;
         }
-        let IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) = &m.source else {
+        let IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::PublicKey(k)) = &m.source else {
             return;
         };
         let k = *k;
@@ -880,10 +880,10 @@ impl Compat {
     /// Remember a MeshCore peer key (advert, app contact, flash). Returns
     /// true when it was new; most recent keys are kept (LRU, MAX_PEER_KEYS).
     pub fn add_meshcore_peer(&mut self, k: &[u8; 32]) -> bool {
-        if *k == self.meshcore_public_key() || meshstar_protocols::meshcore::identity::verifying_key(k).is_err() {
+        if *k == self.meshcore_public_key() || everymesh_protocols::meshcore::identity::verifying_key(k).is_err() {
             return false;
         }
-        let id = IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(*k));
+        let id = IdentityRef::MeshCore(everymesh_protocols::model::MeshCoreId::PublicKey(*k));
         let before = self.ctx.peer_keys.len();
         let was_last = self.ctx.peer_keys.last().is_some_and(|(i, _)| *i == id);
         self.ctx.peer_keys.retain(|(i, _)| *i != id);
@@ -951,7 +951,7 @@ impl Compat {
         self.select_identity(mode);
         let src = self.meshtastic_id.id.clone();
         let mut m = UnifiedMessage::text(src, IdentityRef::Meshtastic(to), mode, "");
-        m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
+        m.content_type = everymesh_protocols::model::ContentType::NodeInfo;
         m.payload = Vec::new();
         m.channel = Some(self.mt_channel.clone());
         m.set_meta("hop_limit", alloc::format!("{}", self.mt_hop_limit()));
@@ -1083,7 +1083,7 @@ impl Compat {
             ProtocolId::Meshtastic => {
                 let src = self.meshtastic_id.id.clone();
                 let mut m = UnifiedMessage::text(src, IdentityRef::Broadcast(mode), mode, "");
-                m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
+                m.content_type = everymesh_protocols::model::ContentType::NodeInfo;
                 m.payload = Vec::new();
                 m.channel = Some(self.mt_channel.clone());
                 m.set_meta("hop_limit", alloc::format!("{}", self.mt_hop_limit()));

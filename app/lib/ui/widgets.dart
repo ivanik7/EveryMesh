@@ -10,13 +10,13 @@ const kMeshCore = Color(0xFFFFB74D);
 const kUnknown = Color(0xFF9E9E9E);
 
 Color protoColor(p.Proto proto) => switch (proto) {
-      p.Proto.meshStar => kStar,
+      p.Proto.everyMesh => kStar,
       p.Proto.meshtastic => kMeshtastic,
       p.Proto.meshCore => kMeshCore,
       p.Proto.unknown => kUnknown,
     };
 
-/// Round protocol badge: ★ for MeshStar, M / C for the others.
+/// Round protocol badge: ★ for EveryMesh, M / C for the others.
 class ProtoBadge extends StatelessWidget {
   const ProtoBadge(this.proto, {super.key, this.size = 40});
   final p.Proto proto;
@@ -30,7 +30,7 @@ class ProtoBadge extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(shape: BoxShape.circle, color: c.withValues(alpha: 0.18), border: Border.all(color: c, width: 1.5)),
       alignment: Alignment.center,
-      child: proto == p.Proto.meshStar ? Icon(Icons.star_rounded, color: c, size: size * 0.6) : Text(proto.badge, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: size * 0.45)),
+      child: proto == p.Proto.everyMesh ? Icon(Icons.star_rounded, color: c, size: size * 0.6) : Text(proto.badge, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: size * 0.45)),
     );
   }
 }

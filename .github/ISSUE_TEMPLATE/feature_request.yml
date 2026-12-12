@@ -6,7 +6,7 @@ body:
     id: problem
     attributes:
       label: The problem
-      description: What are you trying to do that MeshStar does not let you do today?
+      description: What are you trying to do that EveryMesh does not let you do today?
     validations:
       required: true
   - type: textarea
@@ -21,10 +21,10 @@ body:
     attributes:
       label: Area
       options:
-        - meshstar-core (protocol)
-        - meshstar-protocols (interop)
-        - meshstar-sim
-        - meshstar-cli
+        - everymesh-core (protocol)
+        - everymesh-protocols (interop)
+        - everymesh-sim
+        - everymesh-cli
         - companion app
         - firmware
         - docs / website

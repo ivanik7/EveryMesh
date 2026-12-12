@@ -101,7 +101,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'MeshStar'**
+  /// **'EveryMesh'**
   String get appTitle;
 
   /// No description provided for @cancel.
@@ -323,7 +323,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectEmptyTitle.
   ///
   /// In en, this message translates to:
-  /// **'No MeshStar nodes yet'**
+  /// **'No EveryMesh nodes yet'**
   String get connectEmptyTitle;
 
   /// No description provided for @connectEmptyBody.
@@ -677,19 +677,19 @@ abstract class AppLocalizations {
   /// No description provided for @secE2e.
   ///
   /// In en, this message translates to:
-  /// **'MeshStar E2E · Noise XX, forward secrecy'**
+  /// **'EveryMesh E2E · Noise XX, forward secrecy'**
   String get secE2e;
 
   /// No description provided for @secEnvelope.
   ///
   /// In en, this message translates to:
-  /// **'MeshStar sealed envelope (Noise X)'**
+  /// **'EveryMesh sealed envelope (Noise X)'**
   String get secEnvelope;
 
   /// No description provided for @secGroup.
   ///
   /// In en, this message translates to:
-  /// **'MeshStar network group key'**
+  /// **'EveryMesh network group key'**
   String get secGroup;
 
   /// No description provided for @secChannel.
@@ -1103,7 +1103,7 @@ abstract class AppLocalizations {
   /// No description provided for @repliesGoOut.
   ///
   /// In en, this message translates to:
-  /// **'Replies go out on {network} with its own security ({security}), never re-encrypted as MeshStar.'**
+  /// **'Replies go out on {network} with its own security ({security}), never re-encrypted as EveryMesh.'**
   String repliesGoOut(String network, String security);
 
   /// No description provided for @mapSharePosition.

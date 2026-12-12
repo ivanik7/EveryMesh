@@ -1,6 +1,6 @@
-# MeshStar v0.1.0-alpha firmware, Heltec WiFi LoRa 32 V3
+# EveryMesh v0.1.0-alpha firmware, Heltec WiFi LoRa 32 V3
 
-MeshStar firmware for the Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262),
+EveryMesh firmware for the Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262),
 written in C on ESP-IDF 5.2.1. A complete LoRa mesh node with OLED display,
 button, battery gauge and a Bluetooth link to the companion app.
 
@@ -13,7 +13,7 @@ button, battery gauge and a Bluetooth link to the companion app.
 | display | SSD1306 OLED 128×64 over I²C, page-mode refresh, reset on GPIO21 |
 | input | button on GPIO0 (short press: next screen, long press: action) |
 | power | battery voltage through the calibrated ADC, percentage on screen ("no bat" on USB) |
-| Bluetooth | BLE (NimBLE) advertising as "MeshStar", Nordic UART Service for the companion app |
+| Bluetooth | BLE (NimBLE) advertising as "EveryMesh", Nordic UART Service for the companion app |
 
 ## Mesh protocol
 
@@ -48,7 +48,7 @@ Bridging between networks is a separate switch, off by default
 
 ## Screens
 
-Status (`MeshStar 0.1.0-alpha`, id, role, neighbours, uptime, heap, RX/TX,
+Status (`EveryMesh 0.1.0-alpha`, id, role, neighbours, uptime, heap, RX/TX,
 battery), **SIGNAL** (RSSI, SNR, RX/TX counters, last RX age), **NODES**
 (nodes seen, advert age), **FLOOD ID**, **BLUETOOTH** (companion app link
 state), **MESSAGES** (unread count), **CONFIG** (Role, SF, BW, Pwr, Rgn, Cmp;

@@ -23,12 +23,12 @@ Future<void> main() async {
       ChangeNotifierProvider.value(value: link),
       ChangeNotifierProvider(create: (_) => Store(link)),
     ],
-    child: const MeshStarApp(),
+    child: const EveryMeshApp(),
   ));
 }
 
-class MeshStarApp extends StatelessWidget {
-  const MeshStarApp({super.key});
+class EveryMeshApp extends StatelessWidget {
+  const EveryMeshApp({super.key});
 
   @override
   Widget build(BuildContext context) {

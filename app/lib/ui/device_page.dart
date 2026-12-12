@@ -25,7 +25,7 @@ class DevicePage extends StatelessWidget {
     final rows = <(String, String)>[
       if (info != null) ...[
         (l.rowName, info.name),
-        (l.rowAddress, info.id.canonical.replaceFirst('meshstar:', '')),
+        (l.rowAddress, info.id.canonical.replaceFirst('everymesh:', '')),
         (l.rowPublicKey, hex(info.publicKey)),
         (l.rowRole, roleName(l, info.role)),
         (l.rowFirmware, info.firmware),
@@ -44,7 +44,7 @@ class DevicePage extends StatelessWidget {
     ];
     return ListView(padding: const EdgeInsets.all(12), children: [
       Row(children: [
-        Image.asset('assets/meshstar-logo.png', height: 36),
+        Image.asset('assets/everymesh-logo.png', height: 36),
         const Spacer(),
         Chip(avatar: Icon(link.state == LinkState.connected ? Icons.bluetooth_connected : Icons.bluetooth_disabled, size: 16), label: Text(link.state.localized(l))),
       ]),

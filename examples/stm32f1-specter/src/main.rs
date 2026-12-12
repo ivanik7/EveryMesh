@@ -1,7 +1,7 @@
-//! MeshStar relay on the Specter DX-LR30 (STM32F103C8T6 + SX1262, 64 KB
-//! flash / 20 KB RAM). A relay-only MeshStar node: beacons, ZRP tables,
+//! EveryMesh relay on the Specter DX-LR30 (STM32F103C8T6 + SX1262, 64 KB
+//! flash / 20 KB RAM). A relay-only EveryMesh node: beacons, ZRP tables,
 //! storm-protected flood relaying, unicast forwarding with hop-by-hop
-//! reliability. See `meshstar_core::relay`.
+//! reliability. See `everymesh_core::relay`.
 //!
 //! Pins: SPI1 PA5/PA6/PA7, NSS PA4, BUSY PA2, NRST PA3, TXEN PA0, RXEN PA1
 //! (RF switch driven by GPIO, DIO1 not wired: IRQs are polled over SPI),
@@ -24,11 +24,11 @@ use embedded_alloc::LlffHeap as Heap;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::{ErrorType, InputPin, OutputPin};
 use embedded_hal_bus::spi::ExclusiveDevice;
-use meshstar_core::identity::Address;
-use meshstar_core::platform::SmallRng;
-use meshstar_core::radio::{LoRaProfile, Radio, RadioError, RadioStats, RxMeta};
-use meshstar_core::relay::{Relay, RelayConfig, UnsignedIdentity};
-use meshstar_radio_sx126x::{BoardConfig, Sx126x};
+use everymesh_core::identity::Address;
+use everymesh_core::platform::SmallRng;
+use everymesh_core::radio::{LoRaProfile, Radio, RadioError, RadioStats, RxMeta};
+use everymesh_core::relay::{Relay, RelayConfig, UnsignedIdentity};
+use everymesh_radio_sx126x::{BoardConfig, Sx126x};
 use panic_halt as _;
 use rand_core::RngCore;
 use stm32f1xx_hal::{pac, prelude::*, rcc, serial::Config as SerialConfig, spi::{Mode, Phase, Polarity}};
@@ -257,10 +257,10 @@ fn main() -> ! {
     let mut delay = TickDelay;
 
     let addr = address_from_uid();
-    con.str("\r\nMeshStar relay MS-");
+    con.str("\r\nEveryMesh relay MS-");
     con.hex(&addr.0);
     con.str(" (Specter DX-LR30)\r\n");
-    let profile = LoRaProfile::MESHSTAR_EU868;
+    let profile = LoRaProfile::EVERYMESH_EU868;
     let mut radio_ok = false;
     for attempt in 0..2u8 {
         if attempt == 1 {

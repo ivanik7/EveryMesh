@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meshstar/protocol/companion.dart';
+import 'package:everymesh/protocol/companion.dart';
 
 Uint8List body(Uint8List frame) {
   // Strip 0xAA | len:u16le, check the length.

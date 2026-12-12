@@ -116,14 +116,14 @@ class Store extends ChangeNotifier {
   Timer? _poll;
 
   List<Thread> get sortedThreads {
-    // MeshStar native is gone: old MeshStar threads stay stored but hidden.
-    final t = threads.values.where((t) => t.proto != p.Proto.meshStar).toList();
+    // EveryMesh native is gone: old EveryMesh threads stay stored but hidden.
+    final t = threads.values.where((t) => t.proto != p.Proto.everyMesh).toList();
     t.sort((a, b) => (b.last ?? DateTime(2000)).compareTo(a.last ?? DateTime(2000)));
     return t;
   }
 
   List<p.NodeEntry> get sortedNodes {
-    final n = nodes.values.where((n) => n.proto != p.Proto.meshStar).toList();
+    final n = nodes.values.where((n) => n.proto != p.Proto.everyMesh).toList();
     n.sort((a, b) {
       if ((a.rssiDbm == 0) != (b.rssiDbm == 0)) return a.rssiDbm == 0 ? 1 : -1;
       return b.rssiDbm.compareTo(a.rssiDbm);
@@ -131,10 +131,10 @@ class Store extends ChangeNotifier {
     return n;
   }
 
-  int get unreadTotal => threads.values.where((t) => t.proto != p.Proto.meshStar).fold(0, (a, t) => a + t.unread);
+  int get unreadTotal => threads.values.where((t) => t.proto != p.Proto.everyMesh).fold(0, (a, t) => a + t.unread);
 
-  /// Networks heard, without MeshStar native.
-  List<p.Network> get visibleNetworks => networks.where((n) => n.proto != p.Proto.meshStar).toList();
+  /// Networks heard, without EveryMesh native.
+  List<p.Network> get visibleNetworks => networks.where((n) => n.proto != p.Proto.everyMesh).toList();
 
   List<ChatMessage> messagesOf(String thread) => messages.where((m) => m.thread == thread).toList();
 
@@ -613,7 +613,7 @@ class Store extends ChangeNotifier {
 
   Future<void> sendText(Thread t, String text) async {
     final target = t.target ?? p.NodeId.broadcast(t.proto);
-    final m = ChatMessage(thread: t.key, text: text, mine: true, at: DateTime.now(), security: target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel));
+    final m = ChatMessage(thread: t.key, text: text, mine: true, at: DateTime.now(), security: target.proto == p.Proto.everyMesh ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel));
     messages.add(m);
     t.last = m.at;
     t.preview = l10n.previewYou(text);

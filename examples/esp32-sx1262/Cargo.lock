@@ -958,6 +958,80 @@ dependencies = [
 ]
 
 [[package]]
+name = "everymesh-companion"
+version = "0.1.0"
+
+[[package]]
+name = "everymesh-core"
+version = "0.1.0"
+dependencies = [
+ "chacha20poly1305",
+ "ed25519-dalek",
+ "hex",
+ "hmac",
+ "log",
+ "rand_chacha",
+ "rand_core",
+ "serde",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-esp32-sx1262"
+version = "0.1.0"
+dependencies = [
+ "bleps",
+ "embedded-hal 1.0.0",
+ "embedded-hal-bus",
+ "embedded-storage",
+ "esp-alloc",
+ "esp-backtrace",
+ "esp-hal",
+ "esp-println",
+ "esp-storage",
+ "esp-wifi",
+ "esp-wifi-sys",
+ "everymesh-companion",
+ "everymesh-core",
+ "everymesh-protocols",
+ "everymesh-radio-sx126x",
+ "heapless",
+ "log",
+ "nb 1.1.0",
+ "rand_core",
+ "sha2",
+ "smoltcp",
+]
+
+[[package]]
+name = "everymesh-protocols"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "ccm",
+ "cipher",
+ "ctr",
+ "ed25519-dalek",
+ "everymesh-core",
+ "hex",
+ "hmac",
+ "log",
+ "rand_core",
+ "serde",
+ "sha2",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "everymesh-radio-sx126x"
+version = "0.1.0"
+dependencies = [
+ "embedded-hal 1.0.0",
+ "everymesh-core",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.2.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1214,80 +1288,6 @@ name = "memo-map"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
-
-[[package]]
-name = "meshstar-companion"
-version = "0.1.0"
-
-[[package]]
-name = "meshstar-core"
-version = "0.1.0"
-dependencies = [
- "chacha20poly1305",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "rand_chacha",
- "rand_core",
- "serde",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "meshstar-esp32-sx1262"
-version = "0.1.0"
-dependencies = [
- "bleps",
- "embedded-hal 1.0.0",
- "embedded-hal-bus",
- "embedded-storage",
- "esp-alloc",
- "esp-backtrace",
- "esp-hal",
- "esp-println",
- "esp-storage",
- "esp-wifi",
- "esp-wifi-sys",
- "heapless",
- "log",
- "meshstar-companion",
- "meshstar-core",
- "meshstar-protocols",
- "meshstar-radio-sx126x",
- "nb 1.1.0",
- "rand_core",
- "sha2",
- "smoltcp",
-]
-
-[[package]]
-name = "meshstar-protocols"
-version = "0.1.0"
-dependencies = [
- "aes",
- "ccm",
- "cipher",
- "ctr",
- "ed25519-dalek",
- "hex",
- "hmac",
- "log",
- "meshstar-core",
- "rand_core",
- "serde",
- "sha2",
- "x25519-dalek",
-]
-
-[[package]]
-name = "meshstar-radio-sx126x"
-version = "0.1.0"
-dependencies = [
- "embedded-hal 1.0.0",
- "meshstar-core",
-]
 
 [[package]]
 name = "minijinja"

@@ -39,7 +39,7 @@ class _ConnectPageState extends State<ConnectPage> {
       body: SafeArea(
         child: Column(children: [
           const Align(alignment: Alignment.topRight, child: LanguageMenuButton()),
-          Image.asset('assets/meshstar-logo.png', height: 90),
+          Image.asset('assets/everymesh-logo.png', height: 90),
           const SizedBox(height: 8),
           Text(l.connectTagline, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: kStar)),
           const SizedBox(height: 20),
@@ -79,8 +79,8 @@ class _ConnectPageState extends State<ConnectPage> {
                 : ListView(children: [
                     for (final d in link.found)
                       ListTile(
-                        leading: const ProtoBadge(p.Proto.meshStar),
-                        title: Text(d.name.isEmpty ? d.id : 'MeshStar ${d.name.replaceFirst('MS-', '')}'),
+                        leading: const ProtoBadge(p.Proto.everyMesh),
+                        title: Text(d.name.isEmpty ? d.id : 'EveryMesh ${d.name.replaceFirst('MS-', '')}'),
                         subtitle: Text('${d.id} · ${l.dbm('${d.rssi}')}'),
                         trailing: SignalBars(d.rssi),
                         onTap: () => link.connect(d.device),

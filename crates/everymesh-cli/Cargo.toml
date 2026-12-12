@@ -1,0 +1,24 @@
+[package]
+name = "everymesh-cli"
+description = "everymesh: diagnostics, identity, packet tools, simulator and interoperability commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "everymesh"
+path = "src/main.rs"
+
+[dependencies]
+everymesh-core = { path = "../everymesh-core" }
+everymesh-sim = { path = "../everymesh-sim" }
+everymesh-protocols = { path = "../everymesh-protocols" }
+clap = { workspace = true }
+serde = { workspace = true, features = ["std", "derive"] }
+serde_json = { workspace = true }
+hex = { workspace = true, features = ["std"] }
+log = { workspace = true }
+env_logger = "0.11"
+rand_core = { workspace = true }
