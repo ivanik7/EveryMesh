@@ -289,6 +289,13 @@ pub enum Request {
     /// Trace the route to a MeshStar node; the node answers `Trace` when
     /// the reply comes back (or with `reached: false` on timeout).
     Trace { to: NodeId },
+    /// The node's identities on the foreign networks; answered by `Identities`.
+    GetIdentities,
+    /// Wi-Fi station credentials (saved to flash; empty ssid = Wi-Fi off).
+    /// Answered by `End`.
+    SetWifi { ssid: String, password: String },
+    /// Wi-Fi station state; answered by `Wifi`.
+    GetWifi,
 }
 
 /// Node -> app.
@@ -312,6 +319,31 @@ pub enum Response {
     Image { seq: u32, from: NodeId, from_name: String, kind: u8, data: Vec<u8>, rssi_dbm: i16, hops: u8, age_s: u32 },
     /// Result of a `Trace`: the relays between us and `to`, in order.
     Trace { to: NodeId, reached: bool, hops: Vec<NodeId>, rtt_ms: u32 },
+    /// Answer to `GetIdentities`.
+    Identities(Identities),
+    /// Answer to `GetWifi`.
+    Wifi(WifiStatus),
+}
+
+/// The node's own identities on the foreign networks.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identities {
+    pub meshcore_public_key: [u8; 32],
+    pub meshcore_name: String,
+    pub meshtastic_num: u32,
+    pub meshtastic_long: String,
+    pub meshtastic_short: String,
+}
+
+/// Wi-Fi station state. `state`: 0 off, 1 connecting, 2 connected, 3 failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WifiStatus {
+    pub state: u8,
+    pub ssid: String,
+    /// Present only when connected.
+    pub ipv4: Option<[u8; 4]>,
+    /// 0 = unknown.
+    pub rssi_dbm: i8,
 }
 
 pub mod req {
@@ -334,6 +366,9 @@ pub mod req {
     pub const TRACE: u8 = 0x11;
     pub const SEND_IMAGE: u8 = 0x12;
     pub const SET_PROFILE_PHOTO: u8 = 0x13;
+    pub const GET_IDENTITIES: u8 = 0x14;
+    pub const SET_WIFI: u8 = 0x15;
+    pub const GET_WIFI: u8 = 0x16;
 }
 
 pub mod resp {
@@ -350,6 +385,8 @@ pub mod resp {
     pub const SETTINGS: u8 = 0x89;
     pub const TRACE: u8 = 0x8A;
     pub const IMAGE: u8 = 0x8B;
+    pub const IDENTITIES: u8 = 0x90;
+    pub const WIFI: u8 = 0x91;
     pub const ERROR: u8 = 0xFF;
 }
 
@@ -600,6 +637,14 @@ impl Request {
                 w.blob16(data);
                 w.finish()
             }
+            Self::GetIdentities => W::new(req::GET_IDENTITIES).finish(),
+            Self::SetWifi { ssid, password } => {
+                let mut w = W::new(req::SET_WIFI);
+                w.str(ssid);
+                w.str(password);
+                w.finish()
+            }
+            Self::GetWifi => W::new(req::GET_WIFI).finish(),
         }
     }
 
@@ -632,6 +677,9 @@ impl Request {
             req::TRACE => Self::Trace { to: r.id()? },
             req::SEND_IMAGE => Self::SendImage { to: r.id()?, reliability: r.u8()?, data: r.blob16()?.to_vec() },
             req::SET_PROFILE_PHOTO => Self::SetProfilePhoto { data: r.blob16()?.to_vec() },
+            req::GET_IDENTITIES => Self::GetIdentities,
+            req::SET_WIFI => Self::SetWifi { ssid: r.str()?, password: r.str()? },
+            req::GET_WIFI => Self::GetWifi,
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -806,6 +854,26 @@ impl Response {
                 }
                 w.finish()
             }
+            Self::Identities(i) => {
+                let mut w = W::new(resp::IDENTITIES);
+                w.bytes(&i.meshcore_public_key);
+                w.str(&i.meshcore_name);
+                w.u32(i.meshtastic_num);
+                w.str(&i.meshtastic_long);
+                w.str(&i.meshtastic_short);
+                w.finish()
+            }
+            Self::Wifi(s) => {
+                let mut w = W::new(resp::WIFI);
+                w.u8(s.state);
+                w.str(&s.ssid);
+                match &s.ipv4 {
+                    Some(ip) => w.bytes(ip),
+                    None => w.bytes(&[]),
+                }
+                w.i8(s.rssi_dbm);
+                w.finish()
+            }
         }
     }
 
@@ -877,6 +945,26 @@ impl Response {
                     hops.push(r.id()?);
                 }
                 Self::Trace { to, reached, hops, rtt_ms }
+            }
+            resp::IDENTITIES => {
+                let pk = r.bytes()?;
+                if pk.len() != 32 {
+                    return Err(DecodeError::BadValue);
+                }
+                let mut meshcore_public_key = [0u8; 32];
+                meshcore_public_key.copy_from_slice(pk);
+                Self::Identities(Identities { meshcore_public_key, meshcore_name: r.str()?, meshtastic_num: r.u32()?, meshtastic_long: r.str()?, meshtastic_short: r.str()? })
+            }
+            resp::WIFI => {
+                let state = r.u8()?;
+                let ssid = r.str()?;
+                let ip = r.bytes()?;
+                let ipv4 = match ip.len() {
+                    0 => None,
+                    4 => Some([ip[0], ip[1], ip[2], ip[3]]),
+                    _ => return Err(DecodeError::BadValue),
+                };
+                Self::Wifi(WifiStatus { state, ssid, ipv4, rssi_dbm: r.i8()? })
             }
             other => return Err(DecodeError::UnknownType(other)),
         };
@@ -992,6 +1080,10 @@ mod tests {
         roundtrip_req(Request::Trace { to: NodeId::MeshStar([1; 8]) });
         roundtrip_req(Request::SendImage { to: NodeId::MeshStar([2; 8]), reliability: 2, data: alloc::vec![b'T', b'H', 4, 4, 16, 4] });
         roundtrip_req(Request::SetProfilePhoto { data: alloc::vec![1, 2, 3, 4, 5] });
+        roundtrip_req(Request::GetIdentities);
+        roundtrip_req(Request::SetWifi { ssid: "Дом 2.4".into(), password: "secret pass".into() });
+        roundtrip_req(Request::SetWifi { ssid: String::new(), password: String::new() });
+        roundtrip_req(Request::GetWifi);
         roundtrip_req(Request::SetSettings(Settings { name: "Relay".into(), role: 2, profile: 1, tx_power_dbm: 20, mode: Mode::Scan, beacon_interval_s: 120 }));
     }
 
@@ -1010,6 +1102,9 @@ mod tests {
         roundtrip_resp(Response::Event(Event::ModeChanged(Mode::MeshCore)));
         roundtrip_resp(Response::End { kind: req::GET_NODES });
         roundtrip_resp(Response::Pong(1));
+        roundtrip_resp(Response::Identities(Identities { meshcore_public_key: [0x5a; 32], meshcore_name: "Node-A".into(), meshtastic_num: 0xdead_beef, meshtastic_long: "Node-A".into(), meshtastic_short: "Node".into() }));
+        roundtrip_resp(Response::Wifi(WifiStatus { state: 2, ssid: "home".into(), ipv4: Some([192, 168, 1, 42]), rssi_dbm: -61 }));
+        roundtrip_resp(Response::Wifi(WifiStatus { state: 0, ssid: String::new(), ipv4: None, rssi_dbm: 0 }));
         roundtrip_resp(Response::Error { code: err::NO_ROUTE, text: "no route".into() });
         roundtrip_resp(Response::Settings(Settings { name: "A".into(), role: 0, profile: 0, tx_power_dbm: 14, mode: Mode::Native, beacon_interval_s: 120 }));
     }
