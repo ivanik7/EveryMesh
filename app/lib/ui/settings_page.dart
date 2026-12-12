@@ -18,7 +18,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    final st = context.read<Store>().settings ?? p.Settings(name: context.read<Store>().info?.name ?? '', role: 0, profile: 0, txPowerDbm: 14, mode: p.Mode.native, beaconIntervalS: 120);
+    final st = context.read<Store>().settings ?? p.Settings(name: context.read<Store>().info?.name ?? '', role: 0, profile: 0, txPowerDbm: 14, mode: p.Mode.scan, beaconIntervalS: 120);
     _s = st.copy();
     _name = TextEditingController(text: _s!.name);
   }
@@ -54,8 +54,8 @@ class _SettingsPageState extends State<SettingsPage> {
         DropdownButtonFormField<p.Mode>(
           initialValue: s.mode,
           decoration: const InputDecoration(labelText: 'Radio mode at boot'),
-          items: [for (final m in p.Mode.values) DropdownMenuItem(value: m, child: Text(m.label))],
-          onChanged: (v) => setState(() => s.mode = v ?? p.Mode.native),
+          items: [for (final m in p.Mode.offered) DropdownMenuItem(value: m, child: Text(m.label))],
+          onChanged: (v) => setState(() => s.mode = v ?? p.Mode.scan),
         ),
         const SizedBox(height: 20),
         FilledButton.icon(

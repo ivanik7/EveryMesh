@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
+import 'contacts_page.dart';
+import 'qr_page.dart';
 import 'thread_page.dart';
 import 'widgets.dart';
 
@@ -15,7 +17,7 @@ class ChatsPage extends StatelessWidget {
     final threads = store.sortedThreads;
     return Scaffold(
       body: threads.isEmpty
-          ? const EmptyHint(Icons.forum_outlined, 'No conversations yet', 'Messages from any network land here. Start one from a node, or open a channel with +.')
+          ? const EmptyHint(Icons.forum_outlined, 'No conversations yet', 'Messages from MeshCore and Meshtastic land here. Start one from a node or a contact, or open a channel with +.')
           : ListView.separated(
               itemCount: threads.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
@@ -52,14 +54,21 @@ class ChatsPage extends StatelessWidget {
       context: context,
       showDragHandle: true,
       builder: (_) => ListView(shrinkWrap: true, children: [
-        ListTile(leading: const ProtoBadge(p.Proto.meshStar), title: const Text('MeshStar broadcast'), subtitle: const Text('Every MeshStar node in the zone (group key)'), onTap: () => _open(context, store.channelThread(p.Proto.meshStar, 'all'))),
         ListTile(leading: const ProtoBadge(p.Proto.meshtastic), title: const Text('#LongFast'), subtitle: const Text('Meshtastic default channel (shared key)'), onTap: () => _open(context, store.channelThread(p.Proto.meshtastic, 'LongFast'))),
         ListTile(leading: const ProtoBadge(p.Proto.meshCore), title: const Text('#Public'), subtitle: const Text('MeshCore public channel (shared key)'), onTap: () => _open(context, store.channelThread(p.Proto.meshCore, 'Public'))),
+        const Divider(),
+        ListTile(leading: const Icon(Icons.contacts_outlined), title: const Text('Contacts'), subtitle: Text('${store.contacts.length} saved · scan a QR or paste a link'), onTap: () => _push(context, const ContactsPage())),
+        ListTile(leading: const Icon(Icons.qr_code_2), title: const Text('My QR code'), subtitle: const Text('Share this node with MeshCore / Meshtastic apps'), onTap: () => _push(context, const MyQrPage())),
         const Divider(),
         for (final n in store.sortedNodes)
           ListTile(leading: ProtoBadge(n.proto, size: 32), title: Text(n.name), subtitle: Text('${n.proto.label} · ${n.id.short}'), trailing: SecurityChip(n.security, dense: true), onTap: () => _open(context, store.threadForNode(n))),
       ]),
     );
+  }
+
+  void _push(BuildContext context, Widget page) {
+    Navigator.pop(context);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
   void _open(BuildContext context, Thread t) {

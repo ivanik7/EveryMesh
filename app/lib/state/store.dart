@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../ble/link.dart';
 import '../protocol/companion.dart' as p;
+import '../protocol/share_links.dart' as sl;
 
 /// A chat line, ours or theirs.
 class ChatMessage {
@@ -70,6 +71,12 @@ class Store extends ChangeNotifier {
   p.NodeInfo? info;
   p.Status? status;
   p.Settings? settings;
+  /// Node identities on MeshCore / Meshtastic (IDENTITIES), for QR sharing.
+  p.Identities? identities;
+  /// Node Wi-Fi status (WIFI).
+  p.WifiStatus? wifi;
+  /// Contacts imported from QR codes / links, per network.
+  final List<sl.SharedContact> contacts = [];
   /// Profile photos by node (thumbnail bytes), from APP_PROFILE broadcasts.
   final Map<p.NodeId, Uint8List> avatars = {};
   Uint8List? myAvatar;
@@ -93,13 +100,14 @@ class Store extends ChangeNotifier {
   Timer? _poll;
 
   List<Thread> get sortedThreads {
-    final t = threads.values.toList();
+    // MeshStar native is gone: old MeshStar threads stay stored but hidden.
+    final t = threads.values.where((t) => t.proto != p.Proto.meshStar).toList();
     t.sort((a, b) => (b.last ?? DateTime(2000)).compareTo(a.last ?? DateTime(2000)));
     return t;
   }
 
   List<p.NodeEntry> get sortedNodes {
-    final n = nodes.values.toList();
+    final n = nodes.values.where((n) => n.proto != p.Proto.meshStar).toList();
     n.sort((a, b) {
       if ((a.rssiDbm == 0) != (b.rssiDbm == 0)) return a.rssiDbm == 0 ? 1 : -1;
       return b.rssiDbm.compareTo(a.rssiDbm);
@@ -107,7 +115,10 @@ class Store extends ChangeNotifier {
     return n;
   }
 
-  int get unreadTotal => threads.values.fold(0, (a, t) => a + t.unread);
+  int get unreadTotal => threads.values.where((t) => t.proto != p.Proto.meshStar).fold(0, (a, t) => a + t.unread);
+
+  /// Networks heard, without MeshStar native.
+  List<p.Network> get visibleNetworks => networks.where((n) => n.proto != p.Proto.meshStar).toList();
 
   List<ChatMessage> messagesOf(String thread) => messages.where((m) => m.thread == thread).toList();
 
@@ -125,6 +136,13 @@ class Store extends ChangeNotifier {
     } catch (_) {}
     _initNotifications();
     if (sharePosition) _startPosition();
+    try {
+      for (final j in (jsonDecode(prefs.getString('contacts') ?? '[]') as List)) {
+        contacts.add(sl.SharedContact.fromJson(j));
+      }
+    } catch (e) {
+      debugPrint('contacts: $e');
+    }
     try {
       for (final j in (jsonDecode(prefs.getString('threads') ?? '[]') as List)) {
         final t = Thread.fromJson(j);
@@ -352,6 +370,10 @@ class Store extends ChangeNotifier {
         this.info = info;
       case p.SettingsResponse(:final settings):
         this.settings = settings;
+      case p.IdentitiesResponse(:final identities):
+        this.identities = identities;
+      case p.WifiResponse(:final wifi):
+        this.wifi = wifi;
       case p.ImageResponse():
         _onImage(r);
       case p.TraceResponse():
@@ -457,7 +479,7 @@ class Store extends ChangeNotifier {
 
   Future<void> sendText(Thread t, String text) async {
     final target = t.target ?? p.NodeId.broadcast(t.proto);
-    final m = ChatMessage(thread: t.key, text: text, mine: true, at: DateTime.now(), security: target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : p.Security.channel);
+    final m = ChatMessage(thread: t.key, text: text, mine: true, at: DateTime.now(), security: target.proto == p.Proto.meshStar ? (target.isBroadcast ? p.Security.group : p.Security.e2e) : (!target.isBroadcast && target.proto == p.Proto.meshCore ? p.Security.direct : p.Security.channel));
     messages.add(m);
     t.last = m.at;
     t.preview = 'you: $text';
@@ -512,6 +534,65 @@ class Store extends ChangeNotifier {
       log.add('settings: $e');
       notifyListeners();
     }
+  }
+
+  // ----- identities, contacts, Wi-Fi (companion extensions) -----
+
+  Future<void> requestIdentities() async {
+    try {
+      await link.send(p.GetIdentities());
+    } catch (e) {
+      log.add('identities: $e');
+      notifyListeners();
+    }
+  }
+
+  Future<void> requestWifi() async {
+    try {
+      await link.send(p.GetWifi());
+    } catch (e) {
+      log.add('wifi: $e');
+      notifyListeners();
+    }
+  }
+
+  /// Save Wi-Fi credentials on the node; empty [ssid] turns Wi-Fi off.
+  Future<void> setWifi(String ssid, String password) async {
+    await link.send(p.SetWifi(ssid, password));
+    log.add(ssid.isEmpty ? 'wifi: off' : 'wifi: connecting to $ssid');
+    notifyListeners();
+  }
+
+  List<sl.SharedContact> contactsOf(p.Proto proto) => contacts.where((c) => c.proto == proto).toList();
+
+  /// Add or update (same address) a contact. Returns true if it was new.
+  Future<bool> saveContact(sl.SharedContact c) async {
+    final i = contacts.indexWhere((x) => x.nodeId == c.nodeId);
+    if (i >= 0) {
+      contacts[i] = c;
+    } else {
+      contacts.add(c);
+    }
+    await _saveContacts();
+    return i < 0;
+  }
+
+  Future<void> deleteContact(sl.SharedContact c) async {
+    contacts.removeWhere((x) => x.nodeId == c.nodeId);
+    await _saveContacts();
+  }
+
+  Future<void> _saveContacts() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('contacts', jsonEncode(contacts.map((c) => c.toJson()).toList()));
+    notifyListeners();
+  }
+
+  /// DM thread with a saved contact (same key as threads from received DMs).
+  Thread threadForContact(sl.SharedContact c) {
+    final id = c.nodeId;
+    final title = c.name.isNotEmpty ? c.name : c.displayId;
+    return threads.putIfAbsent(id.canonical, () => Thread(key: id.canonical, title: title, proto: id.proto, target: id));
   }
 
   Future<void> announce() async {
