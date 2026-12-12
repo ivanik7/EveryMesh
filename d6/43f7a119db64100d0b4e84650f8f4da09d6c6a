@@ -1,0 +1,70 @@
+app/lib/l10n/app_ru.arb
+  s_ad24b51d8cefa8::t_5e4ec3a29cdbaf 339-340,399-405
+app/lib/l10n/app_localizations_ru.dart
+  s_ad24b51d8cefa8::t_0248d72d782b9e 1261-1266,1452-1472
+app/test/radio_pages_test.dart
+  s_ad24b51d8cefa8::t_0248d72d782b9e 258-295,299,302-303
+  s_ad24b51d8cefa8::t_4b06fe4f2c3ccc 296-298,300-301
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_0a704b40f963f9 283,307-309,311,314,316,337-339,342,349-352,354,359,366,449-451,518-522
+app/lib/ui/meshtastic_radio_page.dart
+  s_ad24b51d8cefa8::t_0bda95ad00cd3f 224-231
+app/lib/l10n/app_en.arb
+  s_ad24b51d8cefa8::t_5e4ec3a29cdbaf 874-875,967-973
+app/test/companion_radio_test.dart
+  s_ad24b51d8cefa8::t_e11fc9f9da40d5 112
+  s_ad24b51d8cefa8::t_85c91247424443 19-20,22-23,31-32,35,39-45,64-65,75-88,105-106
+app/lib/l10n/app_localizations_en.dart
+  s_ad24b51d8cefa8::t_0248d72d782b9e 1243-1248,1435-1455
+app/lib/l10n/app_localizations.dart
+  s_ad24b51d8cefa8::t_0248d72d782b9e 2123-2134,2483-2523
+app/lib/ui/meshcore_radio_page.dart
+  s_ad24b51d8cefa8::t_0bda95ad00cd3f 10,185-210,232-251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "d643f7a119db64100d0b4e84650f8f4da09d6c6a",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 88,
+          "output_tokens": 32114,
+          "cache_read_tokens": 16062490,
+          "cache_write_5m_tokens": 72870,
+          "cache_write_1h_tokens": 14946,
+          "assistant_messages": 41,
+          "turns": 1,
+          "ai_wall_ms": 129951,
+          "first_ts": "2026-12-12T18:30:15.964Z",
+          "last_ts": "2026-12-12T18:32:12.585Z",
+          "session_total_output_tokens": 2567268
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 19,
+          "result_chars": 58231,
+          "result_input_tokens": 40,
+          "result_cache_write_5m_tokens": 35652,
+          "result_cache_write_1h_tokens": 8204,
+          "call_output_tokens": 14089
+        }
+      ],
+      "accepted_lines": 285,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
