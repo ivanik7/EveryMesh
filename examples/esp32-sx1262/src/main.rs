@@ -122,25 +122,39 @@ fn save_settings(flash: &mut FlashStorage, st: &Settings) {
 }
 
 /// Repeater flags (own record, the settings record has no spare byte):
-/// "MSR1" | flags (bit 0 Meshtastic, bit 1 MeshCore; 1 = repeat).
-/// Missing record = both on.
+/// Repeater settings: "MSR2" | flags (bit 0 Meshtastic, bit 1 MeshCore) |
+/// mc_tx_delay_x100:u16le | mc_direct_tx_delay_x100:u16le | mt_delay_x100:u16le.
+/// The older "MSR1" | flags record is still read. Missing = defaults.
 const REPEAT_ADDR: u32 = SEED_ADDR + 0x300;
-const REPEAT_MAGIC: &[u8; 4] = b"MSR1";
+const REPEAT_MAGIC: &[u8; 4] = b"MSR2";
+const REPEAT_MAGIC_V1: &[u8; 4] = b"MSR1";
 
-fn load_repeat(flash: &mut FlashStorage) -> (bool, bool) {
-    let mut buf = [0u8; 5];
-    if flash.read(REPEAT_ADDR, &mut buf).is_ok() && &buf[..4] == REPEAT_MAGIC {
-        return (buf[4] & 1 != 0, buf[4] & 2 != 0);
+fn load_repeat(flash: &mut FlashStorage) -> meshstar_companion::RepeatConfig {
+    let mut c = meshstar_companion::RepeatConfig::default();
+    let mut buf = [0u8; 11];
+    if flash.read(REPEAT_ADDR, &mut buf).is_ok() {
+        if &buf[..4] == REPEAT_MAGIC || &buf[..4] == REPEAT_MAGIC_V1 {
+            c.meshtastic = buf[4] & 1 != 0;
+            c.meshcore = buf[4] & 2 != 0;
+        }
+        if &buf[..4] == REPEAT_MAGIC {
+            c.mc_tx_delay_x100 = u16::from_le_bytes([buf[5], buf[6]]);
+            c.mc_direct_tx_delay_x100 = u16::from_le_bytes([buf[7], buf[8]]);
+            c.mt_delay_x100 = u16::from_le_bytes([buf[9], buf[10]]);
+        }
     }
-    (true, true)
+    c
 }
 
-fn save_repeat(flash: &mut FlashStorage, mt: bool, mc: bool) {
-    let mut buf = [0u8; 5];
+fn save_repeat(flash: &mut FlashStorage, c: &meshstar_companion::RepeatConfig) {
+    let mut buf = [0u8; 11];
     buf[..4].copy_from_slice(REPEAT_MAGIC);
-    buf[4] = u8::from(mt) | (u8::from(mc) << 1);
+    buf[4] = u8::from(c.meshtastic) | (u8::from(c.meshcore) << 1);
+    buf[5..7].copy_from_slice(&c.mc_tx_delay_x100.to_le_bytes());
+    buf[7..9].copy_from_slice(&c.mc_direct_tx_delay_x100.to_le_bytes());
+    buf[9..11].copy_from_slice(&c.mt_delay_x100.to_le_bytes());
     if let Err(e) = flash.write(REPEAT_ADDR, &buf) {
-        log::warn!("repeat flags save failed {:?}", e);
+        log::warn!("repeat settings save failed {:?}", e);
     }
 }
 
@@ -218,6 +232,13 @@ fn save_mt_peers(flash: &mut FlashStorage, keys: &[(u32, [u8; 32])]) {
     if let Err(e) = flash.write(MT_PEERS_ADDR, &buf) {
         log::warn!("meshtastic keys save failed {:?}", e);
     }
+}
+
+/// Push repeater settings into the radio layer.
+fn apply_repeat(compat: &mut compat::Compat, c: &meshstar_companion::RepeatConfig) {
+    compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, c.meshtastic);
+    compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, c.meshcore);
+    // Delay factors: wired after the trace/delay branches are merged.
 }
 
 /// Screen auto-off timeout (own record, settings has no spare byte):
@@ -584,9 +605,8 @@ fn main() -> ! {
     println!("Meshtastic: !{:08x}, PKI key {:02x}{:02x}{:02x}{:02x}.., {} peer keys loaded", compat.meshtastic_num(), mpk[0], mpk[1], mpk[2], mpk[3], mt_peers.len());
     let mut last_mt_peers_save = 0u64;
     let mut last_peers_save = 0u64;
-    let (rep_mt, rep_mc) = load_repeat(&mut flash);
-    compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, rep_mt);
-    compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, rep_mc);
+    let mut repeat_cfg = load_repeat(&mut flash);
+    apply_repeat(&mut compat, &repeat_cfg);
     let mut txq: Vec<TxItem> = Vec::new();
     let mut pending_dms: Vec<PendingDm> = Vec::new();
     let mut pending_mc: Vec<PendingMcDm> = Vec::new();
@@ -1267,8 +1287,9 @@ fn main() -> ! {
                                     };
                                     match (pid, on) {
                                         (Some(pid), Some(on)) => {
-                                            compat.set_repeat(pid, on);
-                                            save_repeat(&mut flash, compat.repeat(meshstar_protocols::model::ProtocolId::Meshtastic), compat.repeat(meshstar_protocols::model::ProtocolId::MeshCore));
+                                            if pid == meshstar_protocols::model::ProtocolId::Meshtastic { repeat_cfg.meshtastic = on } else { repeat_cfg.meshcore = on }
+                                            apply_repeat(&mut compat, &repeat_cfg);
+                                            save_repeat(&mut flash, &repeat_cfg);
                                         }
                                         _ => println!("usage: repeat [mt|mc on|off]"),
                                     }
@@ -1567,6 +1588,16 @@ fn main() -> ! {
                         // MeshStar is off the air: position and profile photo
                         // are accepted but not broadcast.
                         companion::CompanionAction::SetPosition(lat, lon) => println!("[position] {} {} (not broadcast)", lat, lon),
+                        companion::CompanionAction::GetRepeat => {
+                            let air = duty.used(now_ms());
+                            companion.repeat_info(repeat_cfg, relays_sent, tx_dropped, (air * 1000 / 3_600_000) as u16);
+                        }
+                        companion::CompanionAction::SetRepeat(c) => {
+                            repeat_cfg = c;
+                            apply_repeat(&mut compat, &repeat_cfg);
+                            save_repeat(&mut flash, &repeat_cfg);
+                            println!("repeat: settings from app: mt {} mc {} mc txdelay {:.2} direct {:.2} mt x{:.2}", c.meshtastic, c.meshcore, c.mc_tx_delay_x100 as f32 / 100.0, c.mc_direct_tx_delay_x100 as f32 / 100.0, c.mt_delay_x100 as f32 / 100.0);
+                        }
                         companion::CompanionAction::AddPeer(k) => {
                             if compat.add_meshcore_peer(&k) {
                                 println!("[MeshCore] contact key {:02x}{:02x}{:02x}{:02x}.. added", k[0], k[1], k[2], k[3]);

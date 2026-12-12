@@ -31,6 +31,10 @@ pub enum CompanionAction {
     SetPosition(i32, i32),
     /// A MeshCore contact key from the app.
     AddPeer([u8; 32]),
+    /// The app asks for the repeater settings (answered by `repeat_info`).
+    GetRepeat,
+    /// New repeater settings from the app.
+    SetRepeat(meshstar_companion::RepeatConfig),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -256,7 +260,12 @@ impl Companion {
                 Err(_) => self.push(Response::Error { code: err::BAD_FRAME, text: "public key must be 32 bytes".into() }),
             },
             // Repeater settings / traces: wired by the integrator (main loop).
-            Request::GetRepeat | Request::SetRepeat(_) | Request::TracePath { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "not wired yet".into() }),
+            Request::GetRepeat => return (CompanionAction::GetRepeat, None),
+            Request::SetRepeat(c) => {
+                self.push(Response::End { kind: req::SET_REPEAT });
+                return (CompanionAction::SetRepeat(c), None);
+            }
+            Request::TracePath { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "not wired yet".into() }),
             // Images are not part of Meshtastic / MeshCore.
             Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
             Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace needs MeshStar, which is off the air".into() }),
@@ -392,6 +401,11 @@ impl Companion {
 
     /// Report a foreign send as done (sent on air; foreign networks have no
     /// end-to-end ack we can observe).
+    /// Answer GET_REPEAT.
+    pub fn repeat_info(&mut self, config: meshstar_companion::RepeatConfig, relays_sent: u32, dropped: u32, airtime_permille: u16) {
+        self.push(Response::Repeat { config, relays_sent, dropped, airtime_permille });
+    }
+
     /// A direct message was acknowledged by its recipient (or gave up).
     pub fn foreign_delivered(&mut self, handle: u32, delivered: bool) {
         self.push(Response::DeliveryUpdate { handle, state: if delivered { Delivery::Delivered } else { Delivery::Failed }, reason: if delivered { 0 } else { err::NO_ROUTE } });
