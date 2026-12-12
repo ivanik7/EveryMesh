@@ -39,3 +39,22 @@ Sector 0x7FF000 (seed at +0x000, settings at +0x100). Wi-Fi record at +0x200:
 Implementation rule: the HTTP layer builds `meshstar_companion::Request`s and runs them through the SAME dispatch
 the BLE path uses, then renders the `Response`s as JSON. No second copy of message logic.
 Node keeps at least the last 64 messages (was 8).
+
+## Repeater settings + trace (round 2)
+
+Companion frames (codec in crates/meshstar-companion, already implemented + tested):
+
+| dir | type | name | payload |
+|---|---|---|---|
+| app→node | 0x18 | GET_REPEAT | → REPEAT |
+| app→node | 0x19 | SET_REPEAT | RepeatConfig → END (persisted) |
+| app→node | 0x11 | TRACE | to:id. Meshtastic node → Meshtastic traceroute (TRACEROUTE_APP). → TRACE_RESULT |
+| app→node | 0x1A | TRACE_PATH | path:bytes (MeshCore 1-byte repeater hashes, full round trip like stock CLI `trace a,b,a`) → TRACE_RESULT |
+| node→app | 0x92 | REPEAT | RepeatConfig, relays_sent:u32, dropped:u32, airtime_permille:u16 |
+| node→app | 0x93 | TRACE_RESULT | proto:u8, target:id, reached:u8, rtt_ms:u32, towards: n:u8 × (id, snr_q:i8), back: n:u8 × (id, snr_q:i8) |
+
+RepeatConfig = flags:u8 (bit0 Meshtastic repeat on, bit1 MeshCore repeat on), mc_tx_delay_x100:u16 (MeshCore flood
+`txdelay`, stock 0.5 → 50), mc_direct_tx_delay_x100:u16 (`direct.txdelay`, stock 0.2 → 20), mt_delay_x100:u16
+(multiplier of the stock Meshtastic contention-window delay, 100 = stock). snr_q = SNR in quarter dB, i8::MIN = unknown.
+MeshCore hop ids are NodeId::MeshCore(vec![hash]) (1-byte prefixes). Meshtastic hop ids NodeId::Meshtastic(num).
+Timeout for a trace: 30 s → TRACE_RESULT reached=0.
