@@ -90,7 +90,14 @@ pub struct Compat {
     pub mt_peers_dirty: bool,
     /// Last NodeInfo reply per node (rate limit).
     nodeinfo_replied: Vec<(u32, u64)>,
+    /// Our pending Meshtastic traceroutes: (request id, target, sent at ms).
+    mt_traces: Vec<(u32, u32, u64)>,
 }
+
+/// How long the answer to one of our Meshtastic traceroutes is awaited.
+const MT_TRACE_KEEP_MS: u64 = 60_000;
+/// Pending Meshtastic traceroutes remembered at once.
+const MT_TRACE_MAX: usize = 4;
 
 /// Meshtastic NodeInfo: first 30 s after boot, then every 3 h (the
 /// Meshtastic firmware default).
@@ -134,6 +141,7 @@ impl Compat {
             peers_dirty: false,
             mt_peers_dirty: false,
             nodeinfo_replied: Vec::new(),
+            mt_traces: Vec::new(),
             mode: None,
             detector: Detector::with_all(None, None),
             ctx,
@@ -266,6 +274,17 @@ impl Compat {
         }
     }
 
+    /// Scale the Meshtastic relay (rebroadcast) delay: 100 = the stock
+    /// contention window, 50 = half as long, 200 = twice.
+    pub fn set_mt_delay_factor(&mut self, x100: u16) {
+        self.mt_router.delay_x100 = x100;
+    }
+
+    /// Current Meshtastic relay delay factor (100 = stock).
+    pub fn mt_delay_factor(&self) -> u16 {
+        self.mt_router.delay_x100
+    }
+
     pub fn repeat(&self, proto: ProtocolId) -> bool {
         match proto {
             ProtocolId::MeshCore => self.mc_router.repeat,
@@ -322,9 +341,38 @@ impl Compat {
                 if d.cancel_relay {
                     out.cancel = Some(d.key);
                 }
-                if let Some((f, delay_ms)) = d.relay {
+                let traceroute = msg.as_ref().is_some_and(|m| m.meta("portnum") == Some("70"));
+                if let Some((mut f, delay_ms)) = d.relay {
+                    // TraceRouteModule::alterReceivedProtobuf: a relayed
+                    // traceroute carries our node num and the SNR we heard it.
+                    if traceroute {
+                        if let Some(t) = meshtastic::traceroute::alter_relay(frame, &f, self.meshtastic_num(), meta.snr_db, &self.ctx) {
+                            f = t;
+                        }
+                    }
                     self.relays_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms, relay: true, key: Some(d.key) });
+                }
+                // Traceroute addressed to us: answer a request (the reply
+                // replaces the ACK, like stock), or complete one of ours.
+                let mut replied = false;
+                if traceroute && !d.duplicate {
+                    let me = self.meshtastic_num();
+                    let mut r = random;
+                    r.rotate_left(12);
+                    self.prepare_meshtastic_ctx(now, r);
+                    if let Some(f) = meshtastic::traceroute::reply(frame, me, meta.snr_db, &self.ctx) {
+                        self.mt_router.remember_frame(&f.bytes, now);
+                        replied = true;
+                        out.tx.push(OutFrame { proto: on, frame: f.bytes, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 12), relay: false, key: None });
+                    } else if let Some(t) = meshtastic::traceroute::parse_response(frame, me, meta.snr_db, &self.ctx) {
+                        self.mt_traces.retain(|e| now.saturating_sub(e.2) < MT_TRACE_KEEP_MS);
+                        if let Some(i) = self.mt_traces.iter().position(|e| e.0 == t.request_id) {
+                            self.mt_traces.swap_remove(i);
+                            let id = |v: Vec<(u32, i8)>| v.into_iter().map(|(n, q)| (IdentityRef::Meshtastic(n), q)).collect();
+                            out.trace = Some(TraceReport { proto: ProtocolId::Meshtastic, key: t.request_id, target: IdentityRef::Meshtastic(t.target), towards: id(t.towards), back: id(t.back) });
+                        }
+                    }
                 }
                 // NodeInfo: learn the sender's PKI key; answer a want_response
                 // request with our NodeInfo (key exchange, NodeInfoModule).
@@ -350,7 +398,7 @@ impl Compat {
                         }
                     }
                 }
-                if let Some(f) = self.meshtastic_answer(frame, msg.as_ref(), now, random) {
+                if let Some(f) = self.meshtastic_answer(frame, msg.as_ref(), now, random).filter(|_| !replied) {
                     self.acks_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 8), relay: false, key: None });
                 }
@@ -384,19 +432,58 @@ impl Compat {
         } else {
             (meshtastic::proto::ROUTING_ERROR_NO_CHANNEL, None)
         };
-        let mode = ProtocolId::Meshtastic;
-        self.ctx.now_ms = now;
-        self.ctx.unix_time_s = self.unix_time(now);
+        // ReliableRouter::sniffReceived: a decoded non-text reply (request_id
+        // / reply_id, e.g. a traceroute response) was implicitly ACKed
+        // already; only a 0-hop ACK when it came directly or via next-hop.
+        let reply = !undecoded && msg.is_some_and(|m| m.content_type != meshstar_protocols::model::ContentType::Text && (m.meta("request_id").is_some() || m.reply_to.is_some()));
+        let hop = if reply {
+            if h.hops_away() == Some(0) || h.next_hop != 0 {
+                0
+            } else {
+                return None;
+            }
+        } else {
+            meshtastic::router::hop_limit_for_response(h.hop_start, h.hop_limit)
+        };
         // Fresh packet id: other bytes than the ones used for delays.
         let mut r = random;
         r.rotate_left(16);
-        self.ctx.random = r;
-        self.ctx.profile = Self::profile(mode);
-        self.select_identity(mode);
-        let hop = meshtastic::router::hop_limit_for_response(h.hop_start, h.hop_limit);
+        self.prepare_meshtastic_ctx(now, r);
         let f = meshtastic::MeshtasticAdapter::new().routing_answer(h.from, h.id, err, channel.as_deref(), hop, &self.ctx).ok()?.bytes;
         self.mt_router.remember_frame(&f, now);
         Some(f)
+    }
+
+    /// Context for building a Meshtastic frame of ours (packet id from
+    /// `random[0..4]`).
+    fn prepare_meshtastic_ctx(&mut self, now: u64, random: [u8; 32]) {
+        let mode = ProtocolId::Meshtastic;
+        self.ctx.now_ms = now;
+        self.ctx.unix_time_s = self.unix_time(now);
+        self.ctx.random = random;
+        self.ctx.profile = Self::profile(mode);
+        self.select_identity(mode);
+    }
+
+    /// Start a Meshtastic traceroute to `to` (TRACEROUTE_APP request on
+    /// LongFast, want_response + want_ack, hop limit 3 like stock). Returns
+    /// the frame to transmit and its packet id; the answer arrives as
+    /// `RxOutcome::trace` with `key` = that id. Stock destinations answer
+    /// with the traceroute response instead of an ACK.
+    pub fn meshtastic_traceroute(&mut self, to: u32, now: u64, random: [u8; 32]) -> Option<(Vec<u8>, u32)> {
+        if to == self.meshtastic_num() {
+            return None;
+        }
+        self.prepare_meshtastic_ctx(now, random);
+        let f = meshtastic::traceroute::request(to, meshtastic::traceroute::DEFAULT_HOP_LIMIT, Some("LongFast"), &self.ctx).ok()?.bytes;
+        let id = meshtastic::header::PacketHeader::parse_raw(&f).ok()?.id;
+        self.remember_sent(ProtocolId::Meshtastic, &f, now);
+        self.mt_traces.retain(|e| now.saturating_sub(e.2) < MT_TRACE_KEEP_MS && e.0 != id);
+        if self.mt_traces.len() >= MT_TRACE_MAX {
+            self.mt_traces.remove(0);
+        }
+        self.mt_traces.push((id, to, now));
+        Some((f, id))
     }
 
     /// Keep the public key of a MeshCore node that adverted (to decrypt and
@@ -405,7 +492,9 @@ impl Compat {
         if m.content_type != meshstar_protocols::model::ContentType::Advert {
             return;
         }
-        let IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) = &m.source else { return };
+        let IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) = &m.source else {
+            return;
+        };
         let k = *k;
         self.add_meshcore_peer(&k);
     }
