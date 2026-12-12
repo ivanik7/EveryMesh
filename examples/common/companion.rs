@@ -255,6 +255,8 @@ impl Companion {
                 }
                 Err(_) => self.push(Response::Error { code: err::BAD_FRAME, text: "public key must be 32 bytes".into() }),
             },
+            // Repeater settings / traces: wired by the integrator (main loop).
+            Request::GetRepeat | Request::SetRepeat(_) | Request::TracePath { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "not wired yet".into() }),
             // Images are not part of Meshtastic / MeshCore.
             Request::SendImage { .. } | Request::SetProfilePhoto { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "images are not supported".into() }),
             Request::Trace { .. } => self.push(Response::Error { code: err::UNSUPPORTED, text: "trace needs MeshStar, which is off the air".into() }),
