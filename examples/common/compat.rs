@@ -678,7 +678,7 @@ impl Compat {
                     if let IdentityRef::Meshtastic(from) = m.source {
                         if let Some(k) = m.meta("public_key").and_then(parse_hex32) {
                             if self.add_meshtastic_peer(from, &k) {
-                                esp_println::println!("[Meshtastic] PKI key of !{:08x} learned", from);
+                                println!("[Meshtastic] PKI key of !{:08x} learned", from);
                             }
                         }
                         let to_us_or_all = m.destination.is_broadcast() || m.destination == IdentityRef::Meshtastic(self.meshtastic_num());
@@ -1076,7 +1076,7 @@ impl Compat {
                 let f = a.build_advert(&self.ctx, ts, None, false);
                 match &f {
                     Ok(_) => self.last_advert_ts = ts,
-                    Err(e) => esp_println::println!("[MeshCore] advert build failed: {}", e),
+                    Err(e) => println!("[MeshCore] advert build failed: {}", e),
                 }
                 f.ok()
             }
@@ -1105,7 +1105,7 @@ impl Compat {
                 }
                 match a.build_advert(&self.ctx, self.last_advert_ts, None, false) {
                     Ok(f) => frames.push(f.bytes),
-                    Err(e) => esp_println::println!("[MeshCore] repeater advert build failed: {}", e),
+                    Err(e) => println!("[MeshCore] repeater advert build failed: {}", e),
                 }
                 self.ctx.local = saved;
             }
