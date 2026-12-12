@@ -711,7 +711,9 @@ impl RadioProtocol for MeshCoreAdapter {
                 if let Some(local) = ctx.local.as_ref() {
                     if let IdentityRef::MeshCore(MeshCoreId::PublicKey(pk)) = &local.id {
                         if pk[0] == pkt.payload[0] {
-                            s.evidence.push("dest hash matches our key prefix".into());
+                            // Without this a DM to us (25+5+15) stays below the
+                            // detector threshold and is never decoded.
+                            s.add(15, "dest hash matches our key prefix");
                         }
                     }
                 }
