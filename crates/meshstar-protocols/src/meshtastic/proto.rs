@@ -1,5 +1,5 @@
 //! Minimal hand-rolled protobuf codec for the Meshtastic messages this
-//! adapter needs: `Data`, `User`, `Position` and `Routing`.
+//! adapter needs: `Data`, `User`, `Position`, `Routing` and `RouteDiscovery`.
 //!
 //! Wire format: each field is a varint key `(field_number << 3) | wire_type`
 //! followed by the value. Wire types: 0 varint, 1 64-bit, 2 length-delimited,
@@ -703,6 +703,101 @@ impl Routing {
     }
 }
 
+/// `RouteDiscovery` arrays hold at most 8 entries (`mesh.options` max_count).
+pub const ROUTE_SIZE: usize = 8;
+/// Unknown SNR in a `RouteDiscovery` (`INT8_MIN`).
+pub const SNR_UNKNOWN: i8 = i8::MIN;
+
+/// `meshtastic.RouteDiscovery` (payload of TRACEROUTE_APP). proto3, so every
+/// repeated scalar is written packed; SNRs are `int32` on the wire
+/// (negative values sign-extended to 10 bytes) holding `int8` quarter dB.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RouteDiscovery {
+    /// Field 1, repeated fixed32: nodes visited towards the destination.
+    pub route: Vec<u32>,
+    /// Field 2, repeated int32: SNR (dB * 4) of each hop towards the destination.
+    pub snr_towards: Vec<i8>,
+    /// Field 3, repeated fixed32: nodes visited on the way back.
+    pub route_back: Vec<u32>,
+    /// Field 4, repeated int32: SNR (dB * 4) of each hop back.
+    pub snr_back: Vec<i8>,
+}
+
+impl RouteDiscovery {
+    /// Decode, accepting packed and unpacked repeated fields like any
+    /// protobuf parser. Arrays are capped at [`ROUTE_SIZE`] entries.
+    pub fn decode(buf: &[u8]) -> Result<Self, ProtoError> {
+        fn push<T>(v: &mut Vec<T>, x: T) {
+            if v.len() < ROUTE_SIZE {
+                v.push(x);
+            }
+        }
+        fn fixed32s(field: u32, v: Value<'_>, out: &mut Vec<u32>) -> Result<(), ProtoError> {
+            match v {
+                Value::Len(b) => {
+                    if b.len() % 4 != 0 {
+                        return Err(ProtoError::Truncated);
+                    }
+                    for c in b.chunks_exact(4) {
+                        push(out, u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
+                    }
+                }
+                other => push(out, other.fixed32(field)?),
+            }
+            Ok(())
+        }
+        fn int8s(field: u32, v: Value<'_>, out: &mut Vec<i8>) -> Result<(), ProtoError> {
+            match v {
+                Value::Len(b) => {
+                    let mut r = Reader::new(b);
+                    while r.remaining() > 0 {
+                        push(out, r.read_varint()? as i32 as i8);
+                    }
+                }
+                other => push(out, other.i32(field)? as i8),
+            }
+            Ok(())
+        }
+        let mut m = RouteDiscovery::default();
+        let mut r = Reader::new(buf);
+        while let Some((field, v)) = r.next_field()? {
+            match field {
+                1 => fixed32s(field, v, &mut m.route)?,
+                2 => int8s(field, v, &mut m.snr_towards)?,
+                3 => fixed32s(field, v, &mut m.route_back)?,
+                4 => int8s(field, v, &mut m.snr_back)?,
+                _ => {}
+            }
+        }
+        Ok(m)
+    }
+
+    /// Encode in field order, packed, empty arrays omitted (nanopb proto3).
+    pub fn encode(&self) -> Vec<u8> {
+        fn fixed32s(w: &mut Writer, field: u32, v: &[u32]) {
+            if !v.is_empty() {
+                let b: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+                w.bytes(field, &b);
+            }
+        }
+        fn int8s(w: &mut Writer, field: u32, v: &[i8]) {
+            if !v.is_empty() {
+                let mut inner = Writer::new();
+                for &x in v {
+                    inner.write_varint(x as i64 as u64);
+                }
+                w.bytes(field, &inner.into_bytes());
+            }
+        }
+        let mut w = Writer::new();
+        fixed32s(&mut w, 1, &self.route);
+        int8s(&mut w, 2, &self.snr_towards);
+        fixed32s(&mut w, 3, &self.route_back);
+        int8s(&mut w, 4, &self.snr_back);
+        w.into_bytes()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -760,5 +855,26 @@ mod tests {
         // unknown fields are skipped
         let d = Data::decode(&[0x08, 0x01, 0xf8, 0x7f, 0x05, 0x59, 1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         assert_eq!(d.portnum, 1);
+    }
+    #[test]
+    fn route_discovery_matches_reference_protobuf() {
+        // Serialized with the reference (Google) protobuf runtime from the
+        // mesh.proto definition: packed fixed32 / packed int32, negative
+        // SNRs sign-extended to 10 byte varints.
+        let rd = RouteDiscovery { route: alloc::vec![0x1122_3344, 0xFFFF_FFFF], snr_towards: alloc::vec![24, -128, -10], route_back: alloc::vec![0xA1B2_C3D4], snr_back: alloc::vec![40, -3] };
+        let reference: [u8; 52] = [
+            0x0a, 0x08, 0x44, 0x33, 0x22, 0x11, 0xff, 0xff, 0xff, 0xff, 0x12, 0x15, 0x18, 0x80, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0xf6, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01, 0x1a, 0x04, 0xd4, 0xc3, 0xb2, 0xa1, 0x22, 0x0b, 0x28, 0xfd, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0x01,
+        ];
+        assert_eq!(rd.encode(), reference);
+        assert_eq!(RouteDiscovery::decode(&reference).unwrap(), rd);
+        assert_eq!(RouteDiscovery { snr_towards: alloc::vec![22], ..Default::default() }.encode(), [0x12, 0x01, 0x16]);
+        assert!(RouteDiscovery::default().encode().is_empty());
+        // Unpacked encoding (legal on the wire) decodes too.
+        let unpacked = [0x0d, 0x44, 0x33, 0x22, 0x11, 0x10, 0x18, 0x10, 0xf6, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01];
+        let d = RouteDiscovery::decode(&unpacked).unwrap();
+        assert_eq!((d.route, d.snr_towards), (alloc::vec![0x1122_3344], alloc::vec![24, -10]));
+        // Malformed packed fixed32.
+        assert!(RouteDiscovery::decode(&[0x0a, 0x03, 1, 2, 3]).is_err());
     }
 }

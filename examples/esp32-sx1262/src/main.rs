@@ -234,9 +234,9 @@ fn save_mt_peers(flash: &mut FlashStorage, keys: &[(u32, [u8; 32])]) {
     }
 }
 
-/// Meshtastic traceroute: wired when the traceroute branch is merged.
-fn start_meshtastic_trace(_compat: &mut compat::Compat, _to: u32, _now: u64, _r: [u8; 32]) -> Option<(Vec<u8>, u32)> {
-    None
+/// Start a Meshtastic traceroute (frame to transmit, request packet id).
+fn start_meshtastic_trace(compat: &mut compat::Compat, to: u32, now: u64, r: [u8; 32]) -> Option<(Vec<u8>, u32)> {
+    compat.meshtastic_traceroute(to, now, r)
 }
 
 /// Push repeater settings into the radio layer.
@@ -244,7 +244,7 @@ fn apply_repeat(compat: &mut compat::Compat, c: &meshstar_companion::RepeatConfi
     compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, c.meshtastic);
     compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, c.meshcore);
     compat.set_mc_delay_factors(c.mc_tx_delay_x100, c.mc_direct_tx_delay_x100);
-    // Meshtastic delay factor: wired after the traceroute branch is merged.
+    compat.set_mt_delay_factor(c.mt_delay_x100);
 }
 
 /// Screen auto-off timeout (own record, settings has no spare byte):
