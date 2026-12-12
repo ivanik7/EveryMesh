@@ -332,6 +332,12 @@ where
         <Self as Radio>::start_receive(self)
     }
 
+    /// Cold sleep (configuration lost, lowest current): for power-off.
+    pub fn sleep_cold(&mut self) -> Result<(), RadioError> {
+        self.receiving = false;
+        self.cmd(op::SET_SLEEP, &[0x00])
+    }
+
     /// Hardware reset + init again (forces image calibration).
     pub fn reinit(&mut self) -> Result<(), RadioError> {
         self.rf_hz = 0;
