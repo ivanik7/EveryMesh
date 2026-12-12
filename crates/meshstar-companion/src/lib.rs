@@ -337,6 +337,9 @@ pub struct Identities {
     pub meshtastic_num: u32,
     pub meshtastic_long: String,
     pub meshtastic_short: String,
+    /// Meshtastic PKI (X25519) public key; empty when the node has none
+    /// (trailing field, absent from older firmware).
+    pub meshtastic_public_key: Vec<u8>,
 }
 
 /// Wi-Fi station state. `state`: 0 off, 1 connecting, 2 connected, 3 failed.
@@ -872,6 +875,7 @@ impl Response {
                 w.u32(i.meshtastic_num);
                 w.str(&i.meshtastic_long);
                 w.str(&i.meshtastic_short);
+                w.bytes(&i.meshtastic_public_key);
                 w.finish()
             }
             Self::Wifi(s) => {
@@ -964,7 +968,9 @@ impl Response {
                 }
                 let mut meshcore_public_key = [0u8; 32];
                 meshcore_public_key.copy_from_slice(pk);
-                Self::Identities(Identities { meshcore_public_key, meshcore_name: r.str()?, meshtastic_num: r.u32()?, meshtastic_long: r.str()?, meshtastic_short: r.str()? })
+                let (meshcore_name, meshtastic_num, meshtastic_long, meshtastic_short) = (r.str()?, r.u32()?, r.str()?, r.str()?);
+                let meshtastic_public_key = if r.0.is_empty() { Vec::new() } else { r.bytes()?.to_vec() };
+                Self::Identities(Identities { meshcore_public_key, meshcore_name, meshtastic_num, meshtastic_long, meshtastic_short, meshtastic_public_key })
             }
             resp::WIFI => {
                 let state = r.u8()?;
@@ -1114,7 +1120,7 @@ mod tests {
         roundtrip_resp(Response::Event(Event::ModeChanged(Mode::MeshCore)));
         roundtrip_resp(Response::End { kind: req::GET_NODES });
         roundtrip_resp(Response::Pong(1));
-        roundtrip_resp(Response::Identities(Identities { meshcore_public_key: [0x5a; 32], meshcore_name: "Node-A".into(), meshtastic_num: 0xdead_beef, meshtastic_long: "Node-A".into(), meshtastic_short: "Node".into() }));
+        roundtrip_resp(Response::Identities(Identities { meshcore_public_key: [0x5a; 32], meshcore_name: "Node-A".into(), meshtastic_num: 0xdead_beef, meshtastic_long: "Node-A".into(), meshtastic_short: "Node".into(), meshtastic_public_key: vec![0x11; 32] }));
         roundtrip_resp(Response::Wifi(WifiStatus { state: 2, ssid: "home".into(), ipv4: Some([192, 168, 1, 42]), rssi_dbm: -61 }));
         roundtrip_resp(Response::Wifi(WifiStatus { state: 0, ssid: String::new(), ipv4: None, rssi_dbm: 0 }));
         roundtrip_resp(Response::Error { code: err::NO_ROUTE, text: "no route".into() });

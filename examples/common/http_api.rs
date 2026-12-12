@@ -37,6 +37,7 @@ pub struct Identities {
     pub meshtastic_num: u32,
     pub meshtastic_long: String,
     pub meshtastic_short: String,
+    pub meshtastic_pubkey: Vec<u8>,
 }
 
 /// What the HTTP layer needs from the firmware.
@@ -88,7 +89,7 @@ impl Backend for CompanionBackend<'_> {
     fn identities(&mut self) -> Option<Identities> {
         for r in self.request(Request::GetIdentities) {
             if let Response::Identities(i) = r {
-                return Some(Identities { meshcore_pubkey: i.meshcore_public_key, meshcore_name: i.meshcore_name, meshtastic_num: i.meshtastic_num, meshtastic_long: i.meshtastic_long, meshtastic_short: i.meshtastic_short });
+                return Some(Identities { meshcore_pubkey: i.meshcore_public_key, meshcore_name: i.meshcore_name, meshtastic_num: i.meshtastic_num, meshtastic_long: i.meshtastic_long, meshtastic_short: i.meshtastic_short, meshtastic_pubkey: i.meshtastic_public_key });
             }
         }
         None
@@ -380,6 +381,11 @@ fn api_identities(b: &mut dyn Backend) -> Vec<u8> {
     jstr(&mut o, &i.meshtastic_long);
     o.push_str(r#","short_name":"#);
     jstr(&mut o, &i.meshtastic_short);
+    o.push_str(r#","public_key":""#);
+    for b in i.meshtastic_pubkey.iter() {
+        let _ = write!(o, "{:02x}", b);
+    }
+    o.push('"');
     o.push_str("}}");
     json(200, o)
 }

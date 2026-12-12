@@ -45,7 +45,7 @@ fn parse_hex4(s: &str) -> Option<[u8; 4]> {
 }
 
 /// Remembered peer public keys (MeshCore adverts), for direct messages.
-const MAX_PEER_KEYS: usize = 64;
+const MAX_PEER_KEYS: usize = 128;
 
 pub struct Compat {
     pub mode: Option<ProtocolId>,
@@ -70,6 +70,10 @@ pub struct Compat {
     pub duplicates: u32,
     /// Peer keys changed since the last flash save.
     pub peers_dirty: bool,
+    /// Meshtastic peer keys changed since the last flash save.
+    pub mt_peers_dirty: bool,
+    /// Last NodeInfo reply per node (rate limit).
+    nodeinfo_replied: Vec<(u32, u64)>,
 }
 
 /// Meshtastic NodeInfo: first 30 s after boot, then every 3 h (the
@@ -90,7 +94,16 @@ impl Compat {
         // Meshtastic node number: low 32 bits of the seed-derived address.
         let addr = meshstar_core::identity::Identity::from_seed(seed).address();
         let num = u32::from_be_bytes([addr.0[4], addr.0[5], addr.0[6], addr.0[7]]);
-        let meshtastic_id = meshstar_protocols::adapter::LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(num), display_name: String::from(name), short_name: name.chars().take(4).collect(), secret: Vec::new() };
+        // Meshtastic PKI key (X25519), derived from the seed so it never
+        // changes across reflashes (stock nodes flag a changed key).
+        let mt_secret: [u8; 32] = {
+            use sha2::Digest;
+            let mut h = sha2::Sha256::new();
+            h.update(b"meshtastic-pki-x25519");
+            h.update(seed);
+            h.finalize().into()
+        };
+        let meshtastic_id = meshstar_protocols::adapter::LocalProtocolIdentity { protocol: ProtocolId::Meshtastic, id: IdentityRef::Meshtastic(num), display_name: String::from(name), short_name: name.chars().take(4).collect(), secret: mt_secret.to_vec() };
         ctx.local = Some(meshcore_id.clone());
         let mc_pk = match &meshcore_id.id {
             IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) => *k,
@@ -98,6 +111,8 @@ impl Compat {
         };
         Self {
             peers_dirty: false,
+            mt_peers_dirty: false,
+            nodeinfo_replied: Vec::new(),
             mode: None,
             detector: Detector::with_all(None, None),
             ctx,
@@ -290,6 +305,30 @@ impl Compat {
                     self.relays_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms, relay: true, key: Some(d.key) });
                 }
+                // NodeInfo: learn the sender's PKI key; answer a want_response
+                // request with our NodeInfo (key exchange, NodeInfoModule).
+                if let Some(m) = msg.as_ref().filter(|m| m.content_type == meshstar_protocols::model::ContentType::NodeInfo && !d.duplicate) {
+                    if let IdentityRef::Meshtastic(from) = m.source {
+                        if let Some(k) = m.meta("public_key").and_then(parse_hex32) {
+                            if self.add_meshtastic_peer(from, &k) {
+                                esp_println::println!("[Meshtastic] PKI key of !{:08x} learned", from);
+                            }
+                        }
+                        let to_us_or_all = m.destination.is_broadcast() || m.destination == IdentityRef::Meshtastic(self.meshtastic_num());
+                        if m.meta("want_response") == Some("true") && to_us_or_all && from != self.meshtastic_num() {
+                            let recent = self.nodeinfo_replied.iter().any(|(n, t)| *n == from && now.saturating_sub(*t) < 300_000);
+                            if !recent {
+                                self.nodeinfo_replied.retain(|(n, t)| *n != from && now.saturating_sub(*t) < 300_000);
+                                self.nodeinfo_replied.push((from, now));
+                                let mut r = random;
+                                r.rotate_left(8);
+                                if let Some(f) = self.meshtastic_nodeinfo_to(from, false, now, r) {
+                                    out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 4), relay: false, key: None });
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Some(f) = self.meshtastic_answer(frame, msg.as_ref(), now, random) {
                     self.acks_queued += 1;
                     out.tx.push(OutFrame { proto: on, frame: f, delay_ms: meshtastic::router::answer_delay_ms(&Self::profile(on), r32 >> 8), relay: false, key: None });
@@ -371,9 +410,73 @@ impl Compat {
         new
     }
 
+    /// Our Meshtastic PKI public key (X25519), as sent in NodeInfo.
+    pub fn meshtastic_public_key(&self) -> [u8; 32] {
+        let sk = <[u8; 32]>::try_from(self.meshtastic_id.secret.as_slice()).unwrap_or([0; 32]);
+        meshtastic::crypto::x25519_public(&sk)
+    }
+
+    /// Whether we know `num`'s PKI key (DMs to it are then PKI-encrypted).
+    pub fn has_meshtastic_peer(&self, num: u32) -> bool {
+        self.ctx.peer_key(&IdentityRef::Meshtastic(num)).is_some_and(|k| k.len() == 32)
+    }
+
+    /// Remember a Meshtastic node's PKI public key (from its NodeInfo or
+    /// flash). Returns true when new or changed.
+    pub fn add_meshtastic_peer(&mut self, num: u32, k: &[u8; 32]) -> bool {
+        if num == self.meshtastic_num() || *k == [0u8; 32] {
+            return false;
+        }
+        let id = IdentityRef::Meshtastic(num);
+        if self.ctx.peer_key(&id) == Some(&k[..]) {
+            return false;
+        }
+        self.ctx.peer_keys.retain(|(i, _)| *i != id);
+        if self.ctx.peer_keys.len() >= MAX_PEER_KEYS {
+            self.ctx.peer_keys.remove(0);
+        }
+        self.ctx.peer_keys.push((id, k.to_vec()));
+        self.mt_peers_dirty = true;
+        true
+    }
+
+    /// Known Meshtastic PKI keys (for persisting).
+    pub fn meshtastic_peers(&self) -> Vec<(u32, [u8; 32])> {
+        self.ctx
+            .peer_keys
+            .iter()
+            .filter_map(|(i, k)| match i {
+                IdentityRef::Meshtastic(n) => <[u8; 32]>::try_from(k.as_slice()).ok().map(|k| (*n, k)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Our NodeInfo sent directly to `to` (with want_response it asks for
+    /// theirs back): the PKI key exchange stock nodes do before a DM.
+    pub fn meshtastic_nodeinfo_to(&mut self, to: u32, want_response: bool, now: u64, random: [u8; 32]) -> Option<Vec<u8>> {
+        let mode = ProtocolId::Meshtastic;
+        self.ctx.now_ms = now;
+        self.ctx.unix_time_s = self.unix_time(now);
+        self.ctx.random = random;
+        self.ctx.profile = Self::profile(mode);
+        self.select_identity(mode);
+        let src = self.meshtastic_id.id.clone();
+        let mut m = UnifiedMessage::text(src, IdentityRef::Meshtastic(to), mode, "");
+        m.content_type = meshstar_protocols::model::ContentType::NodeInfo;
+        m.payload = Vec::new();
+        m.channel = Some("LongFast".into());
+        if want_response {
+            m.set_meta("want_response", "true");
+        }
+        let f = self.detector.adapter(mode)?.encode(&m, &self.ctx).ok()?.bytes;
+        self.remember_sent(mode, &f, now);
+        Some(f)
+    }
+
     /// Known MeshCore peer keys, oldest first (for persisting).
     pub fn meshcore_peers(&self) -> Vec<[u8; 32]> {
-        self.ctx.peer_keys.iter().filter_map(|(_, k)| <[u8; 32]>::try_from(k.as_slice()).ok()).collect()
+        self.ctx.peer_keys.iter().filter(|(i, _)| matches!(i, IdentityRef::MeshCore(_))).filter_map(|(_, k)| <[u8; 32]>::try_from(k.as_slice()).ok()).collect()
     }
 
     /// Encode a public-channel text for `mode`.
@@ -459,4 +562,19 @@ impl Compat {
             _ => 0,
         }
     }
+}
+
+/// 64 hex chars -> 32 bytes.
+fn parse_hex32(s: &str) -> Option<[u8; 32]> {
+    let b = s.as_bytes();
+    if b.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for i in 0..32 {
+        let hi = (b[2 * i] as char).to_digit(16)?;
+        let lo = (b[2 * i + 1] as char).to_digit(16)?;
+        out[i] = (hi * 16 + lo) as u8;
+    }
+    Some(out)
 }
