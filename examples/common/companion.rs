@@ -37,6 +37,9 @@ pub enum CompanionAction {
 /// with the compat layer).
 pub struct ForeignSend {
     pub proto: ProtocolId,
+    /// Destination: `IdentityRef::Broadcast(proto)` for the public channel,
+    /// otherwise the direct-message recipient.
+    pub to: IdentityRef,
     pub text: String,
     pub handle: u32,
 }
@@ -172,14 +175,27 @@ impl Companion {
                 // MeshStar is off the air in this build.
                 NodeId::MeshStar(_) | NodeId::Broadcast(Proto::MeshStar) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::UNSUPPORTED }),
                 NodeId::Broadcast(Proto::Meshtastic) | NodeId::Meshtastic(_) => {
+                    let dest = match to {
+                        NodeId::Meshtastic(n) if n != 0 && n != 0xFFFF_FFFF => IdentityRef::Meshtastic(n),
+                        _ => IdentityRef::Broadcast(ProtocolId::Meshtastic),
+                    };
                     let handle = self.foreign_handle();
                     self.push(Response::SendResult { handle, accepted: true, reason: 0 });
-                    return (CompanionAction::None, Some(ForeignSend { proto: ProtocolId::Meshtastic, text, handle }));
+                    return (CompanionAction::None, Some(ForeignSend { proto: ProtocolId::Meshtastic, to: dest, text, handle }));
                 }
                 NodeId::Broadcast(Proto::MeshCore) | NodeId::MeshCore(_) => {
+                    let dest = match to {
+                        NodeId::MeshCore(k) if k.len() == 32 => {
+                            let mut pk = [0u8; 32];
+                            pk.copy_from_slice(&k);
+                            IdentityRef::MeshCore(MeshCoreId::PublicKey(pk))
+                        }
+                        NodeId::MeshCore(k) if !k.is_empty() => IdentityRef::MeshCore(MeshCoreId::HashPrefix(k)),
+                        _ => IdentityRef::Broadcast(ProtocolId::MeshCore),
+                    };
                     let handle = self.foreign_handle();
                     self.push(Response::SendResult { handle, accepted: true, reason: 0 });
-                    return (CompanionAction::None, Some(ForeignSend { proto: ProtocolId::MeshCore, text, handle }));
+                    return (CompanionAction::None, Some(ForeignSend { proto: ProtocolId::MeshCore, to: dest, text, handle }));
                 }
                 NodeId::Broadcast(Proto::Unknown) => self.push(Response::SendResult { handle: 0, accepted: false, reason: err::UNSUPPORTED }),
             },

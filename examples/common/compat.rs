@@ -353,6 +353,13 @@ impl Compat {
 
     /// Encode a public-channel text for `mode`.
     pub fn encode_text(&mut self, mode: ProtocolId, text: &str, now: u64, random: [u8; 32]) -> Result<Vec<u8>, String> {
+        self.encode_text_to(mode, &IdentityRef::Broadcast(mode), text, now, random)
+    }
+
+    /// Encode a text for `mode` to `to`: the public channel (LongFast /
+    /// Public) when `to` is a broadcast, otherwise a direct message
+    /// (Meshtastic: unicast with want_ack; MeshCore: TXT_MSG to the peer key).
+    pub fn encode_text_to(&mut self, mode: ProtocolId, to: &IdentityRef, text: &str, now: u64, random: [u8; 32]) -> Result<Vec<u8>, String> {
         self.ctx.now_ms = now;
         self.ctx.unix_time_s = self.unix_time(now);
         self.ctx.random = random;
@@ -360,11 +367,16 @@ impl Compat {
         self.select_identity(mode);
         let adapter = self.detector.adapter(mode).ok_or_else(|| String::from("no adapter"))?;
         let src = self.ctx.local.as_ref().map(|l| l.id.clone()).unwrap_or(IdentityRef::Broadcast(mode));
-        let mut m = UnifiedMessage::text(src, IdentityRef::Broadcast(mode), mode, text);
-        m.channel = Some(match mode {
-            ProtocolId::MeshCore => "Public".into(),
-            _ => "LongFast".into(),
-        });
+        let direct = !to.is_broadcast();
+        let mut m = UnifiedMessage::text(src, if direct { to.clone() } else { IdentityRef::Broadcast(mode) }, mode, text);
+        m.channel = match (mode, direct) {
+            // MeshCore DMs are encrypted with the peer's key, not a channel.
+            (ProtocolId::MeshCore, true) => None,
+            (ProtocolId::MeshCore, false) => Some("Public".into()),
+            // Meshtastic DMs without PKI use the primary channel key.
+            _ => Some("LongFast".into()),
+        };
+        m.wants_ack = direct;
         let f = adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e))?;
         self.remember_sent(mode, &f, now);
         Ok(f)
