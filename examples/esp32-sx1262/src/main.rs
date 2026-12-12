@@ -358,6 +358,10 @@ fn print_radio(compat: &compat::Compat) {
     let mc = &c.meshcore;
     let names: Vec<&str> = mc.channels.iter().map(|ch| ch.name.as_str()).collect();
     println!("radio mc: {} kHz bw {} sf {} cr {} power {} role {} channels {:?} | duty cap {} %", mc.freq_khz, mc.bandwidth_hz, mc.spreading_factor, mc.coding_rate, mc.tx_power_dbm, mc.role, names, compat.duty_percent());
+    if mc.repeater {
+        let pk: alloc::string::String = mc.repeater_public_key.iter().take(4).map(|b| alloc::format!("{:02x}", b)).collect();
+        println!("radio mc repeater: \"{}\" id {:?} key {}..", mc.repeater_name, mc.repeater_id, pk);
+    }
 }
 
 /// `radio mt|mc <key> <value>` / `radio reset`: the changed settings, or a usage error.
@@ -371,7 +375,7 @@ fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_compani
     let (key, val) = (it.next().unwrap_or(""), it.next().unwrap_or(""));
     let khz = |v: &str| v.parse::<f64>().ok().filter(|f| *f > 0.0).map(|f| (f * 1000.0 + 0.5) as u32);
     let num = |v: &str| v.parse::<i32>().ok();
-    let bad = || alloc::string::String::from("usage: radio | radio reset | radio mt freq|region|preset|slot|power|hop|channel|mqtt <v> | radio mc freq|bw|sf|cr|power|role <v> (freq MHz, bw kHz; mt freq 0 = computed, channel - = preset name)");
+    let bad = || alloc::string::String::from("usage: radio | radio reset | radio mt freq|region|preset|slot|power|hop|channel|mqtt <v> | radio mc freq|bw|sf|cr|power|role|repeater|rname|rid <v> (freq MHz, bw kHz; mt freq 0 = computed, channel - = preset name)");
     match (net, key) {
         ("mt", "freq") => c.meshtastic.override_freq_khz = if val == "0" { 0 } else { khz(val).ok_or_else(bad)? },
         ("mt", "region") => c.meshtastic.region = num(val).map(|n| n as u8).or_else(|| meshstar_protocols::meshtastic::profiles::region_by_name(val).map(|r| r.code)).ok_or_else(bad)?,
@@ -386,6 +390,9 @@ fn radio_console(compat: &compat::Compat, args: &str) -> Result<meshstar_compani
         ("mt", "channel") => c.meshtastic.channel_name = alloc::string::String::from(if val == "-" { "" } else { val }),
         ("mt", "mqtt") => c.meshtastic.ok_to_mqtt = matches!(val, "on" | "1"),
         ("mc", "role") => c.meshcore.role = num(val).ok_or_else(bad)? as u8,
+        ("mc", "repeater") => c.meshcore.repeater = matches!(val, "on" | "1"),
+        ("mc", "rname") => c.meshcore.repeater_name = alloc::string::String::from(val),
+        ("mc", "rid") => c.meshcore.repeater_id = if val == "auto" { None } else { Some(u8::from_str_radix(val, 16).map_err(|_| bad())?) },
         ("mc", "freq") => c.meshcore.freq_khz = khz(val).ok_or_else(bad)?,
         ("mc", "bw") => c.meshcore.bandwidth_hz = khz(val).ok_or_else(bad)?,
         ("mc", "sf") => c.meshcore.spreading_factor = num(val).ok_or_else(bad)? as u8,
