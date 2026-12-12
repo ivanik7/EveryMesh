@@ -358,11 +358,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modeMeshCoreDesc =>
-      '869.618 MHz · BW62.5 · SF8 · CR4/6 · Public (Regional)';
+      'MeshCore only; radio: Settings → MeshCore network';
 
   @override
   String get modeMeshtasticDesc =>
-      '869.075 MHz · LongFast (SF11) · default key (Regional)';
+      'Meshtastic only; radio: Settings → Meshtastic network';
 
   @override
   String get wifiStateOff => 'Off';
@@ -1069,6 +1069,371 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get repeatSaved => 'Repeater settings saved';
+
+  @override
+  String get radioMtTitle => 'Meshtastic network';
+
+  @override
+  String get radioMtSubtitle =>
+      'Region, modem preset, frequency, primary channel and key';
+
+  @override
+  String get radioMcTitle => 'MeshCore network';
+
+  @override
+  String get radioMcSubtitle =>
+      'Frequency, bandwidth, SF, CR, power and channels';
+
+  @override
+  String get radioSettingsHeader => 'Network radio settings';
+
+  @override
+  String get radioLoading => 'Loading radio settings…';
+
+  @override
+  String radioLoadFailed(String error) {
+    return 'Could not load the radio settings: $error';
+  }
+
+  @override
+  String get radioReload => 'Reload from node';
+
+  @override
+  String get radioWarning =>
+      'Wrong settings disconnect the node from your local network: it stops hearing other nodes and they stop hearing it. Change them only if you know the parameters of your network.';
+
+  @override
+  String get radioSave => 'Save to node';
+
+  @override
+  String get radioConfirmTitle => 'Apply radio settings?';
+
+  @override
+  String get radioConfirmBody =>
+      'The node switches to the new settings right away, without a reboot. If they do not match your local network, the node will lose contact with it.';
+
+  @override
+  String get radioApply => 'Apply';
+
+  @override
+  String get radioSavedLog => 'radio settings saved';
+
+  @override
+  String get radioAnswerOk => 'The node applied the settings.';
+
+  @override
+  String radioAnswerError(String error) {
+    return 'The node rejected the settings: $error';
+  }
+
+  @override
+  String radioNoAnswer(String error) {
+    return 'No answer from the node: $error';
+  }
+
+  @override
+  String get radioTimeout => 'The node did not answer within 10 s.';
+
+  @override
+  String get radioFixErrors => 'Fix the highlighted fields first.';
+
+  @override
+  String radioTooLarge(String len, String max) {
+    return 'Too much data for one frame ($len of $max bytes): remove a channel or shorten names.';
+  }
+
+  @override
+  String get radioFreqInvalid => 'Enter 150–960 MHz, up to 3 decimals';
+
+  @override
+  String radioTxPower(String value) {
+    return 'TX power: $value';
+  }
+
+  @override
+  String get radioTxPowerMax => 'region maximum';
+
+  @override
+  String get radioBandwidth => 'Bandwidth';
+
+  @override
+  String get radioSf => 'Spreading factor (SF)';
+
+  @override
+  String get radioCr => 'Coding rate (CR)';
+
+  @override
+  String radioKhz(String value) {
+    return '$value kHz';
+  }
+
+  @override
+  String get radioUnsaved => 'Unsaved changes';
+
+  @override
+  String get generateKey => 'Generate random key';
+
+  @override
+  String get keyCopied => 'Key copied';
+
+  @override
+  String get copyKey => 'Copy key';
+
+  @override
+  String get mtRegion => 'Region';
+
+  @override
+  String get mtRegionHint =>
+      'Sets the allowed band and power limit; must match the other nodes.';
+
+  @override
+  String get mtUsePreset => 'Use modem preset';
+
+  @override
+  String get mtPreset => 'Modem preset';
+
+  @override
+  String get mtCustomHint =>
+      'Custom modem settings: all nodes of the network must use the same values.';
+
+  @override
+  String get mtFrequencySection => 'Frequency';
+
+  @override
+  String get mtChannelNum => 'Frequency slot';
+
+  @override
+  String get mtChannelNumHelper => '0 = automatic from the channel name';
+
+  @override
+  String get mtChannelNumInvalid => 'Enter a whole number 0–65535';
+
+  @override
+  String get mtOverrideFreq => 'Override frequency, MHz';
+
+  @override
+  String get mtOverrideFreqHelper => 'Empty or 0 = from region and slot';
+
+  @override
+  String get mtHopLimit => 'Hop limit';
+
+  @override
+  String get mtChannelSection => 'Primary channel';
+
+  @override
+  String get mtChannelName => 'Channel name';
+
+  @override
+  String get mtChannelNameHelper => 'Empty = the preset name (e.g. LongFast)';
+
+  @override
+  String get mtChannelNameInvalid =>
+      'Up to 11 bytes (a Cyrillic letter takes 2)';
+
+  @override
+  String get mtRegionInvalid =>
+      'Choose a region: the node does not accept an unset region or 2.4 GHz.';
+
+  @override
+  String mtHopInvalid(String max) {
+    return 'Hop limit must be 1–$max';
+  }
+
+  @override
+  String get mtPsk => 'Encryption key (PSK)';
+
+  @override
+  String get mtPskDefault => 'Default key (AQ==)';
+
+  @override
+  String get mtPskNone => 'No encryption';
+
+  @override
+  String get mtPskCustom => 'Custom key (base64)';
+
+  @override
+  String get mtPskCustomLabel => 'Key, base64';
+
+  @override
+  String get mtPskCustomHelper => '16 bytes (AES-128) or 32 bytes (AES-256)';
+
+  @override
+  String get mtPskInvalid => 'Enter a base64 key of 16 or 32 bytes';
+
+  @override
+  String get mtPskNoneWarning => 'Messages will go over the air unencrypted.';
+
+  @override
+  String get mtEffectiveTitle => 'The node uses';
+
+  @override
+  String mtEffective(String freq, String bw, String sf, String cr) {
+    return '$freq MHz · BW $bw · SF$sf · CR 4/$cr';
+  }
+
+  @override
+  String get mtEffectiveUnknown =>
+      'The node did not report the effective frequency.';
+
+  @override
+  String mtRegionUnknown(String code) {
+    return 'Unknown region ($code)';
+  }
+
+  @override
+  String get mtRegionUnset => 'Not set';
+
+  @override
+  String get mtRegionRu => 'Russia';
+
+  @override
+  String get mtRegionEu868 => 'Europe 868 MHz';
+
+  @override
+  String get mtRegionUa868 => 'Ukraine 868 MHz';
+
+  @override
+  String get mtRegionKz863 => 'Kazakhstan 863 MHz';
+
+  @override
+  String get mtRegionEu433 => 'Europe 433 MHz';
+
+  @override
+  String get mtRegionUa433 => 'Ukraine 433 MHz';
+
+  @override
+  String get mtRegionKz433 => 'Kazakhstan 433 MHz';
+
+  @override
+  String get mtRegionUs => 'USA 915 MHz';
+
+  @override
+  String get mtRegionAnz => 'Australia / New Zealand 915 MHz';
+
+  @override
+  String get mtRegionAnz433 => 'Australia / New Zealand 433 MHz';
+
+  @override
+  String get mtRegionNz865 => 'New Zealand 865 MHz';
+
+  @override
+  String get mtRegionCn => 'China';
+
+  @override
+  String get mtRegionJp => 'Japan';
+
+  @override
+  String get mtRegionKr => 'Korea';
+
+  @override
+  String get mtRegionTw => 'Taiwan';
+
+  @override
+  String get mtRegionIn => 'India';
+
+  @override
+  String get mtRegionTh => 'Thailand';
+
+  @override
+  String get mtRegionMy433 => 'Malaysia 433 MHz';
+
+  @override
+  String get mtRegionMy919 => 'Malaysia 919 MHz';
+
+  @override
+  String get mtRegionSg923 => 'Singapore';
+
+  @override
+  String get mtRegionPh433 => 'Philippines 433 MHz';
+
+  @override
+  String get mtRegionPh868 => 'Philippines 868 MHz';
+
+  @override
+  String get mtRegionPh915 => 'Philippines 915 MHz';
+
+  @override
+  String get mtRegionNp865 => 'Nepal';
+
+  @override
+  String get mtRegionBr902 => 'Brazil';
+
+  @override
+  String get mtRegionLora24 => '2.4 GHz (worldwide)';
+
+  @override
+  String get mcFrequency => 'Frequency, MHz';
+
+  @override
+  String get mcPresets => 'Suggested settings';
+
+  @override
+  String get mcPresetsHint =>
+      'Community presets offered by the official MeshCore app. Pick the one your local network uses.';
+
+  @override
+  String get mcPresetCustom => 'Custom';
+
+  @override
+  String get mcChannels => 'Channels';
+
+  @override
+  String get mcChannelsEmpty => 'No channels';
+
+  @override
+  String get mcChannelAdd => 'Add channel';
+
+  @override
+  String get mcChannelEdit => 'Edit channel';
+
+  @override
+  String get mcChannelName => 'Channel name';
+
+  @override
+  String get mcChannelNameInvalid => 'Enter a name, up to 31 bytes';
+
+  @override
+  String get mcChannelSecret => 'Secret (hex or base64)';
+
+  @override
+  String get mcChannelSecretHelper =>
+      '16 or 32 bytes: 32/64 hex digits or base64';
+
+  @override
+  String get mcSecretInvalid =>
+      'Enter 32 or 64 hex digits, or base64 of 16 or 32 bytes';
+
+  @override
+  String get mcHashtagDerive => 'Key from #name';
+
+  @override
+  String get mcHashtagHint =>
+      'Hashtag channels (the name starts with #) use a key derived from the name, as in the official MeshCore app: anyone who knows the name can join.';
+
+  @override
+  String get mcPublicKeyNote => 'Well-known Public key';
+
+  @override
+  String get mcAddPublic => 'Add Public';
+
+  @override
+  String mcTxInvalid(String min, String max) {
+    return 'TX power must be $min…$max dBm';
+  }
+
+  @override
+  String get mcOverlapHint =>
+      'With stock settings Meshtastic EU_868 LongFast and MeshCore 869.618 MHz overlap: in scan mode move one of the networks to another frequency.';
+
+  @override
+  String mcChannelsMax(String max) {
+    return 'At most $max channels';
+  }
+
+  @override
+  String mcRemoveChannel(String name) {
+    return 'Remove channel $name?';
+  }
 
   @override
   String traceTitle(String name) {
