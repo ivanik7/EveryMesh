@@ -22,6 +22,10 @@ mod console;
 mod ui;
 #[path = "../../common/compat.rs"]
 mod compat;
+#[path = "../../common/wifi.rs"]
+mod wifi;
+#[path = "../../common/http_api.rs"]
+mod http_api;
 
 use alloc::vec::Vec;
 
@@ -237,6 +241,15 @@ fn load_or_create_seed(flash: &mut FlashStorage, rng: &mut Rng) -> [u8; 32] {
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default().with_cpu_clock(esp_hal::clock::CpuClock::max()));
     esp_alloc::heap_allocator!(200 * 1024);
+    // Wi-Fi + BLE coexistence needs a lot of heap: add the RAM the 2nd stage
+    // bootloader used (dram2, 0x3FCDC700..0x3FCED710, free once we run).
+    {
+        #[link_section = ".dram2_uninit"]
+        static mut HEAP2: core::mem::MaybeUninit<[u8; 64 * 1024]> = core::mem::MaybeUninit::uninit();
+        unsafe {
+            esp_alloc::HEAP.add_region(esp_alloc::HeapRegion::new(core::ptr::addr_of_mut!(HEAP2) as *mut u8, 64 * 1024, esp_alloc::MemoryCapability::Internal.into()));
+        }
+    }
     esp_println::logger::init_logger_from_env();
 
     let mut rng = Rng::new(peripherals.RNG);
@@ -412,6 +425,22 @@ fn main() -> ! {
     let mut companion = companion::Companion::new(concat!("v", env!("CARGO_PKG_VERSION")));
     companion.mode = settings.mode;
     companion.set_identities(&compat);
+    // Wi-Fi station + HTTP API (docs/COMPANION_EXTENSIONS.md); BLE keeps running (coex).
+    let mut wifi = match wifi::Wifi::new(&wifi_init, peripherals.WIFI, wifi::load_credentials(&mut flash), now_ms()) {
+        Ok(w) => Some(w),
+        Err(e) => {
+            println!("wifi: init failed {:?}", e);
+            None
+        }
+    };
+    if let Some(w) = &wifi {
+        let s = w.status();
+        println!("wifi: {} {}", s.state_name(), s.ssid);
+    }
+    println!("heap: {} B free, {} B used", esp_alloc::HEAP.free(), esp_alloc::HEAP.used());
+    // Companion requests that arrived over HTTP, processed with the BLE ones.
+    let mut http_actions: Vec<companion::CompanionAction> = Vec::new();
+    let mut http_sends: Vec<companion::ForeignSend> = Vec::new();
     let adv_name = alloc::format!("{}{}", meshstar_companion::ADV_NAME_PREFIX, &model.short_id[5..]);
     let ble_rx: core::cell::RefCell<Vec<u8>> = core::cell::RefCell::new(Vec::new());
     'ble: loop {
@@ -787,6 +816,27 @@ fn main() -> ! {
                                 mc_lock = None;
                                 let _ = radio.configure(&home).and_then(|_| radio.start_receive());
                                 home_since = now_ms();
+                            } else if text == "wifi" || text.starts_with("wifi ") {
+                                // `wifi <ssid> <password>` (ssid may be "quoted"), `wifi off`, `wifi`.
+                                let arg = text[4..].trim();
+                                match wifi.as_mut() {
+                                    None => println!("wifi: not available (init failed)"),
+                                    Some(w) => {
+                                        if arg == "off" {
+                                            let _ = w.apply_and_save(&mut flash, "", "");
+                                        } else if !arg.is_empty() {
+                                            let (ssid, pass) = wifi::split_ssid_password(arg);
+                                            if let Err(e) = w.apply_and_save(&mut flash, ssid, pass) {
+                                                println!("wifi: {}", e);
+                                            }
+                                        }
+                                        let s = w.status();
+                                        match s.ip {
+                                            Some(a) => println!("wifi: {} ssid \"{}\" ip {}.{}.{}.{} rssi {} dBm, heap free {} used {}", s.state_name(), s.ssid, a[0], a[1], a[2], a[3], s.rssi, esp_alloc::HEAP.free(), esp_alloc::HEAP.used()),
+                                            None => println!("wifi: {} ssid \"{}\" ip - rssi {} dBm, heap free {} used {}", s.state_name(), s.ssid, s.rssi, esp_alloc::HEAP.free(), esp_alloc::HEAP.used()),
+                                        }
+                                    }
+                                }
                             } else if text == "ui" {
                                 // Dump what the screens show (for tests without eyes on the OLED).
                                 let st = radio.stats();
@@ -906,13 +956,36 @@ fn main() -> ! {
             // Two pages (~6 ms) per iteration keeps the radio polled during redraws.
             let _ = oled.flush_pages(2);
         }
+        // Wi-Fi: link state machine, IP stack and HTTP API (all non-blocking).
+        // HTTP requests go through the companion dispatch; their actions and
+        // foreign sends are handled below together with the BLE ones.
+        if let Some(w) = wifi.as_mut() {
+            w.poll(now);
+            // SET_WIFI from the app (BLE or HTTP): save + (re)connect, no reboot.
+            if let Some((ssid, pass)) = companion.pending_wifi.take() {
+                match w.apply_and_save(&mut flash, &ssid, &pass) {
+                    Ok(()) => println!("wifi: set from app, ssid \"{}\"", ssid),
+                    Err(e) => println!("wifi: {}", e),
+                }
+            }
+            // GET_WIFI reports this snapshot.
+            let s = w.status();
+            companion.wifi = companion::WifiInfo { state: s.state, ssid: alloc::string::String::from(s.ssid.as_str()), ip: s.ip, rssi: s.rssi };
+            let stats = radio.stats();
+            let mut be = http_api::CompanionBackend::new(&mut companion, &mut node, &model, &stats, model.battery_mv, (now - boot_ms) / 1000);
+            w.poll_http(now, &mut be);
+            http_actions.append(&mut be.actions);
+            http_sends.append(&mut be.sends);
+        }
         // Companion link: requests in, frames out (20 bytes per notification:
         // the server truncates to the negotiated MTU and we cannot read it).
         {
             let rx: Vec<u8> = core::mem::take(&mut *ble_rx.borrow_mut());
-            if !rx.is_empty() {
+            if !rx.is_empty() || !http_actions.is_empty() || !http_sends.is_empty() {
                 let stats = radio.stats();
-                let (actions, sends) = companion.feed(&rx, &mut node, &model, &stats, model.battery_mv, (now - boot_ms) / 1000);
+                let (mut actions, mut sends) = companion.feed(&rx, &mut node, &model, &stats, model.battery_mv, (now - boot_ms) / 1000);
+                actions.append(&mut http_actions);
+                sends.append(&mut http_sends);
                 for a in actions {
                     match a {
                         companion::CompanionAction::None => {}

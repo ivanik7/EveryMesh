@@ -270,6 +270,33 @@ impl Companion {
         (CompanionAction::None, None)
     }
 
+    /// Run one request through the same handler as `feed` (the BLE path) and
+    /// return its responses instead of queueing them for BLE. Used by the
+    /// HTTP API (`http_api.rs`). The BLE stream state is left untouched: frames
+    /// already queued for the app stay queued, and the live message push
+    /// cursor is not advanced by an HTTP GET_MESSAGES.
+    pub fn dispatch(&mut self, r: Request, node: &mut Node, model: &UiModel, radio: &RadioStats, battery_mv: Option<u32>, uptime_s: u64) -> (Vec<Response>, CompanionAction, Option<ForeignSend>) {
+        let saved_out = core::mem::take(&mut self.out);
+        let saved_seq = self.last_pushed_seq;
+        let (action, send) = self.handle(r, node, model, radio, battery_mv, uptime_s);
+        let bytes = core::mem::replace(&mut self.out, saved_out);
+        self.last_pushed_seq = saved_seq;
+        // Walk the encoded frames: 0xAA | len:u16le | type | payload.
+        let mut resps = Vec::new();
+        let mut i = 0;
+        while i + 3 <= bytes.len() && bytes[i] == 0xAA {
+            let end = i + 3 + u16::from_le_bytes([bytes[i + 1], bytes[i + 2]]) as usize;
+            if end > bytes.len() {
+                break;
+            }
+            if let Ok(r) = Response::decode(&bytes[i + 3..end]) {
+                resps.push(r);
+            }
+            i = end;
+        }
+        (resps, action, send)
+    }
+
     fn foreign_handle(&mut self) -> u32 {
         self.next_foreign_handle = self.next_foreign_handle.wrapping_add(1);
         self.next_foreign_handle

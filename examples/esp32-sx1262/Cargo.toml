@@ -15,7 +15,11 @@ esp-backtrace = { version = "0.15", features = ["esp32s3", "panic-handler", "exc
 esp-println = { version = "0.13", features = ["esp32s3", "log"] }
 esp-alloc = "0.6"
 esp-storage = { version = "0.4", features = ["esp32s3"] }
-esp-wifi = { version = "0.12", features = ["esp32s3", "ble", "esp-alloc"] }
+# Wi-Fi station + BLE companion side by side (coex), smoltcp for the HTTP API.
+esp-wifi = { version = "0.12", features = ["esp32s3", "ble", "wifi", "coex", "esp-alloc", "smoltcp", "utils"] }
+# Same crate esp-wifi links (raw IDF calls such as esp_wifi_sta_get_ap_info for the RSSI).
+esp-wifi-sys = "0.7"
+smoltcp = { version = "0.12", default-features = false, features = ["alloc", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-dhcpv4"] }
 bleps = { git = "https://github.com/bjoernQ/bleps", package = "bleps", rev = "a5148d8ae679e021b78f53fd33afb8bb35d0b62e", features = ["macros"] }
 embedded-storage = "0.3"
 embedded-hal = "1.0"
