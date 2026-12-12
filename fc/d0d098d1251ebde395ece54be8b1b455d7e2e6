@@ -1,0 +1,115 @@
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_86a29ea92287df 52-53,55-57,62-66,211,215,449-467,542-549,633-679
+app/lib/ui/thread_page.dart
+  s_ad24b51d8cefa8::t_f16fb43575fdff 32
+app/lib/ui/settings_page.dart
+  s_ad24b51d8cefa8::t_f16fb43575fdff 21,57-58
+app/lib/protocol/share_links.dart
+  s_ad24b51d8cefa8::t_b759b815059966 282
+  s_ad24b51d8cefa8::t_e9f197dcce3693 1-281,283-294
+app/lib/ui/contacts_page.dart
+  s_ad24b51d8cefa8::t_974645e40df57a 1-226
+app/lib/ui/wifi_page.dart
+  s_ad24b51d8cefa8::t_049c9d88d501a4 1-120,122-159
+  s_ad24b51d8cefa8::t_7ea0724283aebb 121
+app/test/companion_mgn_test.dart
+  s_ad24b51d8cefa8::t_d45003ebd2f108 1-62
+app/lib/ui/chats_page.dart
+  s_ad24b51d8cefa8::t_47474bc5258308 6-7,20,60-62,69-71
+app/test/share_links_test.dart
+  s_ad24b51d8cefa8::t_d45003ebd2f108 1-102
+app/lib/ui/device_page.dart
+  s_ad24b51d8cefa8::t_47474bc5258308 7-8,10,36,68-70
+app/android/app/src/main/AndroidManifest.xml
+  s_ad24b51d8cefa8::t_7ea0724283aebb 11-12,44-50
+app/lib/state/store.dart
+  s_ad24b51d8cefa8::t_f16fb43575fdff 482
+  s_ad24b51d8cefa8::t_3b4f4f24394492 14,74-79,103-104,110,118-121,139-145,373-376,539-595
+app/lib/ui/qr_page.dart
+  s_ad24b51d8cefa8::t_736ec97020357f 94-99,101-104
+  s_ad24b51d8cefa8::t_128c8b3b2c8339 1-93,105-119
+  s_ad24b51d8cefa8::t_b5bfa1e969868c 100
+app/lib/ui/networks_page.dart
+  s_ad24b51d8cefa8::t_f16fb43575fdff 14-15,19-20,32,38,45,59
+app/lib/ui/nodes_page.dart
+  s_ad24b51d8cefa8::t_47474bc5258308 17
+app/pubspec.lock
+  s_ad24b51d8cefa8::t_b0b3652e077550 84-91,140-147,459-474,643-658,667-682,824-887,920-927,961-962
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "fcd0d098d1251ebde395ece54be8b1b455d7e2e6",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 142,
+          "output_tokens": 97038,
+          "cache_read_tokens": 9610498,
+          "cache_write_5m_tokens": 130227,
+          "cache_write_1h_tokens": 21314,
+          "assistant_messages": 66,
+          "turns": 0,
+          "ai_wall_ms": 372039,
+          "first_ts": "2026-12-12T11:13:35.551Z",
+          "last_ts": "2026-12-12T11:19:27.553Z",
+          "session_total_output_tokens": 434749
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 27,
+          "result_chars": 46003,
+          "result_input_tokens": 58,
+          "result_cache_write_5m_tokens": 55757,
+          "result_cache_write_1h_tokens": 1776,
+          "call_output_tokens": 25057
+        },
+        {
+          "tool": "SendMessage",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 433,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1760,
+          "call_output_tokens": 1604
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 3880
+        },
+        {
+          "tool": "Write",
+          "model": "claude-opus-5-5",
+          "calls": 4,
+          "result_chars": 914,
+          "result_input_tokens": 8,
+          "result_cache_write_5m_tokens": 14486,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 14036
+        }
+      ],
+      "accepted_lines": 1169,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
