@@ -1,0 +1,48 @@
+MeshStar side
+metric                                   value
+----------------------------------------------
+nodes                                       30
+avg radio degree                           5.4
+messages sent                               49
+delivery ratio                          36.7 %
+ack ratio                               28.6 %
+stored at anchor                             0
+latency mean / p95 (ms)         19959 / 103160
+avg hops                                  1.94
+tx packets                                2860
+tx per delivery                           50.2
+relays / suppressed                  862 / 944
+duplicates rx                             5081
+retransmissions                             75
+control overhead                        67.7 %
+route requests                              36
+route convergence mean               104741 ms
+collisions                               12402
+channel utilisation                    49.47 %
+airtime per node                        29.7 s
+energy mean (mAh)                         5.28
+energy leaf / anchor               0.72 / 6.45
+
+Interop
+{
+  "foreign_messages_sent": 51,
+  "foreign_relays": 1168,
+  "bridged_in_delivered": 30,
+  "bridged_in_reach": 0.62111115,
+  "bridged_in_latency_mean_ms": 1458.0,
+  "native_broadcasts_sent": 24,
+  "bridged_out_delivered": 5,
+  "bridged_out_reach": 0.29,
+  "gateway_frames_in": 846,
+  "gateway_frames_out": 730,
+  "gateway_airtime_out_ms": 583430,
+  "gateway_duplicates": 268,
+  "gateway_loops_prevented": 0,
+  "gateway_rate_limited": 498,
+  "gateway_policy_denied": 0,
+  "gateway_unsupported": 0,
+  "gateway_degraded": 3,
+  "missed_by_schedule": 0,
+  "foreign_collisions": 6834,
+  "translation_airtime_native_ms": 76822
+}

@@ -1,0 +1,4 @@
+ nodes strategy            deliv%      ack%   lat p50    tx/deliv     ctrl%     util%       dup     hops
+  1000 zrp                  61.8%     58.2%   12160 ms        12.7     98.2%    661.6%     26077     1.50
+  1000 flood-protected      39.6%     34.0%   49160 ms        44.8     97.2%    867.8%     33105     1.95
+  1000 flood                69.8%     56.6%   38080 ms       322.1     84.0%   2025.1%     96847     3.54

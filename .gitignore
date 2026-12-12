@@ -1,0 +1,5 @@
+target/
+build/
+.dart_tool/
+app/android/.gradle/
+*.apk

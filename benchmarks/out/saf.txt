@@ -1,0 +1,24 @@
+metric                                   value
+----------------------------------------------
+nodes                                       30
+avg radio degree                           5.4
+messages sent                               66
+delivery ratio                          18.2 %
+ack ratio                                9.1 %
+stored at anchor                            10
+latency mean / p95 (ms)        183513 / 907420
+avg hops                                  1.00
+tx packets                                2413
+tx per delivery                           20.2
+relays / suppressed                  257 / 220
+duplicates rx                             2667
+retransmissions                            118
+control overhead                        80.1 %
+route requests                              69
+route convergence mean                 8036 ms
+collisions                                7177
+channel utilisation                    36.59 %
+airtime per node                        29.3 s
+energy mean (mAh)                         5.35
+energy leaf / anchor               0.98 / 8.32
+

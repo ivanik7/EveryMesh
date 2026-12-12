@@ -1,0 +1,26 @@
+100 nodes, 2 seed(s), 2 msg/min, 1800 s
+
+metric                                     zrp   flood-protected
+----------------------------------------------------------------
+nodes                                      100               100
+avg radio degree                           7.9               7.9
+messages sent                               42                44
+delivery ratio                          61.2 %            29.6 %
+ack ratio                               60.0 %            21.6 %
+stored at anchor                             0                 0
+latency mean / p95 (ms)         30063 / 107965    33363 / 111070
+avg hops                                  1.51              1.78
+tx packets                                4303              4299
+tx per delivery                           11.4              29.0
+relays / suppressed                  571 / 284       1932 / 4065
+duplicates rx                             6540              4644
+retransmissions                             37                53
+control overhead                        93.1 %            91.8 %
+route requests                              19                 0
+route convergence mean                31917 ms              0 ms
+collisions                               17736             25094
+channel utilisation                    79.85 %           83.72 %
+airtime per node                        14.4 s            15.1 s
+energy mean (mAh)                         4.35              4.34
+energy leaf / anchor               0.70 / 5.32       0.50 / 5.22
+
