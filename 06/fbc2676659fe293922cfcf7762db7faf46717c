@@ -1,0 +1,95 @@
+examples/esp32-sx1262/Cargo.toml
+  s_ad24b51d8cefa8::t_c981c6eac02ec2 31
+examples/common/companion.rs
+  s_ad24b51d8cefa8::t_814e5dd4b9a7de 89
+examples/common/compat.rs
+  s_ad24b51d8cefa8::t_3c0259cd782e2c 73-76,114-115,308-331,413-474,566-579
+  s_ad24b51d8cefa8::t_c981c6eac02ec2 48,97-106,479
+app/lib/protocol/companion.dart
+  s_ad24b51d8cefa8::t_625de5b3336624 526-529,618-620
+crates/meshstar-companion/src/lib.rs
+  s_ad24b51d8cefa8::t_814e5dd4b9a7de 340-342,878,971-973,1123
+examples/common/http_api.rs
+  s_ad24b51d8cefa8::t_352acdff4b2301 40,92,384-388
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_cc01996ac18d5d 181-219,531-538,844-850,1307-1316
+app/lib/ui/qr_page.dart
+  s_ad24b51d8cefa8::t_625de5b3336624 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "06fbc2676659fe293922cfcf7762db7faf46717c",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 258,
+          "output_tokens": 57621,
+          "cache_read_tokens": 30113679,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 106095,
+          "assistant_messages": 88,
+          "turns": 24,
+          "ai_wall_ms": 232109,
+          "first_ts": "2026-12-12T12:51:33.487Z",
+          "last_ts": "2026-12-12T13:05:20.154Z",
+          "session_total_output_tokens": 1022340
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 25,
+          "result_chars": 29140,
+          "result_input_tokens": 52,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 36443,
+          "call_output_tokens": 20306
+        },
+        {
+          "tool": "Monitor",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 604,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 742,
+          "call_output_tokens": 536
+        },
+        {
+          "tool": "TaskStop",
+          "model": "claude-opus-5-5",
+          "calls": 3,
+          "result_chars": 1689,
+          "result_input_tokens": 10,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1671,
+          "call_output_tokens": 1708
+        },
+        {
+          "tool": "ToolSearch",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 0,
+          "result_input_tokens": 4,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 519,
+          "call_output_tokens": 200
+        }
+      ],
+      "accepted_lines": 207,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
