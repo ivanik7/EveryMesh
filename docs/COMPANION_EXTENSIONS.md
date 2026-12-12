@@ -125,3 +125,14 @@ The position itself comes from the phone via the existing SET_POSITION (0x10, la
 already sends every 5 min while "share my position" is on. Node: Meshtastic POSITION_APP broadcast every interval
 (coordinates truncated to precision like stock, precision_bits field set) + answers POSITION_APP requests to us; MeshCore
 adverts carry lat/lon when share is on (and an advert goes out soon after the first position / when share is enabled).
+
+## MeshCore second identity: repeater (round 6)
+
+RadioConfig trailing fields after mc_role (optional on decode): `mc_repeater:u8` (0/1), `mc_repeater_name:str`,
+`has_id:u8`, `id:u8` (wanted first public-key byte = path hash; has_id 0 = derived), `mc_repeater_public_key:bytes`
+(node-computed, 32 bytes when enabled, empty otherwise; ignored on SET). Rust: MeshCoreRadio.repeater, repeater_name,
+repeater_id: Option<u8>, repeater_public_key.
+Node: when enabled, a second MeshCore identity (key from the seed, searched so its first byte == id when given and
+!= the client's first byte) is advertised as ADV_TYPE_REPEATER with repeater_name; relaying (flood path append, direct
+next-hop match, TRACE) uses the repeater hash. DMs/ACKs/chat stay on the client identity. Relaying on/off is still the
+REPEAT MeshCore flag. Validation: name 1..31 bytes when enabled; id must differ from the client's hash.
