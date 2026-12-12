@@ -5,6 +5,7 @@ import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
 import 'thread_page.dart';
+import 'trace_ui.dart';
 import 'widgets.dart';
 
 class NodesPage extends StatelessWidget {
@@ -50,6 +51,7 @@ class NodeTile extends StatelessWidget {
         SecurityChip(n.security, dense: true),
       ]),
       onTap: () => showModalBottomSheet(context: context, showDragHandle: true, isScrollControlled: true, useSafeArea: true, builder: (_) => NodeSheet(n)),
+      onLongPress: canTraceForeign(n.id) ? () => startTrace(context, n.id, n.name.isNotEmpty ? n.name : n.id.short) : null,
     );
   }
 }
@@ -120,6 +122,23 @@ class NodeSheet extends StatelessWidget {
                 style: TextStyle(color: trace.reached ? kStar : Colors.orangeAccent),
               ),
             ),
+        ],
+        if (canTraceForeign(n.id)) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  final ctx = nav.context;
+                  nav.pop();
+                  startTrace(ctx, n.id, n.name.isNotEmpty ? n.name : n.id.short);
+                },
+                icon: const Icon(Icons.route_outlined),
+                label: Text(l.traceRoute),
+              ),
+            ),
+          ]),
         ],
         if (n.proto != p.Proto.meshStar)
           Padding(

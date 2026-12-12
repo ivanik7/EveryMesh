@@ -718,6 +718,102 @@
   "hidePassword": "Hide password",
   "saveConnect": "Save & connect",
   "turnOff": "Turn off",
+  "repeaterSection": "Repeater",
+  "repeaterHint": "Relaying other nodes' packets. Saved on the node.",
+  "repeatMeshtastic": "Meshtastic relaying",
+  "repeatMeshCore": "MeshCore relaying",
+  "repeatMcTxDelay": "txdelay (flood): {value}",
+  "@repeatMcTxDelay": {
+    "description": "MeshCore setting name txdelay, kept as in the stock repeater CLI",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "repeatMcTxDelayHint": "Random wait before relaying a flood packet, in units of its airtime. Stock: 0.5.",
+  "repeatMcDirectTxDelay": "direct.txdelay: {value}",
+  "@repeatMcDirectTxDelay": {
+    "description": "MeshCore setting name direct.txdelay, kept as in the stock repeater CLI",
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "repeatMcDirectTxDelayHint": "The same for packets with a known route. Stock: 0.2.",
+  "repeatDelayNote": "Larger values reduce collisions in dense meshes but slow delivery down.",
+  "repeatMtDelay": "Meshtastic delay: ×{value}",
+  "@repeatMtDelay": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "repeatMtDelayHint": "Multiplier of the stock Meshtastic contention window before relaying (1.0 = as stock Meshtastic).",
+  "repeatStats": "Relayed {sent} · dropped {dropped} · airtime {airtime}‰",
+  "@repeatStats": {
+    "placeholders": {
+      "sent": {
+        "type": "String"
+      },
+      "dropped": {
+        "type": "String"
+      },
+      "airtime": {
+        "type": "String"
+      }
+    }
+  },
+  "repeatLoading": "Loading repeater settings…",
+  "repeatDefaults": "Stock values",
+  "repeatSave": "Save repeater settings",
+  "repeatSaved": "Repeater settings saved",
+  "traceTitle": "Trace to {name}",
+  "@traceTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tracePathLabel": "Route (hex hashes, comma-separated)",
+  "tracePathHint": "MeshCore repeater hashes of the whole round trip, as in the stock trace command: there, the node, and back.",
+  "tracePathFromVia": "Prefilled from the repeaters of its last message ({via}).",
+  "@tracePathFromVia": {
+    "placeholders": {
+      "via": {
+        "type": "String"
+      }
+    }
+  },
+  "tracePathDirect": "No repeaters known: traced as a direct neighbour.",
+  "tracePathInvalid": "Enter 1-byte hex hashes separated by commas, e.g. a1,7e,a1",
+  "traceStart": "Trace",
+  "traceWaiting": "Waiting for the answer (up to 30 s)…",
+  "traceNoReply": "No answer",
+  "traceNoReplyHint": "The trace did not come back within 30 s: the node or a repeater on the route is out of reach.",
+  "traceTowards": "There",
+  "traceBack": "Back",
+  "traceNoRelays": "direct, no relays",
+  "traceSnr": "SNR {db} dB",
+  "@traceSnr": {
+    "placeholders": {
+      "db": {
+        "type": "String"
+      }
+    }
+  },
+  "traceRtt": "Round trip: {ms} ms",
+  "@traceRtt": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "traceNeedsLink": "Connect to the node to trace.",
   "notifChannelName": "Messages",
   "notifChannelDesc": "Incoming mesh messages",
   "logPositionDenied": "position: permission denied",
