@@ -45,7 +45,7 @@ fn parse_hex4(s: &str) -> Option<[u8; 4]> {
 }
 
 /// Remembered peer public keys (MeshCore adverts), for direct messages.
-const MAX_PEER_KEYS: usize = 32;
+const MAX_PEER_KEYS: usize = 64;
 
 pub struct Compat {
     pub mode: Option<ProtocolId>,
@@ -68,6 +68,8 @@ pub struct Compat {
     pub relays_queued: u32,
     pub acks_queued: u32,
     pub duplicates: u32,
+    /// Peer keys changed since the last flash save.
+    pub peers_dirty: bool,
 }
 
 /// Meshtastic NodeInfo: first 30 s after boot, then every 3 h (the
@@ -95,6 +97,7 @@ impl Compat {
             _ => [0; 32],
         };
         Self {
+            peers_dirty: false,
             mode: None,
             detector: Detector::with_all(None, None),
             ctx,
@@ -340,15 +343,34 @@ impl Compat {
             return;
         }
         let IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(k)) = &m.source else { return };
-        if *k == self.meshcore_public_key() {
-            return;
+        let k = *k;
+        self.add_meshcore_peer(&k);
+    }
+
+    /// Remember a MeshCore peer key (advert, app contact, flash). Returns
+    /// true when it was new; most recent keys are kept (LRU, MAX_PEER_KEYS).
+    pub fn add_meshcore_peer(&mut self, k: &[u8; 32]) -> bool {
+        if *k == self.meshcore_public_key() || meshstar_protocols::meshcore::identity::verifying_key(k).is_err() {
+            return false;
         }
-        let id = m.source.clone();
+        let id = IdentityRef::MeshCore(meshstar_protocols::model::MeshCoreId::PublicKey(*k));
+        let before = self.ctx.peer_keys.len();
+        let was_last = self.ctx.peer_keys.last().is_some_and(|(i, _)| *i == id);
         self.ctx.peer_keys.retain(|(i, _)| *i != id);
+        let new = self.ctx.peer_keys.len() == before;
         if self.ctx.peer_keys.len() >= MAX_PEER_KEYS {
             self.ctx.peer_keys.remove(0);
         }
         self.ctx.peer_keys.push((id, k.to_vec()));
+        if new || !was_last {
+            self.peers_dirty = true;
+        }
+        new
+    }
+
+    /// Known MeshCore peer keys, oldest first (for persisting).
+    pub fn meshcore_peers(&self) -> Vec<[u8; 32]> {
+        self.ctx.peer_keys.iter().filter_map(|(_, k)| <[u8; 32]>::try_from(k.as_slice()).ok()).collect()
     }
 
     /// Encode a public-channel text for `mode`.

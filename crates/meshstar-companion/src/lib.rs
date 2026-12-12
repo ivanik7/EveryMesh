@@ -296,6 +296,10 @@ pub enum Request {
     SetWifi { ssid: String, password: String },
     /// Wi-Fi station state; answered by `Wifi`.
     GetWifi,
+    /// A MeshCore contact's 32-byte public key (from a QR code / contact
+    /// list), so the node can decrypt and ACK its direct messages and send
+    /// to it. Persisted on the node. Answered by `End`.
+    AddPeer { public_key: Vec<u8> },
 }
 
 /// Node -> app.
@@ -369,6 +373,7 @@ pub mod req {
     pub const GET_IDENTITIES: u8 = 0x14;
     pub const SET_WIFI: u8 = 0x15;
     pub const GET_WIFI: u8 = 0x16;
+    pub const ADD_PEER: u8 = 0x17;
 }
 
 pub mod resp {
@@ -645,6 +650,11 @@ impl Request {
                 w.finish()
             }
             Self::GetWifi => W::new(req::GET_WIFI).finish(),
+            Self::AddPeer { public_key } => {
+                let mut w = W::new(req::ADD_PEER);
+                w.bytes(public_key);
+                w.finish()
+            }
         }
     }
 
@@ -680,6 +690,7 @@ impl Request {
             req::GET_IDENTITIES => Self::GetIdentities,
             req::SET_WIFI => Self::SetWifi { ssid: r.str()?, password: r.str()? },
             req::GET_WIFI => Self::GetWifi,
+            req::ADD_PEER => Self::AddPeer { public_key: r.bytes()?.to_vec() },
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -1084,6 +1095,7 @@ mod tests {
         roundtrip_req(Request::SetWifi { ssid: "Дом 2.4".into(), password: "secret pass".into() });
         roundtrip_req(Request::SetWifi { ssid: String::new(), password: String::new() });
         roundtrip_req(Request::GetWifi);
+        roundtrip_req(Request::AddPeer { public_key: vec![0x42; 32] });
         roundtrip_req(Request::SetSettings(Settings { name: "Relay".into(), role: 2, profile: 1, tx_power_dbm: 20, mode: Mode::Scan, beacon_interval_s: 120 }));
     }
 

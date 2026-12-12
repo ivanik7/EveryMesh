@@ -141,6 +141,43 @@ fn save_repeat(flash: &mut FlashStorage, mt: bool, mc: bool) {
     }
 }
 
+/// MeshCore peer keys (adverts heard + app contacts), so direct messages
+/// still decrypt after a reboot. Own sector (the seed sector is full of
+/// small records): "MSK1" | count:u8 | count x 32-byte keys (oldest first).
+const PEERS_ADDR: u32 = 0x7F_E000;
+const PEERS_MAGIC: &[u8; 4] = b"MSK1";
+const PEERS_SAVE_MIN_INTERVAL_MS: u64 = 60_000;
+
+fn load_peers(flash: &mut FlashStorage) -> Vec<[u8; 32]> {
+    let mut head = [0u8; 5];
+    let mut out = Vec::new();
+    if flash.read(PEERS_ADDR, &mut head).is_ok() && &head[..4] == PEERS_MAGIC {
+        let n = (head[4] as usize).min(64);
+        let mut buf = alloc::vec![0u8; n * 32];
+        if flash.read(PEERS_ADDR + 5, &mut buf).is_ok() {
+            for c in buf.chunks_exact(32) {
+                let mut k = [0u8; 32];
+                k.copy_from_slice(c);
+                out.push(k);
+            }
+        }
+    }
+    out
+}
+
+fn save_peers(flash: &mut FlashStorage, keys: &[[u8; 32]]) {
+    let n = keys.len().min(64);
+    let mut buf = alloc::vec![0u8; 5 + n * 32];
+    buf[..4].copy_from_slice(PEERS_MAGIC);
+    buf[4] = n as u8;
+    for (i, k) in keys[keys.len() - n..].iter().enumerate() {
+        buf[5 + i * 32..5 + (i + 1) * 32].copy_from_slice(k);
+    }
+    if let Err(e) = flash.write(PEERS_ADDR, &buf) {
+        log::warn!("peer keys save failed {:?}", e);
+    }
+}
+
 /// Screen auto-off timeout (own record, settings has no spare byte):
 /// "MSD1" | seconds:u16le (0 = never). Missing record = `SCREEN_TIMEOUT_DEFAULT_S`.
 const SCREEN_ADDR: u32 = SEED_ADDR + 0x380;
@@ -446,6 +483,13 @@ fn main() -> ! {
     let mut announce_now = false;
     // Repeater: per-network flags (persisted), one transmit queue shared by
     // relays, ACKs, announcements and our texts, and the duty budget.
+    let peers = load_peers(&mut flash);
+    for k in peers.iter() {
+        compat.add_meshcore_peer(k);
+    }
+    compat.peers_dirty = false;
+    println!("MeshCore: {} peer keys loaded", peers.len());
+    let mut last_peers_save = 0u64;
     let (rep_mt, rep_mc) = load_repeat(&mut flash);
     compat.set_repeat(meshstar_protocols::model::ProtocolId::Meshtastic, rep_mt);
     compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, rep_mc);
@@ -557,7 +601,29 @@ fn main() -> ! {
                         if m.content_type == meshstar_protocols::model::ContentType::Text {
                             led_until = now + 400;
                         }
-                        model.observe_foreign(&m, meta.rssi_dbm, now);
+                        // Direct message: ours (shown as a DM thread) or someone
+                        // else's that we only relay (decodable with the channel
+                        // key on Meshtastic, but not for our chat).
+                        let to_us = match &m.destination {
+                            meshstar_protocols::model::IdentityRef::Broadcast(_) => None,
+                            meshstar_protocols::model::IdentityRef::Meshtastic(n) => Some(*n == compat.meshtastic_num()),
+                            // A MeshCore TXT_MSG only decrypts with our key.
+                            meshstar_protocols::model::IdentityRef::MeshCore(_) => Some(true),
+                            _ => None,
+                        };
+                        // A MeshCore DM to us that we cannot decrypt (sender's key
+                        // unknown): show a notice instead of dropping it silently.
+                        if m.protocol == meshstar_protocols::model::ProtocolId::MeshCore
+                            && m.content_type == meshstar_protocols::model::ContentType::Opaque
+                            && m.meta(meshstar_protocols::meshcore::meta::OPAQUE_REASON) == Some("no matching peer key")
+                        {
+                            println!("[MeshCore] DM to us from {} not decrypted: sender key unknown", m.source);
+                            let mut n = m.clone();
+                            n.content_type = meshstar_protocols::model::ContentType::Text;
+                            n.payload = alloc::string::String::from("[зашифрованное ЛС: нет ключа отправителя. Добавьте его контакт по QR или дождитесь его анонса]").into_bytes();
+                            model.observe_foreign(&n, meta.rssi_dbm, now, Some(true));
+                        }
+                        model.observe_foreign(&m, meta.rssi_dbm, now, to_us);
                     }
                 }
             }
@@ -719,6 +785,14 @@ fn main() -> ! {
                     companion.on_event(&ev);
                 }
             }
+        }
+        // Persist learned MeshCore peer keys (rate-limited: flash wear).
+        if compat.peers_dirty && now.saturating_sub(last_peers_save) >= PEERS_SAVE_MIN_INTERVAL_MS {
+            compat.peers_dirty = false;
+            last_peers_save = now;
+            let keys = compat.meshcore_peers();
+            save_peers(&mut flash, &keys);
+            println!("MeshCore: {} peer keys saved", keys.len());
         }
         // Announcements (Meshtastic NodeInfo, MeshCore advert) for the
         // networks we are on, never in the middle of a reception.
@@ -1146,6 +1220,11 @@ fn main() -> ! {
                         // MeshStar is off the air: position and profile photo
                         // are accepted but not broadcast.
                         companion::CompanionAction::SetPosition(lat, lon) => println!("[position] {} {} (not broadcast)", lat, lon),
+                        companion::CompanionAction::AddPeer(k) => {
+                            if compat.add_meshcore_peer(&k) {
+                                println!("[MeshCore] contact key {:02x}{:02x}{:02x}{:02x}.. added", k[0], k[1], k[2], k[3]);
+                            }
+                        }
                         companion::CompanionAction::SetSettings(st) => {
                             println!("settings: {:?} (saving, rebooting)", st);
                             save_settings(&mut flash, &st);

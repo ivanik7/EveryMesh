@@ -696,7 +696,9 @@ impl UiModel {
     }
 
     /// A frame decoded by the compatibility layer.
-    pub fn observe_foreign(&mut self, m: &UnifiedMessage, rssi: i16, now: u64) {
+    /// `to_us`: `None` for a broadcast / channel frame, `Some(true)` for a
+    /// direct message to us, `Some(false)` for someone else's direct message.
+    pub fn observe_foreign(&mut self, m: &UnifiedMessage, rssi: i16, now: u64, to_us: Option<bool>) {
         let proto = Proto::from_id(m.protocol);
         let name: Name = m.meta("long_name").or(m.meta("name")).or(m.meta("sender_name")).map(|s| fit(s, 16)).unwrap_or_else(|| Self::short_ref(&m.source));
         // A copy of our own channel text relayed by a foreign repeater.
@@ -751,7 +753,10 @@ impl UiModel {
         } else {
             let _ = self.nets.push(UiNet { proto, name: chan.clone(), nodes, rssi, frames: 1, last_seen: now });
         }
-        if m.content_type == ContentType::Text {
+        if m.content_type == ContentType::Text && to_us != Some(false) {
+            // Direct messages to us go to a per-sender thread ("direct"), not
+            // to the channel whose key happened to encrypt them.
+            let chan: Name = if to_us == Some(true) { fit("direct", 12) } else { chan };
             if let Some(t) = m.text_payload() {
                 let via: Name = fit(&m.hops.path.iter().map(|h| h.trim_start_matches("0x")).collect::<alloc::vec::Vec<_>>().join(","), 16);
                 let via = if via.is_empty() { fit(m.hops.relayed_by.as_deref().unwrap_or("").trim_start_matches("0x"), 16) } else { via };
