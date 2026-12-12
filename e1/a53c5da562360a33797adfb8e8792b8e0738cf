@@ -1,0 +1,70 @@
+.github/workflows/build.yml
+  s_ad24b51d8cefa8::t_12bfef00f2809f 41-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "e1a53c5da562360a33797adfb8e8792b8e0738cf",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 30,
+          "output_tokens": 12725,
+          "cache_read_tokens": 4529237,
+          "cache_write_5m_tokens": 14175,
+          "cache_write_1h_tokens": 14063,
+          "assistant_messages": 13,
+          "turns": 0,
+          "ai_wall_ms": 68684,
+          "first_ts": "2026-12-12T22:28:58.302Z",
+          "last_ts": "2026-12-12T22:29:14.112Z",
+          "session_total_output_tokens": 4220368
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 5,
+          "result_chars": 6177,
+          "result_input_tokens": 10,
+          "result_cache_write_5m_tokens": 7203,
+          "result_cache_write_1h_tokens": 1011,
+          "call_output_tokens": 4462
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 0,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1680,
+          "call_output_tokens": 113
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 2857
+        }
+      ],
+      "accepted_lines": 2,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
