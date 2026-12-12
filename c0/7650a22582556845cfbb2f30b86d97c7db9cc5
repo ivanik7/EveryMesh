@@ -1,0 +1,70 @@
+examples/common/wifi.rs
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 6
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 281,830
+app/lib/state/store.dart
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 673
+app/test/radio_pages_test.dart
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 336,349
+crates/meshstar-companion/src/lib.rs
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 1453
+app/test/l10n_test.dart
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 108,191,193
+app/test/share_links_test.dart
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 29,31,76,80
+app/test/companion_radio_test.dart
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 21,24,35-36,40-43,45,47,49-50,77,84,87,232
+examples/common/http_api.rs
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 1,348
+crates/meshstar-protocols/src/meshcore/mod.rs
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 948
+docs/COMPANION_EXTENSIONS.md
+  s_ad24b51d8cefa8::t_64f92512ae6cd7 1-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "c07650a22582556845cfbb2f30b86d97c7db9cc5",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 40,
+          "output_tokens": 15971,
+          "cache_read_tokens": 2044813,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 41691,
+          "assistant_messages": 17,
+          "turns": 2,
+          "ai_wall_ms": 76184,
+          "first_ts": "2026-12-12T19:08:47.436Z",
+          "last_ts": "2026-12-12T19:14:42.674Z",
+          "session_total_output_tokens": 2837163
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 7,
+          "result_chars": 24541,
+          "result_input_tokens": 14,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 18971,
+          "call_output_tokens": 5954
+        }
+      ],
+      "accepted_lines": 34,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
