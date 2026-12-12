@@ -1,0 +1,62 @@
+crates/meshstar-radio-sx126x/src/lib.rs
+  s_ad24b51d8cefa8::t_1c431aff549a95 335-340
+examples/esp32-sx1262/src/main.rs
+  s_ad24b51d8cefa8::t_1c431aff549a95 636-639,1396-1397,1620-1668
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "c0d5bc65ac7a245589e78d8271877d69517042f5",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 60,
+          "output_tokens": 28545,
+          "cache_read_tokens": 17088924,
+          "cache_write_5m_tokens": 9791,
+          "cache_write_1h_tokens": 32939,
+          "assistant_messages": 25,
+          "turns": 1,
+          "ai_wall_ms": 120401,
+          "first_ts": "2026-12-12T18:13:58.479Z",
+          "last_ts": "2026-12-12T18:17:59.325Z",
+          "session_total_output_tokens": 2500596
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 10,
+          "result_chars": 14078,
+          "result_input_tokens": 20,
+          "result_cache_write_5m_tokens": 4793,
+          "result_cache_write_1h_tokens": 11868,
+          "call_output_tokens": 9632
+        },
+        {
+          "tool": "SubagentHandback",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 61,
+          "result_input_tokens": 0,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 0,
+          "call_output_tokens": 2552
+        }
+      ],
+      "accepted_lines": 61,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
