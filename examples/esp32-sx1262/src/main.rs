@@ -1345,8 +1345,12 @@ fn main() -> ! {
                 let mut r = [0u8; 32];
                 lbt_rng.fill_bytes(&mut r);
                 let frames = if force { compat.announce(*pid, now, r) } else { compat.periodic(*pid, now, r) };
-                for f in frames {
-                    txq.push(TxItem { proto: *pid, frame: f, due: now, relay: false, key: None, handle: None, what: "announce" });
+                // MeshCore: [client advert, repeater advert]. The repeater one
+                // goes 4..8 s later, clear of the relays of the first.
+                for (k, f) in frames.into_iter().enumerate() {
+                    let due = if k == 0 { now } else { now + 4_000 + (r[0] as u64 % 16) * 250 };
+                    let what = if k == 0 { "announce" } else { "announce repeater" };
+                    txq.push(TxItem { proto: *pid, frame: f, due, relay: false, key: None, handle: None, what });
                 }
             }
         }
@@ -1990,7 +1994,13 @@ fn main() -> ! {
                         companion::CompanionAction::SetRadio(c) => {
                             // Persist, apply, retune and recompute the scan timings; no reboot.
                             save_radio(&mut flash, &c);
+                            let rpt_before = { let m = compat.radio().meshcore; m.repeater.then_some((m.repeater_name, m.repeater_public_key)) };
                             compat.apply_radio(c);
+                            let rpt_after = { let m = compat.radio().meshcore; m.repeater.then_some((m.repeater_name, m.repeater_public_key)) };
+                            // Repeater identity switched on or renamed: advertise it now.
+                            if rpt_after.is_some() && rpt_after != rpt_before {
+                                announce_now = true;
+                            }
                             mt_profile = compat.profile(meshstar_protocols::model::ProtocolId::Meshtastic);
                             mc_profile = compat.profile(meshstar_protocols::model::ProtocolId::MeshCore);
                             (mc_head_ms, mc_header_by, mc_frame_max) = mc_lock_timings(&mc_profile);
