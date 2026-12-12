@@ -677,14 +677,22 @@ fn main() -> ! {
     model.last_activity = boot_ms;
     let mut msg_wake_until: Option<u64> = None;
     let mut seen_total_msgs = 0u32;
-    // Battery: VBAT/4.9 on GPIO1 while ADC_CTRL (GPIO37) is low. The 390k
-    // divider is a high impedance source for the ADC, so the reading is a
-    // rough one (calibration against a real battery is still pending).
-    let mut adc_ctrl = Output::new(peripherals.GPIO37, Level::High);
+    // Battery, as Meshtastic does it on the Heltec V3 (Power.cpp,
+    // variants/heltec_v3): VBAT through a divider on GPIO1, enabled by
+    // ADC_CTRL (GPIO37). The enable level differs between board revisions
+    // (V3.0 active low, V3.1/3.2 active high): read the idle level with the
+    // pin floating and drive the opposite; float it again afterwards.
+    // ADC1 at 2.5 dB with eFuse curve calibration (mV), 15 samples averaged,
+    // x4.9 x1.045, every 5 s, smoothed by half.
+    let mut adc_ctrl = esp_hal::gpio::Flex::new(peripherals.GPIO37);
+    adc_ctrl.set_as_input(Pull::None);
+    delay.delay_millis(2);
+    let adc_ctrl_enable = if adc_ctrl.is_high() { Level::Low } else { Level::High };
     let mut adc_cfg = esp_hal::analog::adc::AdcConfig::new();
-    let mut vbat_pin = adc_cfg.enable_pin(peripherals.GPIO1, esp_hal::analog::adc::Attenuation::_2p5dB);
+    let mut vbat_pin = adc_cfg.enable_pin_with_cal::<_, esp_hal::analog::adc::AdcCalCurve<esp_hal::peripherals::ADC1>>(peripherals.GPIO1, esp_hal::analog::adc::Attenuation::_2p5dB);
     let mut adc = esp_hal::analog::adc::Adc::new(peripherals.ADC1, adc_cfg);
     let mut last_battery = 0u64;
+    let mut vbat_filtered: Option<f32> = None;
 
     // Console on UART0.
     let mut uart: Uart<'_, Blocking> = Uart::new(peripherals.UART0, esp_hal::uart::Config::default()).expect("uart");
@@ -1811,17 +1819,29 @@ fn main() -> ! {
             last_render = now;
             if now.saturating_sub(last_battery) >= 5000 {
                 last_battery = now;
-                adc_ctrl.set_low();
+                adc_ctrl.set_as_output();
+                adc_ctrl.set_level(adc_ctrl_enable);
                 delay.delay_millis(10);
                 let _ = nb::block!(adc.read_oneshot(&mut vbat_pin));
-                if let Ok(raw) = nb::block!(adc.read_oneshot(&mut vbat_pin)) {
-                    // 12-bit sample, ~1.25 V full scale at 2.5 dB, divider 390k/100k
-                    // (x4.9, plus the 4.5 % correction Meshtastic uses for this board).
-                    let mv = raw as u32 * 1250 / 4095 * 49 * 1045 / 10_000;
-                    log::debug!("vbat raw {} -> {} mV", raw, mv);
-                    model.battery_mv = if (3000..=4400).contains(&mv) { Some(mv) } else { None };
+                let (mut sum, mut n) = (0u32, 0u32);
+                for _ in 0..15 {
+                    if let Ok(mv) = nb::block!(adc.read_oneshot(&mut vbat_pin)) {
+                        sum += mv as u32;
+                        n += 1;
+                    }
                 }
-                adc_ctrl.set_high();
+                adc_ctrl.set_as_input(Pull::None);
+                if n > 0 {
+                    let scaled = (sum as f32 / n as f32) * 4.9 * 1.045;
+                    let v = match vbat_filtered {
+                        None => scaled,
+                        Some(f) => f + (scaled - f) * 0.5,
+                    };
+                    vbat_filtered = Some(v);
+                    // Below 2.6 V: no battery fitted (Meshtastic noBatVolt).
+                    model.battery_mv = if v >= ui::NO_BATTERY_MV as f32 { Some(v as u32) } else { None };
+                    log::debug!("vbat {} mV (pin avg {} mV)", v as u32, sum / n);
+                }
             }
             let stats = radio.stats();
             model.sample_signal(&stats);
