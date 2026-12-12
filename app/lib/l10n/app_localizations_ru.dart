@@ -657,7 +657,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get mapWaitingGps => 'ожидание GPS…';
 
   @override
-  String get mapBroadcasting => 'передаётся в MeshStar каждые 5 мин';
+  String get mapBroadcasting => 'передаётся на узел каждые 5 мин';
 
   @override
   String mapNodesWithPosition(int count) {
@@ -1088,6 +1088,110 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get repeatSaved => 'Настройки ретранслятора сохранены';
+
+  @override
+  String get posSection => 'Местоположение';
+
+  @override
+  String get posSectionHint =>
+      'Откуда узел берёт координаты и как ими делится.';
+
+  @override
+  String get posPhoneSwitch => 'Передавать координаты телефона на ноду';
+
+  @override
+  String get posPhoneHint =>
+      'У узла нет своего GPS: телефон — единственный источник координат. Пока включено, приложение отправляет местоположение телефона на узел каждые 5 минут (настройка хранится на телефоне, нужно разрешение на геолокацию).';
+
+  @override
+  String posLastSent(String lat, String lon, String time) {
+    return 'Последние отправленные на узел: $lat, $lon в $time';
+  }
+
+  @override
+  String get posNotSentYet =>
+      'На узел пока ничего не отправлено (ожидание GPS или подключения).';
+
+  @override
+  String posNeedsPhone(String phone) {
+    return 'Для рассылки узлу нужны координаты: сначала включите «$phone».';
+  }
+
+  @override
+  String get posNodeSettings => 'Сохраняется на узле:';
+
+  @override
+  String get posMtBroadcast => 'Рассылать позицию в Meshtastic';
+
+  @override
+  String get posMtBroadcastHint =>
+      'Отправляет пакет с позицией каждый интервал и отвечает на запросы позиции, как обычный узел Meshtastic.';
+
+  @override
+  String get posMtInterval => 'Интервал рассылки';
+
+  @override
+  String posMinutes(String n) {
+    return '$n мин';
+  }
+
+  @override
+  String get posIntervalCustom => 'Другой…';
+
+  @override
+  String get posIntervalCustomTitle => 'Интервал в минутах';
+
+  @override
+  String get posIntervalInvalid => 'Введите целое число минут, не меньше 1';
+
+  @override
+  String get posPrecision => 'Точность позиции';
+
+  @override
+  String get posPrecisionHint =>
+      'Перед рассылкой координаты округляются до области примерно такого размера — как настройка точности позиции в приложении Meshtastic.';
+
+  @override
+  String get posPrecisionExact => 'Точно';
+
+  @override
+  String posPrecisionItem(String distance, String bits) {
+    return '$distance ($bits бит)';
+  }
+
+  @override
+  String posMeters(String value) {
+    return '≈ $value м';
+  }
+
+  @override
+  String posKm(String value) {
+    return '≈ $value км';
+  }
+
+  @override
+  String get posMcShare => 'Добавлять координаты в анонсы MeshCore';
+
+  @override
+  String get posMcShareHint =>
+      'Тогда приложения MeshCore покажут узел на карте.';
+
+  @override
+  String get posLoading => 'Загрузка настроек местоположения…';
+
+  @override
+  String posLoadFailed(String error) {
+    return 'Не удалось загрузить настройки местоположения: $error';
+  }
+
+  @override
+  String get posSave => 'Сохранить настройки местоположения';
+
+  @override
+  String get posAnswerOk => 'Узел сохранил настройки местоположения.';
+
+  @override
+  String get positionSavedLog => 'настройки передачи позиции сохранены';
 
   @override
   String get radioMtTitle => 'Сеть Meshtastic';

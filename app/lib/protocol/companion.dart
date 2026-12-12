@@ -213,11 +213,11 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A, getRadio = 0x1B, setRadio = 0x1C;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A, getRadio = 0x1B, setRadio = 0x1C, getPositionCfg = 0x1D, setPositionCfg = 0x1E;
 }
 
 class Resp {
-  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, radio = 0x94, error = 0xFF;
+  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, radio = 0x94, positionCfg = 0x95, error = 0xFF;
 }
 
 /// Persistent node settings (role, profile and beacon interval apply after
@@ -252,6 +252,40 @@ class RepeatConfig {
   bool operator ==(Object other) => other is RepeatConfig && other.flags == flags && other.mcTxDelayX100 == mcTxDelayX100 && other.mcDirectTxDelayX100 == mcDirectTxDelayX100 && other.mtDelayX100 == mtDelayX100;
   @override
   int get hashCode => Object.hash(flags, mcTxDelayX100, mcDirectTxDelayX100, mtDelayX100);
+}
+
+/// How our position (from the phone, SET_POSITION) goes on air
+/// (GET_POSITION_CFG / SET_POSITION_CFG / POSITION_CFG).
+class PositionConfig {
+  PositionConfig({this.mtBroadcast = false, this.mtIntervalS = defaultIntervalS, this.mtPrecisionBits = defaultPrecisionBits, this.mcShare = false});
+  /// Broadcast POSITION_APP on Meshtastic (and answer position requests).
+  bool mtBroadcast;
+  /// Put our position into MeshCore adverts.
+  bool mcShare;
+  /// Seconds between Meshtastic position broadcasts (node minimum 60).
+  int mtIntervalS;
+  /// Meshtastic `position_precision` bits: 32 = exact, lower = coarser (1..32).
+  int mtPrecisionBits;
+
+  static const defaultIntervalS = 900, minIntervalS = 60, defaultPrecisionBits = 13, exactPrecisionBits = 32;
+
+  int get flags => (mtBroadcast ? 1 : 0) | (mcShare ? 2 : 0);
+
+  PositionConfig copy() => PositionConfig(mtBroadcast: mtBroadcast, mtIntervalS: mtIntervalS, mtPrecisionBits: mtPrecisionBits, mcShare: mcShare);
+
+  @override
+  bool operator ==(Object other) => other is PositionConfig && other.flags == flags && other.mtIntervalS == mtIntervalS && other.mtPrecisionBits == mtPrecisionBits;
+  @override
+  int get hashCode => Object.hash(flags, mtIntervalS, mtPrecisionBits);
+}
+
+/// Approximate size in metres of the area a Meshtastic position truncated to
+/// [bits] of precision falls in, as the Meshtastic apps show it
+/// (23905787.925008 * 0.5^bits: 10 ≈ 23.3 km, 13 ≈ 2.9 km, 19 ≈ 45 m);
+/// null for 32 (exact) or out-of-range values.
+double? positionPrecisionMeters(int bits) {
+  if (bits <= 0 || bits >= 32) return null;
+  return 23905787.925008 / (1 << bits);
 }
 
 /// One hop of a trace: who (Meshtastic node / MeshCore 1-byte hash) and the
@@ -416,6 +450,11 @@ class _W {
     u16(c.mcDirectTxDelayX100);
     u16(c.mtDelayX100);
   }
+  void positionCfg(PositionConfig c) {
+    u8(c.flags);
+    u32(c.mtIntervalS);
+    u8(c.mtPrecisionBits);
+  }
   void radio(RadioConfig c) {
     final m = c.meshtastic;
     u8(m.region);
@@ -520,6 +559,10 @@ class _R {
     if (more) m.okToMqtt = u8() != 0;
     if (more) k.role = u8();
     return c;
+  }
+  PositionConfig positionCfg() {
+    final f = u8();
+    return PositionConfig(mtBroadcast: f & 1 != 0, mcShare: f & 2 != 0, mtIntervalS: u32(), mtPrecisionBits: u8());
   }
   List<TraceHop> hops() {
     final n = u8();
@@ -707,6 +750,21 @@ class SetRadio extends Request {
   Uint8List encode() => (_W(Req.setRadio)..radio(config)).finish();
 }
 
+/// Position sharing settings; answered by POSITION_CFG.
+class GetPositionConfig extends Request {
+  @override
+  Uint8List encode() => _W(Req.getPositionCfg).finish();
+}
+
+/// Change and persist position sharing; answered by POSITION_CFG, or ERROR
+/// (interval < 60 s, precision not 1..32).
+class SetPositionConfig extends Request {
+  SetPositionConfig(this.config);
+  final PositionConfig config;
+  @override
+  Uint8List encode() => (_W(Req.setPositionCfg)..positionCfg(config)).finish();
+}
+
 class Ping extends Request {
   Ping(this.n);
   final int n;
@@ -806,6 +864,8 @@ sealed class Response {
         return TraceResultResponse(proto: proto, target: target, reached: reached, rttMs: rtt, towards: towards, back: back);
       case Resp.radio:
         return RadioResponse(r.radio());
+      case Resp.positionCfg:
+        return PositionConfigResponse(r.positionCfg());
       case Resp.pong:
         return Pong(r.u32());
       case Resp.error:
@@ -903,6 +963,12 @@ class TraceResultResponse extends Response {
 class RadioResponse extends Response {
   RadioResponse(this.config);
   final RadioConfig config;
+}
+
+/// Position sharing settings (answer to GET/SET_POSITION_CFG).
+class PositionConfigResponse extends Response {
+  PositionConfigResponse(this.config);
+  final PositionConfig config;
 }
 
 class SettingsResponse extends Response {

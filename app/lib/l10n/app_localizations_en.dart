@@ -639,7 +639,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mapWaitingGps => 'waiting for GPS…';
 
   @override
-  String get mapBroadcasting => 'broadcast on MeshStar every 5 min';
+  String get mapBroadcasting => 'sent to the node every 5 min';
 
   @override
   String mapNodesWithPosition(int count) {
@@ -1069,6 +1069,110 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get repeatSaved => 'Repeater settings saved';
+
+  @override
+  String get posSection => 'Position';
+
+  @override
+  String get posSectionHint =>
+      'Where the node gets its coordinates and how it shares them.';
+
+  @override
+  String get posPhoneSwitch => 'Send phone coordinates to the node';
+
+  @override
+  String get posPhoneHint =>
+      'The node has no GPS of its own: the phone is its only position source. While this is on, the app sends the phone location to the node every 5 minutes (stored on the phone, needs location permission).';
+
+  @override
+  String posLastSent(String lat, String lon, String time) {
+    return 'Last sent to the node: $lat, $lon at $time';
+  }
+
+  @override
+  String get posNotSentYet =>
+      'Nothing sent to the node yet (waiting for GPS or connection).';
+
+  @override
+  String posNeedsPhone(String phone) {
+    return 'Broadcasting needs a position on the node: turn on \"$phone\" first.';
+  }
+
+  @override
+  String get posNodeSettings => 'Saved on the node:';
+
+  @override
+  String get posMtBroadcast => 'Broadcast position on Meshtastic';
+
+  @override
+  String get posMtBroadcastHint =>
+      'Sends a position packet every interval and answers position requests, like a stock Meshtastic node.';
+
+  @override
+  String get posMtInterval => 'Broadcast interval';
+
+  @override
+  String posMinutes(String n) {
+    return '$n min';
+  }
+
+  @override
+  String get posIntervalCustom => 'Custom…';
+
+  @override
+  String get posIntervalCustomTitle => 'Interval in minutes';
+
+  @override
+  String get posIntervalInvalid =>
+      'Enter a whole number of minutes, at least 1';
+
+  @override
+  String get posPrecision => 'Position precision';
+
+  @override
+  String get posPrecisionHint =>
+      'Coordinates are rounded to an area of about this size before broadcasting, as the position precision setting of the Meshtastic app.';
+
+  @override
+  String get posPrecisionExact => 'Exact';
+
+  @override
+  String posPrecisionItem(String distance, String bits) {
+    return '$distance ($bits bits)';
+  }
+
+  @override
+  String posMeters(String value) {
+    return '≈ $value m';
+  }
+
+  @override
+  String posKm(String value) {
+    return '≈ $value km';
+  }
+
+  @override
+  String get posMcShare => 'Add coordinates to MeshCore adverts';
+
+  @override
+  String get posMcShareHint => 'MeshCore apps then show the node on their map.';
+
+  @override
+  String get posLoading => 'Loading position settings…';
+
+  @override
+  String posLoadFailed(String error) {
+    return 'Could not load the position settings: $error';
+  }
+
+  @override
+  String get posSave => 'Save position settings';
+
+  @override
+  String get posAnswerOk => 'The node saved the position settings.';
+
+  @override
+  String get positionSavedLog => 'position sharing settings saved';
 
   @override
   String get radioMtTitle => 'Meshtastic network';
