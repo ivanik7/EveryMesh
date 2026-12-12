@@ -65,6 +65,7 @@ pub mod ports;
 pub mod profiles;
 pub mod proto;
 pub mod router;
+pub mod traceroute;
 
 pub use crypto::{channel_hash, default_channel_key, expand_psk};
 
@@ -517,6 +518,49 @@ impl MeshtasticAdapter {
         self.encode(&msg, ctx)
     }
 
+    /// Frame a ready `Data` from us to `to` (`Router::send` + `perhapsEncode`):
+    /// fresh id from `ctx.random[0..4]`, `hop_start = hop_limit`, `want_ack`
+    /// only on unicast; PKI when the port allows it and both keys are known,
+    /// else the PSK of `channel` (None = primary).
+    pub fn encode_data(&self, to: u32, data: &Data, channel: Option<&str>, hop_limit: u8, want_ack: bool, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterError> {
+        let from = local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
+        let encoded = data.encode();
+        let mut id = u32::from_le_bytes([ctx.random[0], ctx.random[1], ctx.random[2], ctx.random[3]]);
+        if id == 0 {
+            id = 1;
+        }
+        let broadcast = is_broadcast(to);
+        let hop_limit = hop_limit.min(HOP_MAX);
+        let mut h = PacketHeader { to, from, id, hop_limit, want_ack: want_ack && !broadcast, via_mqtt: false, hop_start: hop_limit, channel: 0, next_hop: 0, relay_node: last_byte_of_node_num(from) };
+
+        // PKI for unicast when both keys are known and the port allows it.
+        let pki = !broadcast && Self::pki_eligible_port(data.portnum) && local_secret(ctx).is_some() && peer_public(ctx, to).is_some();
+        let body = if pki {
+            if encoded.len() + HEADER_LEN + PKC_OVERHEAD > MAX_FRAME_LEN {
+                return Err(AdapterError::TooLarge);
+            }
+            let (sk, pk) = match (local_secret(ctx), peer_public(ctx, to)) {
+                (Some(sk), Some(pk)) => (sk, pk),
+                _ => return Err(AdapterError::MissingContext("pki keys".into())),
+            };
+            let key = crypto::pki_session_key(&sk, &pk).map_err(|e| AdapterError::Unsupported(format!("pki: {}", e)))?;
+            let extra = u32::from_le_bytes([ctx.random[4], ctx.random[5], ctx.random[6], ctx.random[7]]);
+            h.channel = 0;
+            crypto::pki_encrypt(&key, from, id, extra, &encoded).map_err(|_| AdapterError::TooLarge)?
+        } else {
+            if encoded.len() + HEADER_LEN > MAX_FRAME_LEN {
+                return Err(AdapterError::TooLarge);
+            }
+            let channel = Self::resolve_channel(ctx, channel)?;
+            h.channel = channel.hash;
+            crypto::psk_crypt(&channel.key, from, id, &encoded).map_err(|_| AdapterError::TooLarge)?
+        };
+        let mut bytes = Vec::with_capacity(HEADER_LEN + body.len());
+        bytes.extend_from_slice(&h.encode());
+        bytes.extend_from_slice(&body);
+        Ok(OutboundFrame { protocol: ProtocolId::Meshtastic, bytes, profile: ctx.profile })
+    }
+
     fn build_nodeinfo(&self, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterError> {
         let me = local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
         let mut msg = UnifiedMessage::text(IdentityRef::Meshtastic(me), IdentityRef::Broadcast(ProtocolId::Meshtastic), ProtocolId::Meshtastic, "");
@@ -634,48 +678,15 @@ impl RadioProtocol for MeshtasticAdapter {
     }
 
     fn encode(&self, msg: &UnifiedMessage, ctx: &ProtocolContext) -> Result<OutboundFrame, AdapterError> {
-        let from = local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
+        local_node(ctx).ok_or_else(|| AdapterError::MissingContext("local Meshtastic identity".into()))?;
         let to = match &msg.destination {
             IdentityRef::Broadcast(_) => BROADCAST,
             IdentityRef::Meshtastic(n) if *n != 0 => *n,
             other => return Err(AdapterError::Unsupported(format!("destination {}", other))),
         };
         let data = Self::build_data(msg, ctx)?;
-        let encoded = data.encode();
-        let mut id = u32::from_le_bytes([ctx.random[0], ctx.random[1], ctx.random[2], ctx.random[3]]);
-        if id == 0 {
-            id = 1;
-        }
-        let broadcast = is_broadcast(to);
-        let hop_limit = msg.meta("hop_limit").and_then(|s| s.parse::<u8>().ok()).unwrap_or(HOP_RELIABLE).min(HOP_MAX);
-        let mut h = PacketHeader { to, from, id, hop_limit, want_ack: msg.wants_ack && !broadcast, via_mqtt: false, hop_start: hop_limit, channel: 0, next_hop: 0, relay_node: last_byte_of_node_num(from) };
-
-        // PKI for unicast when both keys are known and the port allows it.
-        let pki = !broadcast && Self::pki_eligible_port(data.portnum) && local_secret(ctx).is_some() && peer_public(ctx, to).is_some();
-        let body = if pki {
-            if encoded.len() + HEADER_LEN + PKC_OVERHEAD > MAX_FRAME_LEN {
-                return Err(AdapterError::TooLarge);
-            }
-            let (sk, pk) = match (local_secret(ctx), peer_public(ctx, to)) {
-                (Some(sk), Some(pk)) => (sk, pk),
-                _ => return Err(AdapterError::MissingContext("pki keys".into())),
-            };
-            let key = crypto::pki_session_key(&sk, &pk).map_err(|e| AdapterError::Unsupported(format!("pki: {}", e)))?;
-            let extra = u32::from_le_bytes([ctx.random[4], ctx.random[5], ctx.random[6], ctx.random[7]]);
-            h.channel = 0;
-            crypto::pki_encrypt(&key, from, id, extra, &encoded).map_err(|_| AdapterError::TooLarge)?
-        } else {
-            if encoded.len() + HEADER_LEN > MAX_FRAME_LEN {
-                return Err(AdapterError::TooLarge);
-            }
-            let channel = Self::resolve_channel(ctx, msg.channel.as_deref())?;
-            h.channel = channel.hash;
-            crypto::psk_crypt(&channel.key, from, id, &encoded).map_err(|_| AdapterError::TooLarge)?
-        };
-        let mut bytes = Vec::with_capacity(HEADER_LEN + body.len());
-        bytes.extend_from_slice(&h.encode());
-        bytes.extend_from_slice(&body);
-        Ok(OutboundFrame { protocol: ProtocolId::Meshtastic, bytes, profile: ctx.profile })
+        let hop_limit = msg.meta("hop_limit").and_then(|s| s.parse::<u8>().ok()).unwrap_or(HOP_RELIABLE);
+        self.encode_data(to, &data, msg.channel.as_deref(), hop_limit, msg.wants_ack, ctx)
     }
 
     fn can_reply(&self, msg: &UnifiedMessage, ctx: &ProtocolContext) -> bool {

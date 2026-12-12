@@ -31,6 +31,8 @@ pub const SNR_MIN: f32 = -20.0;
 pub const SNR_MAX: f32 = 10.0;
 /// How long a `(from, id)` is remembered (`FLOOD_EXPIRE_TIME`, 10 min).
 pub const SEEN_EXPIRE_MS: u64 = 10 * 60 * 1000;
+/// [`Router::delay_x100`] default: the stock delays.
+pub const DEFAULT_DELAY_X100: u16 = 100;
 /// `NO_NEXT_HOP_PREFERENCE`.
 pub const NO_NEXT_HOP: u8 = 0;
 
@@ -112,13 +114,21 @@ pub struct Router {
     pub our_num: u32,
     /// Rebroadcast packets for others (CLIENT role); off = CLIENT_MUTE.
     pub repeat: bool,
+    /// Multiplier of the relay delays in percent (100 = stock contention
+    /// window; smaller relays sooner, larger later).
+    pub delay_x100: u16,
     seen: Vec<(u32, u32, u64)>,
     cap: usize,
 }
 
 impl Router {
     pub fn new(our_num: u32, cap: usize) -> Self {
-        Self { our_num, repeat: true, seen: Vec::with_capacity(cap), cap: cap.max(1) }
+        Self { our_num, repeat: true, delay_x100: DEFAULT_DELAY_X100, seen: Vec::with_capacity(cap), cap: cap.max(1) }
+    }
+
+    /// A relay delay scaled by [`Router::delay_x100`].
+    pub fn scale_delay(&self, delay_ms: u32) -> u32 {
+        (delay_ms as u64 * self.delay_x100 as u64 / 100).min(u32::MAX as u64) as u32
     }
 
     /// Whether `(from, id)` was seen in the last 10 minutes.
@@ -179,10 +189,10 @@ impl Router {
                 return d;
             }
             // We are the chosen next hop: relay promptly.
-            d.relay = relay_frame(frame, self.our_num).map(|f| (f, answer_delay_ms(profile, random)));
+            d.relay = relay_frame(frame, self.our_num).map(|f| (f, self.scale_delay(answer_delay_ms(profile, random))));
             return d;
         }
-        d.relay = relay_frame(frame, self.our_num).map(|f| (f, rebroadcast_delay_ms(profile, snr_db, random)));
+        d.relay = relay_frame(frame, self.our_num).map(|f| (f, self.scale_delay(rebroadcast_delay_ms(profile, snr_db, random))));
         d
     }
 }
@@ -239,6 +249,21 @@ mod tests {
         // Repeat off.
         r.repeat = false;
         assert!(r.on_receive(&frame(0xFFFF_FFFF, 5, 6, 3, 3, 0), &lf(), 0.0, 0, 0).relay.is_none());
+    }
+
+    #[test]
+    fn delay_factor_scales_relay_delay() {
+        let f = frame(0xFFFF_FFFF, 0x0A0B_0C0D, 90, 3, 3, 0);
+        let stock = Router::new(1, 8).on_receive(&f, &lf(), 0.0, 5, 0).relay.unwrap().1;
+        let mut r = Router::new(1, 8);
+        assert_eq!(r.delay_x100, 100);
+        r.delay_x100 = 50;
+        assert_eq!(r.on_receive(&f, &lf(), 0.0, 5, 0).relay.unwrap().1, stock / 2);
+        let mut r = Router::new(1, 8);
+        r.delay_x100 = 300;
+        assert_eq!(r.on_receive(&f, &lf(), 0.0, 5, 0).relay.unwrap().1, stock * 3);
+        r.delay_x100 = 0;
+        assert_eq!(r.scale_delay(stock), 0);
     }
 
     #[test]
