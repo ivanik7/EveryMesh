@@ -749,13 +749,13 @@ abstract class AppLocalizations {
   /// No description provided for @modeMeshCoreDesc.
   ///
   /// In en, this message translates to:
-  /// **'869.618 MHz · BW62.5 · SF8 · CR4/6 · Public (Regional)'**
+  /// **'MeshCore only; radio: Settings → MeshCore network'**
   String get modeMeshCoreDesc;
 
   /// No description provided for @modeMeshtasticDesc.
   ///
   /// In en, this message translates to:
-  /// **'869.075 MHz · LongFast (SF11) · default key (Regional)'**
+  /// **'Meshtastic only; radio: Settings → Meshtastic network'**
   String get modeMeshtasticDesc;
 
   /// No description provided for @wifiStateOff.
@@ -1825,6 +1825,660 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Repeater settings saved'**
   String get repeatSaved;
+
+  /// No description provided for @radioMtTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Meshtastic network'**
+  String get radioMtTitle;
+
+  /// No description provided for @radioMtSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Region, modem preset, frequency, primary channel and key'**
+  String get radioMtSubtitle;
+
+  /// No description provided for @radioMcTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MeshCore network'**
+  String get radioMcTitle;
+
+  /// No description provided for @radioMcSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequency, bandwidth, SF, CR, power and channels'**
+  String get radioMcSubtitle;
+
+  /// No description provided for @radioSettingsHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Network radio settings'**
+  String get radioSettingsHeader;
+
+  /// No description provided for @radioLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading radio settings…'**
+  String get radioLoading;
+
+  /// No description provided for @radioLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the radio settings: {error}'**
+  String radioLoadFailed(String error);
+
+  /// No description provided for @radioReload.
+  ///
+  /// In en, this message translates to:
+  /// **'Reload from node'**
+  String get radioReload;
+
+  /// No description provided for @radioWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong settings disconnect the node from your local network: it stops hearing other nodes and they stop hearing it. Change them only if you know the parameters of your network.'**
+  String get radioWarning;
+
+  /// No description provided for @radioSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to node'**
+  String get radioSave;
+
+  /// No description provided for @radioConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply radio settings?'**
+  String get radioConfirmTitle;
+
+  /// No description provided for @radioConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The node switches to the new settings right away, without a reboot. If they do not match your local network, the node will lose contact with it.'**
+  String get radioConfirmBody;
+
+  /// No description provided for @radioApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get radioApply;
+
+  /// No description provided for @radioSavedLog.
+  ///
+  /// In en, this message translates to:
+  /// **'radio settings saved'**
+  String get radioSavedLog;
+
+  /// No description provided for @radioAnswerOk.
+  ///
+  /// In en, this message translates to:
+  /// **'The node applied the settings.'**
+  String get radioAnswerOk;
+
+  /// No description provided for @radioAnswerError.
+  ///
+  /// In en, this message translates to:
+  /// **'The node rejected the settings: {error}'**
+  String radioAnswerError(String error);
+
+  /// No description provided for @radioNoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer from the node: {error}'**
+  String radioNoAnswer(String error);
+
+  /// No description provided for @radioTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The node did not answer within 10 s.'**
+  String get radioTimeout;
+
+  /// No description provided for @radioFixErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'Fix the highlighted fields first.'**
+  String get radioFixErrors;
+
+  /// No description provided for @radioTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Too much data for one frame ({len} of {max} bytes): remove a channel or shorten names.'**
+  String radioTooLarge(String len, String max);
+
+  /// No description provided for @radioFreqInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 150–960 MHz, up to 3 decimals'**
+  String get radioFreqInvalid;
+
+  /// No description provided for @radioTxPower.
+  ///
+  /// In en, this message translates to:
+  /// **'TX power: {value}'**
+  String radioTxPower(String value);
+
+  /// No description provided for @radioTxPowerMax.
+  ///
+  /// In en, this message translates to:
+  /// **'region maximum'**
+  String get radioTxPowerMax;
+
+  /// No description provided for @radioBandwidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Bandwidth'**
+  String get radioBandwidth;
+
+  /// No description provided for @radioSf.
+  ///
+  /// In en, this message translates to:
+  /// **'Spreading factor (SF)'**
+  String get radioSf;
+
+  /// No description provided for @radioCr.
+  ///
+  /// In en, this message translates to:
+  /// **'Coding rate (CR)'**
+  String get radioCr;
+
+  /// No description provided for @radioKhz.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} kHz'**
+  String radioKhz(String value);
+
+  /// No description provided for @radioUnsaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsaved changes'**
+  String get radioUnsaved;
+
+  /// No description provided for @generateKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate random key'**
+  String get generateKey;
+
+  /// No description provided for @keyCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Key copied'**
+  String get keyCopied;
+
+  /// No description provided for @copyKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy key'**
+  String get copyKey;
+
+  /// No description provided for @mtRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get mtRegion;
+
+  /// No description provided for @mtRegionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sets the allowed band and power limit; must match the other nodes.'**
+  String get mtRegionHint;
+
+  /// No description provided for @mtUsePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Use modem preset'**
+  String get mtUsePreset;
+
+  /// No description provided for @mtPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Modem preset'**
+  String get mtPreset;
+
+  /// No description provided for @mtCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom modem settings: all nodes of the network must use the same values.'**
+  String get mtCustomHint;
+
+  /// No description provided for @mtFrequencySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequency'**
+  String get mtFrequencySection;
+
+  /// No description provided for @mtChannelNum.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequency slot'**
+  String get mtChannelNum;
+
+  /// No description provided for @mtChannelNumHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'0 = automatic from the channel name'**
+  String get mtChannelNumHelper;
+
+  /// No description provided for @mtChannelNumInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number 0–65535'**
+  String get mtChannelNumInvalid;
+
+  /// No description provided for @mtOverrideFreq.
+  ///
+  /// In en, this message translates to:
+  /// **'Override frequency, MHz'**
+  String get mtOverrideFreq;
+
+  /// No description provided for @mtOverrideFreqHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty or 0 = from region and slot'**
+  String get mtOverrideFreqHelper;
+
+  /// No description provided for @mtHopLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Hop limit'**
+  String get mtHopLimit;
+
+  /// No description provided for @mtChannelSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary channel'**
+  String get mtChannelSection;
+
+  /// No description provided for @mtChannelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel name'**
+  String get mtChannelName;
+
+  /// No description provided for @mtChannelNameHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty = the preset name (e.g. LongFast)'**
+  String get mtChannelNameHelper;
+
+  /// No description provided for @mtChannelNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 11 bytes (a Cyrillic letter takes 2)'**
+  String get mtChannelNameInvalid;
+
+  /// No description provided for @mtRegionInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a region: the node does not accept an unset region or 2.4 GHz.'**
+  String get mtRegionInvalid;
+
+  /// No description provided for @mtHopInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Hop limit must be 1–{max}'**
+  String mtHopInvalid(String max);
+
+  /// No description provided for @mtPsk.
+  ///
+  /// In en, this message translates to:
+  /// **'Encryption key (PSK)'**
+  String get mtPsk;
+
+  /// No description provided for @mtPskDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default key (AQ==)'**
+  String get mtPskDefault;
+
+  /// No description provided for @mtPskNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No encryption'**
+  String get mtPskNone;
+
+  /// No description provided for @mtPskCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom key (base64)'**
+  String get mtPskCustom;
+
+  /// No description provided for @mtPskCustomLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Key, base64'**
+  String get mtPskCustomLabel;
+
+  /// No description provided for @mtPskCustomHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'16 bytes (AES-128) or 32 bytes (AES-256)'**
+  String get mtPskCustomHelper;
+
+  /// No description provided for @mtPskInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a base64 key of 16 or 32 bytes'**
+  String get mtPskInvalid;
+
+  /// No description provided for @mtPskNoneWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages will go over the air unencrypted.'**
+  String get mtPskNoneWarning;
+
+  /// No description provided for @mtEffectiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The node uses'**
+  String get mtEffectiveTitle;
+
+  /// No description provided for @mtEffective.
+  ///
+  /// In en, this message translates to:
+  /// **'{freq} MHz · BW {bw} · SF{sf} · CR 4/{cr}'**
+  String mtEffective(String freq, String bw, String sf, String cr);
+
+  /// No description provided for @mtEffectiveUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'The node did not report the effective frequency.'**
+  String get mtEffectiveUnknown;
+
+  /// No description provided for @mtRegionUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown region ({code})'**
+  String mtRegionUnknown(String code);
+
+  /// No description provided for @mtRegionUnset.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get mtRegionUnset;
+
+  /// No description provided for @mtRegionRu.
+  ///
+  /// In en, this message translates to:
+  /// **'Russia'**
+  String get mtRegionRu;
+
+  /// No description provided for @mtRegionEu868.
+  ///
+  /// In en, this message translates to:
+  /// **'Europe 868 MHz'**
+  String get mtRegionEu868;
+
+  /// No description provided for @mtRegionUa868.
+  ///
+  /// In en, this message translates to:
+  /// **'Ukraine 868 MHz'**
+  String get mtRegionUa868;
+
+  /// No description provided for @mtRegionKz863.
+  ///
+  /// In en, this message translates to:
+  /// **'Kazakhstan 863 MHz'**
+  String get mtRegionKz863;
+
+  /// No description provided for @mtRegionEu433.
+  ///
+  /// In en, this message translates to:
+  /// **'Europe 433 MHz'**
+  String get mtRegionEu433;
+
+  /// No description provided for @mtRegionUa433.
+  ///
+  /// In en, this message translates to:
+  /// **'Ukraine 433 MHz'**
+  String get mtRegionUa433;
+
+  /// No description provided for @mtRegionKz433.
+  ///
+  /// In en, this message translates to:
+  /// **'Kazakhstan 433 MHz'**
+  String get mtRegionKz433;
+
+  /// No description provided for @mtRegionUs.
+  ///
+  /// In en, this message translates to:
+  /// **'USA 915 MHz'**
+  String get mtRegionUs;
+
+  /// No description provided for @mtRegionAnz.
+  ///
+  /// In en, this message translates to:
+  /// **'Australia / New Zealand 915 MHz'**
+  String get mtRegionAnz;
+
+  /// No description provided for @mtRegionAnz433.
+  ///
+  /// In en, this message translates to:
+  /// **'Australia / New Zealand 433 MHz'**
+  String get mtRegionAnz433;
+
+  /// No description provided for @mtRegionNz865.
+  ///
+  /// In en, this message translates to:
+  /// **'New Zealand 865 MHz'**
+  String get mtRegionNz865;
+
+  /// No description provided for @mtRegionCn.
+  ///
+  /// In en, this message translates to:
+  /// **'China'**
+  String get mtRegionCn;
+
+  /// No description provided for @mtRegionJp.
+  ///
+  /// In en, this message translates to:
+  /// **'Japan'**
+  String get mtRegionJp;
+
+  /// No description provided for @mtRegionKr.
+  ///
+  /// In en, this message translates to:
+  /// **'Korea'**
+  String get mtRegionKr;
+
+  /// No description provided for @mtRegionTw.
+  ///
+  /// In en, this message translates to:
+  /// **'Taiwan'**
+  String get mtRegionTw;
+
+  /// No description provided for @mtRegionIn.
+  ///
+  /// In en, this message translates to:
+  /// **'India'**
+  String get mtRegionIn;
+
+  /// No description provided for @mtRegionTh.
+  ///
+  /// In en, this message translates to:
+  /// **'Thailand'**
+  String get mtRegionTh;
+
+  /// No description provided for @mtRegionMy433.
+  ///
+  /// In en, this message translates to:
+  /// **'Malaysia 433 MHz'**
+  String get mtRegionMy433;
+
+  /// No description provided for @mtRegionMy919.
+  ///
+  /// In en, this message translates to:
+  /// **'Malaysia 919 MHz'**
+  String get mtRegionMy919;
+
+  /// No description provided for @mtRegionSg923.
+  ///
+  /// In en, this message translates to:
+  /// **'Singapore'**
+  String get mtRegionSg923;
+
+  /// No description provided for @mtRegionPh433.
+  ///
+  /// In en, this message translates to:
+  /// **'Philippines 433 MHz'**
+  String get mtRegionPh433;
+
+  /// No description provided for @mtRegionPh868.
+  ///
+  /// In en, this message translates to:
+  /// **'Philippines 868 MHz'**
+  String get mtRegionPh868;
+
+  /// No description provided for @mtRegionPh915.
+  ///
+  /// In en, this message translates to:
+  /// **'Philippines 915 MHz'**
+  String get mtRegionPh915;
+
+  /// No description provided for @mtRegionNp865.
+  ///
+  /// In en, this message translates to:
+  /// **'Nepal'**
+  String get mtRegionNp865;
+
+  /// No description provided for @mtRegionBr902.
+  ///
+  /// In en, this message translates to:
+  /// **'Brazil'**
+  String get mtRegionBr902;
+
+  /// No description provided for @mtRegionLora24.
+  ///
+  /// In en, this message translates to:
+  /// **'2.4 GHz (worldwide)'**
+  String get mtRegionLora24;
+
+  /// No description provided for @mcFrequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequency, MHz'**
+  String get mcFrequency;
+
+  /// No description provided for @mcPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested settings'**
+  String get mcPresets;
+
+  /// No description provided for @mcPresetsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Community presets offered by the official MeshCore app. Pick the one your local network uses.'**
+  String get mcPresetsHint;
+
+  /// No description provided for @mcPresetCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get mcPresetCustom;
+
+  /// No description provided for @mcChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Channels'**
+  String get mcChannels;
+
+  /// No description provided for @mcChannelsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No channels'**
+  String get mcChannelsEmpty;
+
+  /// No description provided for @mcChannelAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add channel'**
+  String get mcChannelAdd;
+
+  /// No description provided for @mcChannelEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit channel'**
+  String get mcChannelEdit;
+
+  /// No description provided for @mcChannelName.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel name'**
+  String get mcChannelName;
+
+  /// No description provided for @mcChannelNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a name, up to 31 bytes'**
+  String get mcChannelNameInvalid;
+
+  /// No description provided for @mcChannelSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret (hex or base64)'**
+  String get mcChannelSecret;
+
+  /// No description provided for @mcChannelSecretHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'16 or 32 bytes: 32/64 hex digits or base64'**
+  String get mcChannelSecretHelper;
+
+  /// No description provided for @mcSecretInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 32 or 64 hex digits, or base64 of 16 or 32 bytes'**
+  String get mcSecretInvalid;
+
+  /// No description provided for @mcHashtagDerive.
+  ///
+  /// In en, this message translates to:
+  /// **'Key from #name'**
+  String get mcHashtagDerive;
+
+  /// No description provided for @mcHashtagHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hashtag channels (the name starts with #) use a key derived from the name, as in the official MeshCore app: anyone who knows the name can join.'**
+  String get mcHashtagHint;
+
+  /// No description provided for @mcPublicKeyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Well-known Public key'**
+  String get mcPublicKeyNote;
+
+  /// No description provided for @mcAddPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Public'**
+  String get mcAddPublic;
+
+  /// No description provided for @mcTxInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'TX power must be {min}…{max} dBm'**
+  String mcTxInvalid(String min, String max);
+
+  /// No description provided for @mcOverlapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'With stock settings Meshtastic EU_868 LongFast and MeshCore 869.618 MHz overlap: in scan mode move one of the networks to another frequency.'**
+  String get mcOverlapHint;
+
+  /// No description provided for @mcChannelsMax.
+  ///
+  /// In en, this message translates to:
+  /// **'At most {max} channels'**
+  String mcChannelsMax(String max);
+
+  /// No description provided for @mcRemoveChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove channel {name}?'**
+  String mcRemoveChannel(String name);
 
   /// No description provided for @traceTitle.
   ///

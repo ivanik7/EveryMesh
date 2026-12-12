@@ -213,3 +213,35 @@ String invalidLinkReason(AppLocalizations l, sl.InvalidLink r) => switch (r.kind
 
 String radioSummary(AppLocalizations l, p.NodeInfo i) =>
     l.radioSummary((i.frequencyHz / 1e6).toStringAsFixed(3), '${i.bandwidthHz ~/ 1000}', '${i.spreadingFactor}', '${i.codingRate}', '${i.txPowerDbm}');
+
+/// Human name of a Meshtastic RegionCode (config.proto number).
+String mtRegionName(AppLocalizations l, int code) => switch (code) {
+      0 => l.mtRegionUnset,
+      1 => l.mtRegionUs,
+      2 => l.mtRegionEu433,
+      3 => l.mtRegionEu868,
+      4 => l.mtRegionCn,
+      5 => l.mtRegionJp,
+      6 => l.mtRegionAnz,
+      7 => l.mtRegionKr,
+      8 => l.mtRegionTw,
+      9 => l.mtRegionRu,
+      10 => l.mtRegionIn,
+      11 => l.mtRegionNz865,
+      12 => l.mtRegionTh,
+      13 => l.mtRegionLora24,
+      14 => l.mtRegionUa433,
+      15 => l.mtRegionUa868,
+      16 => l.mtRegionMy433,
+      17 => l.mtRegionMy919,
+      18 => l.mtRegionSg923,
+      19 => l.mtRegionPh433,
+      20 => l.mtRegionPh868,
+      21 => l.mtRegionPh915,
+      22 => l.mtRegionAnz433,
+      23 => l.mtRegionKz433,
+      24 => l.mtRegionKz863,
+      25 => l.mtRegionNp865,
+      26 => l.mtRegionBr902,
+      _ => l.mtRegionUnknown('$code'),
+    };
