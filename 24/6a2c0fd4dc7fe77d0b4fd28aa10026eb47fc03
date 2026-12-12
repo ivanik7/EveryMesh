@@ -1,0 +1,91 @@
+docs/MGN_EXTENSIONS.md
+  s_ad24b51d8cefa8::t_27602ec5d9a804 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "246a2c0fd4dc7fe77d0b4fd28aa10026eb47fc03",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 290,
+          "output_tokens": 76297,
+          "cache_read_tokens": 14255863,
+          "cache_write_5m_tokens": 0,
+          "cache_write_1h_tokens": 302266,
+          "assistant_messages": 127,
+          "turns": 13,
+          "ai_wall_ms": 330579,
+          "first_ts": "2026-12-12T09:31:28.559Z",
+          "last_ts": "2026-12-12T11:08:37.061Z",
+          "session_total_output_tokens": 76297
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 55,
+          "result_chars": 112209,
+          "result_input_tokens": 109,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 81330,
+          "call_output_tokens": 30141
+        },
+        {
+          "tool": "Edit",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 177,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 637,
+          "call_output_tokens": 1199
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 28302,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 14368,
+          "call_output_tokens": 119
+        },
+        {
+          "tool": "ToolSearch",
+          "model": "claude-opus-5-5",
+          "calls": 2,
+          "result_chars": 0,
+          "result_input_tokens": 6,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 7202,
+          "call_output_tokens": 567
+        },
+        {
+          "tool": "WebSearch",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 3890,
+          "result_input_tokens": 1,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 2437,
+          "call_output_tokens": 768
+        }
+      ],
+      "context_at_start_tokens": 47472,
+      "accepted_lines": 41,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
