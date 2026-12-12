@@ -90,9 +90,17 @@ impl<I: I2c> Ssd1306<I> {
         self.flush()
     }
 
-    /// Display on/off (contents are kept).
+    /// Display on/off (contents are kept in RAM). Off is sleep mode with
+    /// the charge pump disabled (panel dark, ~10 uA); on re-enables the pump
+    /// before leaving sleep, as the datasheet requires.
     pub fn power(&mut self, on: bool) -> Result<(), I::Error> {
-        self.cmd(&[if on { 0xAF } else { 0xAE }])
+        if on {
+            self.cmd(&[0x8D, 0x14])?;
+            self.cmd(&[0xAF])
+        } else {
+            self.cmd(&[0xAE])?;
+            self.cmd(&[0x8D, 0x10])
+        }
     }
 
     pub fn clear(&mut self) {

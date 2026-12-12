@@ -141,6 +141,32 @@ fn save_repeat(flash: &mut FlashStorage, mt: bool, mc: bool) {
     }
 }
 
+/// Screen auto-off timeout (own record, settings has no spare byte):
+/// "MSD1" | seconds:u16le (0 = never). Missing record = `SCREEN_TIMEOUT_DEFAULT_S`.
+const SCREEN_ADDR: u32 = SEED_ADDR + 0x380;
+const SCREEN_MAGIC: &[u8; 4] = b"MSD1";
+const SCREEN_TIMEOUT_DEFAULT_S: u32 = 60;
+/// Wake the screen for `WAKE_ON_MESSAGE_MS` when a text arrives while it is off.
+const WAKE_ON_MESSAGE: bool = true;
+const WAKE_ON_MESSAGE_MS: u64 = 10_000;
+
+fn load_screen_timeout(flash: &mut FlashStorage) -> u32 {
+    let mut buf = [0u8; 6];
+    if flash.read(SCREEN_ADDR, &mut buf).is_ok() && &buf[..4] == SCREEN_MAGIC {
+        return u16::from_le_bytes([buf[4], buf[5]]) as u32;
+    }
+    SCREEN_TIMEOUT_DEFAULT_S
+}
+
+fn save_screen_timeout(flash: &mut FlashStorage, s: u32) {
+    let mut buf = [0u8; 6];
+    buf[..4].copy_from_slice(SCREEN_MAGIC);
+    buf[4..].copy_from_slice(&(s.min(u16::MAX as u32) as u16).to_le_bytes());
+    if let Err(e) = flash.write(SCREEN_ADDR, &buf) {
+        log::warn!("screen timeout save failed {:?}", e);
+    }
+}
+
 /// Airtime used in the last hour, in one-minute buckets (both networks
 /// share the 868.7-869.2 MHz sub-band, so they share one budget).
 struct Duty {
@@ -337,6 +363,12 @@ fn main() -> ! {
     let mut led_beat = 0u64;
     let mut last_render = 0u64;
     let boot_ms = now_ms();
+    // Screen sleep: off after `screen_timeout_s` without a button press;
+    // `msg_wake_until` is set while the screen is up only for a new message.
+    model.screen_timeout_s = load_screen_timeout(&mut flash);
+    model.last_activity = boot_ms;
+    let mut msg_wake_until: Option<u64> = None;
+    let mut seen_total_msgs = 0u32;
     // Battery: VBAT/4.9 on GPIO1 while ADC_CTRL (GPIO37) is low. The 390k
     // divider is a high impedance source for the ADC, so the reading is a
     // rough one (calibration against a real battery is still pending).
@@ -849,6 +881,23 @@ fn main() -> ! {
                                         }
                                     }
                                 }
+                            } else if text == "screen" || text.starts_with("screen ") {
+                                // `screen [seconds]`: OLED auto-off timeout, 0 = never.
+                                if let Some(arg) = text.split_whitespace().nth(1) {
+                                    match arg.parse::<u16>() {
+                                        Ok(v) => {
+                                            model.screen_timeout_s = v as u32;
+                                            model.last_activity = now_ms();
+                                            save_screen_timeout(&mut flash, model.screen_timeout_s);
+                                        }
+                                        Err(_) => println!("usage: screen [seconds 0..65535, 0 = never off]"),
+                                    }
+                                }
+                                if model.screen_timeout_s == 0 {
+                                    println!("screen: auto-off never, now {}", if model.screen_on { "on" } else { "off" });
+                                } else {
+                                    println!("screen: auto-off after {} s, now {}", model.screen_timeout_s, if model.screen_on { "on" } else { "off" });
+                                }
                             } else if text == "ui" {
                                 // Dump what the screens show (for tests without eyes on the OLED).
                                 let st = radio.stats();
@@ -886,7 +935,9 @@ fn main() -> ! {
         let now = now_ms();
         if let Some(press) = btn.update(button.is_low(), now) {
             model.last_activity = now;
+            msg_wake_until = None;
             if !model.screen_on {
+                // The first press only wakes the screen.
                 model.screen_on = true;
                 let _ = oled.power(true);
             } else {
@@ -929,7 +980,35 @@ fn main() -> ! {
             }
             last_render = 0;
         }
-        if have_oled && model.screen_on && now.saturating_sub(last_render) >= 250 {
+        // Screen sleep: off after the timeout (or the message wake-up), and
+        // briefly back on for a new text if `WAKE_ON_MESSAGE`.
+        if have_oled && now.saturating_sub(boot_ms) >= 4500 {
+            if model.total_msgs != seen_total_msgs {
+                seen_total_msgs = model.total_msgs;
+                if WAKE_ON_MESSAGE && !model.screen_on {
+                    model.screen_on = true;
+                    let _ = oled.power(true);
+                    msg_wake_until = Some(now + WAKE_ON_MESSAGE_MS);
+                    last_render = 0;
+                } else if let Some(u) = msg_wake_until.as_mut() {
+                    *u = now + WAKE_ON_MESSAGE_MS;
+                }
+            }
+            let expired = match msg_wake_until {
+                Some(u) => now >= u,
+                None => model.screen_timeout_s > 0 && now.saturating_sub(model.last_activity) >= model.screen_timeout_s as u64 * 1000,
+            };
+            if model.screen_on && expired {
+                model.screen_on = false;
+                msg_wake_until = None;
+                let _ = oled.power(false);
+            }
+        } else {
+            seen_total_msgs = model.total_msgs;
+        }
+        // Model refresh at 4 Hz even with the screen off (the companion API
+        // reports the battery); drawing and I2C only while it is on.
+        if have_oled && now.saturating_sub(last_render) >= 250 {
             last_render = now;
             if now.saturating_sub(last_battery) >= 5000 {
                 last_battery = now;
@@ -950,7 +1029,9 @@ fn main() -> ! {
             model.sync_native(&node, now);
             model.compat = compat.mode.map(ui::Proto::from_id);
             model.scan = scan;
-            if now.saturating_sub(boot_ms) < 2500 {
+            if !model.screen_on {
+                // Asleep: nothing to draw.
+            } else if now.saturating_sub(boot_ms) < 2500 {
                 // Logo splash stays up.
             } else if now.saturating_sub(boot_ms) < 4500 {
                 if !boot_info_shown {
@@ -970,7 +1051,7 @@ fn main() -> ! {
             led_until = led_until.max(now + 30);
         }
         led.set_level(if now < led_until { Level::High } else { Level::Low });
-        if have_oled && oled.is_dirty() {
+        if have_oled && model.screen_on && oled.is_dirty() {
             // Two pages (~6 ms) per iteration keeps the radio polled during redraws.
             let _ = oled.flush_pages(2);
         }
