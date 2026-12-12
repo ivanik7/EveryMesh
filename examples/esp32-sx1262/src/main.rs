@@ -290,6 +290,20 @@ struct PendingDm {
     retry_at: u64,
 }
 const DM_RETRY_MS: u64 = 6_000;
+
+/// A MeshCore direct message of ours waiting for its ACK (stock companion:
+/// resent with attempt+1, new ACK code, up to 3 sends).
+struct PendingMcDm {
+    to: meshstar_protocols::model::IdentityRef,
+    text: alloc::string::String,
+    ts: u32,
+    attempt: u8,
+    code: [u8; 4],
+    frame: Vec<u8>,
+    handle: Option<u32>,
+    retry_at: u64,
+}
+const MC_DM_RETRY_MS: u64 = 8_000;
 const DM_MAX_SENDS: u8 = 3;
 
 struct TxItem {
@@ -501,8 +515,12 @@ fn main() -> ! {
     const MT_LISTEN_MS: u64 = 50;
     const VEXT_OFF_DURING_TX: bool = false;
     const SLEEP_AFTER_CAD: bool = false;
-    // RSSI on the home (Meshtastic) channel above which no MeshCore probe is made.
-    const SCAN_HOME_BUSY_DBM: i16 = -90;
+    // RSSI on the home (Meshtastic) channel above which no MeshCore probe is
+    // made: only a very strong, nearby Meshtastic transmission (whose
+    // adjacent-channel energy would trip the MeshCore CAD). At -90 dBm the
+    // ambient noise near a PC already crossed it and MeshCore was never
+    // probed (no MeshCore reception in scan).
+    const SCAN_HOME_BUSY_DBM: i16 = -50;
     // Periodic AGC reset while idle (Meshtastic does it too).
     const AGC_RESET_INTERVAL_MS: u64 = 60_000;
     const MC_CAD_SYMBOLS: u8 = 4;
@@ -571,6 +589,7 @@ fn main() -> ! {
     compat.set_repeat(meshstar_protocols::model::ProtocolId::MeshCore, rep_mc);
     let mut txq: Vec<TxItem> = Vec::new();
     let mut pending_dms: Vec<PendingDm> = Vec::new();
+    let mut pending_mc: Vec<PendingMcDm> = Vec::new();
     let mut duty = Duty { minutes: [0; 60], last_min: 0 };
     let mut tx_dropped = 0u32;
     let mut tx_cancelled = 0u32;
@@ -670,6 +689,17 @@ fn main() -> ! {
                 let mut r = [0u8; 32];
                 lbt_rng.fill_bytes(&mut r);
                 let res = compat.receive(on, &rx_buf[..n], &meta, now, r);
+                if on == meshstar_protocols::model::ProtocolId::MeshCore && !pending_mc.is_empty() {
+                    if let Some(code) = compat.meshcore_ack_in(&rx_buf[..n]) {
+                        if let Some(i) = pending_mc.iter().position(|p| p.code == code) {
+                            let p = pending_mc.remove(i);
+                            println!("[MeshCore] DM to {} acknowledged (attempt {})", p.to, p.attempt);
+                            if let Some(h) = p.handle {
+                                companion.foreign_delivered(h, true);
+                            }
+                        }
+                    }
+                }
                 println!("[{} {}] rx at {} ms fei {} {} B rssi {} snr {:.1}{}: {}", if scan { "scan" } else { "compat" }, on, now, radio.last_fei, n, meta.rssi_dbm, meta.snr_db, if res.duplicate { " dup" } else { "" }, res.line);
                 if let Some(key) = res.cancel {
                     let before = txq.len();
@@ -828,6 +858,12 @@ fn main() -> ! {
                 };
                 if let Some(h) = t.handle {
                     companion.foreign_sent(h, ok);
+                }
+                // Our MeshCore DM: (re)arm its ACK timeout.
+                if t.proto == meshstar_protocols::model::ProtocolId::MeshCore && !t.relay {
+                    if let Some(p) = pending_mc.iter_mut().find(|p| p.frame == t.frame) {
+                        p.retry_at = now_ms() + MC_DM_RETRY_MS;
+                    }
                 }
                 // Our Meshtastic DM: (re)arm its ACK timeout.
                 if t.proto == meshstar_protocols::model::ProtocolId::Meshtastic && !t.relay && t.frame.len() >= 16 {
@@ -992,6 +1028,41 @@ fn main() -> ! {
                 i += 1;
             }
         }
+        // Our unacknowledged MeshCore DMs: resend with attempt+1, then give up.
+        {
+            let now = now_ms();
+            let mut i = 0;
+            while i < pending_mc.len() {
+                if now >= pending_mc[i].retry_at {
+                    if pending_mc[i].attempt + 1 >= DM_MAX_SENDS {
+                        let p = pending_mc.remove(i);
+                        println!("[MeshCore] DM to {}: no ACK after {} sends", p.to, p.attempt + 1);
+                        if let Some(h) = p.handle {
+                            companion.foreign_delivered(h, false);
+                        }
+                        continue;
+                    }
+                    let mut r = [0u8; 32];
+                    lbt_rng.fill_bytes(&mut r);
+                    let p = &mut pending_mc[i];
+                    p.attempt += 1;
+                    p.retry_at = u64::MAX;
+                    match compat.encode_meshcore_dm(&p.to.clone(), &p.text.clone(), p.ts, p.attempt, now, r) {
+                        Ok((f, Some(code))) => {
+                            println!("[MeshCore] DM to {}: no ACK, attempt {}", p.to, p.attempt);
+                            p.code = code;
+                            p.frame = f.clone();
+                            txq.push(TxItem { proto: meshstar_protocols::model::ProtocolId::MeshCore, frame: f, due: now, relay: false, key: None, handle: None, what: "dm retry" });
+                        }
+                        _ => {
+                            pending_mc.remove(i);
+                            continue;
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
         // Persist learned MeshCore peer keys (rate-limited: flash wear).
         if compat.peers_dirty && now.saturating_sub(last_peers_save) >= PEERS_SAVE_MIN_INTERVAL_MS {
             compat.peers_dirty = false;
@@ -1131,7 +1202,18 @@ fn main() -> ! {
                                         if let Some(fs) = send {
                                             let mut r = [0u8; 32];
                                             lbt_rng.fill_bytes(&mut r);
-                                            match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now_ms(), r) {
+                                            let ts = compat.now_unix(now_ms());
+                                            let enc = if fs.proto == meshstar_protocols::model::ProtocolId::MeshCore {
+                                                compat.encode_meshcore_dm(&fs.to, &fs.text, ts, 0, now_ms(), r).map(|(f, code)| {
+                                                    if let (Some(code), false) = (code, fs.text.starts_with("--dry")) {
+                                                        pending_mc.push(PendingMcDm { to: fs.to.clone(), text: fs.text.clone(), ts, attempt: 0, code, frame: f.clone(), handle: None, retry_at: u64::MAX });
+                                                    }
+                                                    f
+                                                })
+                                            } else {
+                                                compat.encode_text_to(fs.proto, &fs.to, &fs.text, now_ms(), r)
+                                            };
+                                            match enc {
                                                 Ok(f) => {
                                                     println!("dm {} to {}: {} B, head {:02x?}", fs.proto, fs.to, f.len(), &f[..f.len().min(16)]);
                                                     if fs.text.starts_with("--dry") { continue; }
@@ -1524,6 +1606,23 @@ fn main() -> ! {
                             }
                             r.rotate_left(12);
                         }
+                    }
+                    // MeshCore DM: encoded with an attempt counter, ACK awaited.
+                    if fs.proto == meshstar_protocols::model::ProtocolId::MeshCore && !fs.to.is_broadcast() {
+                        let ts = compat.now_unix(now);
+                        match compat.encode_meshcore_dm(&fs.to, &fs.text, ts, 0, now, r) {
+                            Ok((f, code)) => {
+                                if let Some(code) = code {
+                                    pending_mc.push(PendingMcDm { to: fs.to.clone(), text: fs.text.clone(), ts, attempt: 0, code, frame: f.clone(), handle: Some(fs.handle), retry_at: u64::MAX });
+                                }
+                                txq.push(TxItem { proto: fs.proto, frame: f, due: now, relay: false, key: None, handle: Some(fs.handle), what: "dm" });
+                            }
+                            Err(e) => {
+                                println!("[companion] encode error {}", e);
+                                companion.foreign_sent(fs.handle, false);
+                            }
+                        }
+                        continue;
                     }
                     match compat.encode_text_to(fs.proto, &fs.to, &fs.text, now, r) {
                         // Reported to the app once it is on air.

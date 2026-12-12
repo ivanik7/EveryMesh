@@ -489,6 +489,39 @@ impl Compat {
         self.encode_text_to(mode, &IdentityRef::Broadcast(mode), text, now, random)
     }
 
+    /// MeshCore DM with an explicit attempt counter; returns the frame and
+    /// the ACK code the recipient will answer with.
+    pub fn encode_meshcore_dm(&mut self, to: &IdentityRef, text: &str, timestamp: u32, attempt: u8, now: u64, random: [u8; 32]) -> Result<(Vec<u8>, Option<[u8; 4]>), String> {
+        let mode = ProtocolId::MeshCore;
+        self.ctx.now_ms = now;
+        self.ctx.unix_time_s = self.unix_time(now);
+        self.ctx.random = random;
+        self.ctx.profile = Self::profile(mode);
+        self.select_identity(mode);
+        let adapter = self.detector.adapter(mode).ok_or_else(|| String::from("no adapter"))?;
+        let src = self.ctx.local.as_ref().map(|l| l.id.clone()).unwrap_or(IdentityRef::Broadcast(mode));
+        let mut m = UnifiedMessage::text(src, to.clone(), mode, text);
+        m.channel = None;
+        m.wants_ack = true;
+        m.timestamp = Some(timestamp);
+        m.set_meta(meshcore::meta::ATTEMPT, alloc::format!("{}", attempt));
+        let f = adapter.encode(&m, &self.ctx).map(|f| f.bytes).map_err(|e| alloc::format!("{}", e))?;
+        self.remember_sent(mode, &f, now);
+        let code = meshcore::expected_text_ack(timestamp, attempt, text, &self.meshcore_public_key());
+        Ok((f, code))
+    }
+
+    /// Current wall clock (unix seconds) as used for MeshCore timestamps.
+    pub fn now_unix(&self, now: u64) -> u32 {
+        self.unix_time(now)
+    }
+
+    /// ACK code in a received MeshCore frame (plain ACK or PATH+ACK to us).
+    pub fn meshcore_ack_in(&mut self, frame: &[u8]) -> Option<[u8; 4]> {
+        self.select_identity(ProtocolId::MeshCore);
+        meshcore::ack_in_frame(frame, &self.ctx)
+    }
+
     /// Encode a text for `mode` to `to`: the public channel (LongFast /
     /// Public) when `to` is a broadcast, otherwise a direct message
     /// (Meshtastic: unicast with want_ack; MeshCore: TXT_MSG to the peer key).
