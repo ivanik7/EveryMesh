@@ -1,0 +1,70 @@
+examples/common/companion.rs
+  s_ad24b51d8cefa8::t_410985054d2b55 75,248-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "0.0.71",
+  "base_commit_sha": "7fe03b56211994328ae5fce25843286465eaf076",
+  "prompts": {},
+  "sessions": {
+    "s_ad24b51d8cefa8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94aee944-622c-4afb-996b-4b4f35b045e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "ivanik <ivan170102@gmail.com>",
+      "usage": [
+        {
+          "model": "claude-opus-5-5",
+          "input_tokens": 66,
+          "output_tokens": 14949,
+          "cache_read_tokens": 5182110,
+          "cache_write_5m_tokens": 121280,
+          "cache_write_1h_tokens": 16532,
+          "assistant_messages": 33,
+          "turns": 1,
+          "ai_wall_ms": 83032,
+          "first_ts": "2026-12-12T12:39:25.522Z",
+          "last_ts": "2026-12-12T12:40:58.035Z",
+          "session_total_output_tokens": 886887
+        }
+      ],
+      "tools": [
+        {
+          "tool": "Agent",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 1055,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 1582,
+          "call_output_tokens": 1201
+        },
+        {
+          "tool": "Bash",
+          "model": "claude-opus-5-5",
+          "calls": 17,
+          "result_chars": 62455,
+          "result_input_tokens": 32,
+          "result_cache_write_5m_tokens": 30359,
+          "result_cache_write_1h_tokens": 7200,
+          "call_output_tokens": 7191
+        },
+        {
+          "tool": "Read",
+          "model": "claude-opus-5-5",
+          "calls": 1,
+          "result_chars": 1823,
+          "result_input_tokens": 2,
+          "result_cache_write_5m_tokens": 0,
+          "result_cache_write_1h_tokens": 900,
+          "call_output_tokens": 180
+        }
+      ],
+      "accepted_lines": 3,
+      "overridden_lines": 0
+    }
+  },
+  "install_id": "fc8a02eb-83f5-4d29-9f0c-995234d24066"
+}
