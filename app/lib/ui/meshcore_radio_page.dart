@@ -94,8 +94,8 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
     return null;
   }
 
-  /// Key of the preset matching the current values ('u:<id>' for user,
-  /// 'b:<idx>' for built-in), or null.
+  /// Key of the preset matching the current values (`u:<id>` for user,
+  /// `b:<idx>` for built-in), or null.
   String? _presetKey(List<McCustomPreset> custom) {
     final khz = parseMhzToKhz(_freq.text);
     if (khz == null) return null;

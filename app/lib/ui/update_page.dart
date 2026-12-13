@@ -220,7 +220,7 @@ class _UpdatePageState extends State<UpdatePage> {
               FilledButton.icon(
                 onPressed: !busy && rel?.apkAsset != null ? _updateApp : null,
                 icon: const Icon(Icons.download),
-                label: Text(appHasUpdate ? l.updateAppAction(rel!.tagName) : l.updateReinstallApp),
+                label: Text(appHasUpdate ? l.updateAppAction(rel.tagName) : l.updateReinstallApp),
               ),
             ]),
           ),

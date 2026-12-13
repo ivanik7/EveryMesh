@@ -169,7 +169,7 @@ Future<List<OnlineMapNode>> loadCachedOnlineNodes() async {
     final f = await _cacheFile();
     if (!await f.exists()) return const [];
     final text = await f.readAsString();
-    return compute(_decodeCachedList, text);
+    return await compute(_decodeCachedList, text);
   } catch (_) {
     return const [];
   }

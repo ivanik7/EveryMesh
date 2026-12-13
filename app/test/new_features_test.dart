@@ -14,7 +14,7 @@ void main() {
     // Manually build a WIFI_AP frame: type | ssid_len | ssid | rssi:i8 | ch:u8 | auth:u8
     final ssid = 'Home-2.4G'.codeUnits;
     final payload = <int>[Resp.wifiAp, ssid.length, ...ssid, (-58) & 0xFF, 6, 1];
-    final decoded = decodeResponse(Uint8List.fromList(payload));
+    final decoded = Response.decode(Uint8List.fromList(payload));
     expect(decoded, isA<WifiApResponse>());
     final ap = (decoded as WifiApResponse).ap;
     expect(ap.ssid, 'Home-2.4G');
