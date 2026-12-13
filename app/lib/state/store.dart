@@ -964,6 +964,11 @@ class Store extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('device');
     lastDeviceId = null;
+    info = null;
+    status = null;
+    settings = null;
+    identities = null;
+    wifi = null;
     await link.disconnect();
     notifyListeners();
   }

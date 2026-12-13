@@ -1453,5 +1453,6 @@
   "connectWifiScan": "Scan Wi-Fi network",
   "connectWifiScanning": "Scanning network...",
   "connectWifiFoundTitle": "Found on Wi-Fi",
-  "connectWifiNoneFound": "No EveryMesh nodes found on this Wi-Fi network"
+  "connectWifiNoneFound": "No EveryMesh nodes found on this Wi-Fi network",
+  "connectBlePermDenied": "Allow Nearby devices / Bluetooth permission in app settings to scan for nodes."
 }

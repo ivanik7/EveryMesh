@@ -151,6 +151,10 @@ class BleLink extends ChangeNotifier {
   // ------------------------------------------------------------------ BLE
 
   Future<void> startScan() async {
+    if (state == LinkState.scanning) return;
+    // Stop any background reconnect attempt so it cannot clobber BLE scanning.
+    _wantConnected = false;
+    _stopWifiLoop();
     found.clear();
     transport = LinkTransport.ble;
     error = null;
@@ -245,11 +249,13 @@ class BleLink extends ChangeNotifier {
 
   Future<void> connect(BluetoothDevice device) async {
     _stopWifiLoop();
+    stopWifiScan();
     transport = LinkTransport.ble;
     _wantConnected = true;
     _device = device;
     _backoffS = 1;
     await stopScan();
+    state = LinkState.off;
     await _connectOnce();
   }
 
@@ -309,6 +315,24 @@ class BleLink extends ChangeNotifier {
     }
   }
 
+  static bool _isLanInterface(String name) {
+    final n = name.toLowerCase();
+    for (final bad in const ['rmnet', 'ccmni', 'tun', 'ppp', 'pdp', 'wwan', 'dummy', 'v4-', 'clat']) {
+      if (n.startsWith(bad)) return false;
+    }
+    return true;
+  }
+
+  static bool _isPrivateLanIpv4(String ip) {
+    if (ip.startsWith('192.168.') || ip.startsWith('10.')) return true;
+    if (ip.startsWith('172.')) {
+      final parts = ip.split('.');
+      final second = parts.length == 4 ? int.tryParse(parts[1]) : null;
+      if (second != null && second >= 16 && second <= 31) return true;
+    }
+    return false;
+  }
+
   /// Auto-discover EveryMesh nodes on the local Wi-Fi subnet(s) by probing
   /// TCP port 80 and confirming `GET /api/status`.
   Future<void> scanWifiNodes() async {
@@ -317,19 +341,43 @@ class BleLink extends ChangeNotifier {
     discoveredWifiNodes.clear();
     notifyListeners();
 
+    void recordNode(DiscoveredWifiNode node) {
+      if (gen != _wifiScanGen) return;
+      final idx = discoveredWifiNodes.indexWhere((x) => x.host == node.host);
+      if (idx < 0) {
+        discoveredWifiNodes.add(node);
+      } else {
+        discoveredWifiNodes[idx] = node;
+      }
+      notifyListeners();
+    }
+
+    // Check mDNS hostname independently so slow Android DNS cannot stall IPv4 batches.
+    unawaited(() async {
+      try {
+        final addrs = await InternetAddress.lookup('everymesh.local', type: InternetAddressType.IPv4)
+            .timeout(const Duration(milliseconds: 1500));
+        if (addrs.isEmpty || gen != _wifiScanGen) return;
+        final node = await _probeWifiHost(addrs.first.address);
+        if (node != null) recordNode(node);
+      } catch (_) {}
+    }());
+
     final candidates = <String>{};
     for (final n in savedWifiNodes) {
       if (n.host.isNotEmpty) candidates.add(n.host);
     }
-    candidates.add('everymesh.local');
 
+    final ownIps = <String>{};
     final prefixes = <String>{};
     try {
       final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
       for (final iface in ifaces) {
+        if (!_isLanInterface(iface.name)) continue;
         for (final addr in iface.addresses) {
           final ip = addr.address;
-          if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+          if (_isPrivateLanIpv4(ip)) {
+            ownIps.add(ip);
             final parts = ip.split('.');
             if (parts.length == 4) {
               prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
@@ -341,7 +389,8 @@ class BleLink extends ChangeNotifier {
 
     for (final prefix in prefixes) {
       for (var i = 1; i <= 254; i++) {
-        candidates.add('$prefix.$i');
+        final ip = '$prefix.$i';
+        if (!ownIps.contains(ip)) candidates.add(ip);
       }
     }
 
@@ -355,14 +404,7 @@ class BleLink extends ChangeNotifier {
         await Future.wait(batch.map((host) async {
           if (gen != _wifiScanGen) return;
           final node = await _probeWifiHost(host);
-          if (node == null || gen != _wifiScanGen) return;
-          final idx = discoveredWifiNodes.indexWhere((x) => x.host == node.host);
-          if (idx < 0) {
-            discoveredWifiNodes.add(node);
-          } else {
-            discoveredWifiNodes[idx] = node;
-          }
-          notifyListeners();
+          if (node != null) recordNode(node);
         }));
       }
     } finally {
@@ -494,6 +536,7 @@ class BleLink extends ChangeNotifier {
     if (host.isEmpty) return WifiConnectResult.failed;
 
     await stopScan();
+    stopWifiScan();
     try {
       await _device?.disconnect();
     } catch (_) {}

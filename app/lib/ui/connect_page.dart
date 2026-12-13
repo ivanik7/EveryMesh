@@ -17,11 +17,19 @@ class ConnectPage extends StatefulWidget {
 
 class _ConnectPageState extends State<ConnectPage> {
   bool _permissionsOk = false;
+  bool _permissionsChecked = false;
   LinkTransport _tab = LinkTransport.ble;
   final TextEditingController _hostCtrl = TextEditingController();
   bool _wifiBusy = false;
   String? _wifiError;
   bool _poppedOnConnect = false;
+  BleLink? _link;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _link = context.read<BleLink>();
+  }
 
   @override
   void initState() {
@@ -43,14 +51,21 @@ class _ConnectPageState extends State<ConnectPage> {
 
   @override
   void dispose() {
+    _link?.stopWifiScan();
+    if (_link?.state == LinkState.scanning) {
+      _link?.stopScan();
+    }
     _hostCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _requestPermissions() async {
-    final wanted = [Permission.bluetoothScan, Permission.bluetoothConnect, Permission.locationWhenInUse, Permission.bluetooth];
+    final wanted = [Permission.bluetoothScan, Permission.bluetoothConnect, Permission.locationWhenInUse];
     final res = await wanted.request();
-    _permissionsOk = (res[Permission.bluetoothScan]?.isGranted ?? false) || (res[Permission.bluetooth]?.isGranted ?? false);
+    final scanOk = res[Permission.bluetoothScan]?.isGranted ?? false;
+    final connOk = res[Permission.bluetoothConnect]?.isGranted ?? false;
+    _permissionsOk = scanOk && connOk;
+    _permissionsChecked = true;
     if (mounted) setState(() {});
     if (_permissionsOk && mounted && _tab == LinkTransport.ble) {
       context.read<BleLink>().startScan();
@@ -261,7 +276,19 @@ class _ConnectPageState extends State<ConnectPage> {
           label: Text(link.state == LinkState.scanning ? l.connectScanning : l.connectScan),
         ),
       ]),
-      if (link.error != null && link.state == LinkState.off && link.transport == LinkTransport.ble)
+      if (_permissionsChecked && !_permissionsOk)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(children: [
+            Text(l.connectBlePermDenied, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+              OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
+              OutlinedButton.icon(onPressed: _requestPermissions, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
+            ]),
+          ]),
+        )
+      else if (link.error != null && link.state == LinkState.off && link.transport == LinkTransport.ble)
         Padding(
           padding: const EdgeInsets.all(16),
           child: Column(children: [
