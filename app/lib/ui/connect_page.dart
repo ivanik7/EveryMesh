@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import '../ble/link.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
+import 'app_settings_page.dart';
 import 'settings_page.dart';
+import 'update_page.dart';
 import 'widgets.dart';
 
 class ConnectPage extends StatefulWidget {
@@ -166,7 +168,22 @@ class _ConnectPageState extends State<ConnectPage> {
     return Scaffold(
       body: SafeArea(
         child: Column(children: [
-          const Align(alignment: Alignment.topRight, child: LanguageMenuButton()),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: l.updates,
+                icon: const Icon(Icons.system_update_alt),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
+              ),
+              IconButton(
+                tooltip: l.settingsApp,
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage())),
+              ),
+              const LanguageMenuButton(),
+            ],
+          ),
           Image.asset('assets/everymesh-logo.png', height: 84),
           const SizedBox(height: 6),
           Text(l.connectTagline, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: kStar)),

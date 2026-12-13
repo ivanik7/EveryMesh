@@ -1390,5 +1390,12 @@
   "wifiPairBody": "Look at the node's OLED display and enter the 6-digit Wi-Fi PIN code shown there.",
   "wifiPairCodeLabel": "6-digit code",
   "wifiPairConfirm": "Pair & Connect",
-  "wifiPairInvalid": "Invalid or expired code"
+  "wifiPairInvalid": "Invalid or expired code",
+  "appWebFlasher": "Web Flasher",
+  "appWebFlasherSub": "Flash firmware from a browser (USB)",
+  "appSupport": "Support & Bug Reports",
+  "appSupportSub": "Open GitHub Issues",
+  "appSourceCode": "GitHub Repository",
+  "appAbout": "About EveryMesh",
+  "aboutDescription": "Dual-network LoRa mesh client for Meshtastic and MeshCore over Bluetooth and Wi-Fi."
 }

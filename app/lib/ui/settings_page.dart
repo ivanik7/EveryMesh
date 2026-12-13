@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../state/store.dart';
+import 'app_settings_page.dart';
 import 'meshcore_radio_page.dart';
 import 'meshtastic_radio_page.dart';
 import 'position_section.dart';
@@ -126,6 +127,8 @@ class _SettingsPageState extends State<SettingsPage> {
         const PositionSection(),
         const Divider(height: 32),
         const RepeaterSection(),
+        const Divider(height: 32),
+        const AppInfoTiles(includeUpdates: false),
       ]),
     );
   }
