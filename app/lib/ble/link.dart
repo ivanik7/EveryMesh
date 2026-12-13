@@ -31,16 +31,21 @@ class FoundDevice {
 }
 
 class SavedBleNode {
-  const SavedBleNode({required this.id, this.name = ''});
+  const SavedBleNode({required this.id, this.name = '', this.lastUsedMs = 0});
   final String id;
   final String name;
+  final int lastUsedMs;
 
-  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'lastUsedMs': lastUsedMs};
 
   static SavedBleNode? fromJson(Map<String, dynamic> j) {
     final id = j['id'] as String?;
     if (id == null || id.isEmpty) return null;
-    return SavedBleNode(id: id, name: (j['name'] as String?) ?? '');
+    return SavedBleNode(
+      id: id,
+      name: (j['name'] as String?) ?? '',
+      lastUsedMs: (j['lastUsedMs'] as num?)?.toInt() ?? 0,
+    );
   }
 }
 
@@ -53,26 +58,33 @@ class DiscoveredWifiNode {
 }
 
 class SavedWifiNode {
-  const SavedWifiNode({required this.host, required this.token, this.name = ''});
+  const SavedWifiNode({required this.host, required this.token, this.name = '', this.lastUsedMs = 0});
   final String host;
   final String token;
   final String name;
+  final int lastUsedMs;
 
-  Map<String, dynamic> toJson() => {'host': host, 'token': token, 'name': name};
+  Map<String, dynamic> toJson() => {'host': host, 'token': token, 'name': name, 'lastUsedMs': lastUsedMs};
 
   static SavedWifiNode? fromJson(Map<String, dynamic> j) {
     final host = j['host'] as String?;
     final token = j['token'] as String?;
     if (host == null || host.isEmpty || token == null || token.isEmpty) return null;
-    return SavedWifiNode(host: host, token: token, name: (j['name'] as String?) ?? '');
+    return SavedWifiNode(
+      host: host,
+      token: token,
+      name: (j['name'] as String?) ?? '',
+      lastUsedMs: (j['lastUsedMs'] as num?)?.toInt() ?? 0,
+    );
   }
 }
 
 class BleLink extends ChangeNotifier {
   BleLink() {
-    _loadSavedWifiNodes();
-    _loadSavedBleNodes();
+    ready = Future.wait([_loadSavedWifiNodes(), _loadSavedBleNodes()]).then((_) {});
   }
+
+  late final Future<void> ready;
 
   static const _savedWifiKey = 'everymesh_wifi_nodes_v1';
   static const _savedBleKey = 'everymesh_ble_nodes_v1';
@@ -153,8 +165,11 @@ class BleLink extends ChangeNotifier {
   }
 
   Future<void> saveWifiNode(SavedWifiNode node) async {
+    final existing = savedWifiFor(node.host);
+    final keepName = node.name.isNotEmpty ? node.name : (existing?.name ?? '');
+    final ts = node.lastUsedMs > 0 ? node.lastUsedMs : DateTime.now().millisecondsSinceEpoch;
     savedWifiNodes.removeWhere((n) => n.host == node.host);
-    savedWifiNodes.insert(0, node);
+    savedWifiNodes.insert(0, SavedWifiNode(host: node.host, token: node.token, name: keepName, lastUsedMs: ts));
     await _persistSavedWifiNodes();
     notifyListeners();
   }
@@ -162,6 +177,15 @@ class BleLink extends ChangeNotifier {
   Future<void> removeSavedWifiNode(String host) async {
     savedWifiNodes.removeWhere((n) => n.host == host);
     await _persistSavedWifiNodes();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString('device') == 'wifi:$host') {
+        await prefs.remove('device');
+      }
+    } catch (_) {}
+    if (transport == LinkTransport.wifi && _wifiHost == host) {
+      await disconnect();
+    }
     notifyListeners();
   }
 
@@ -178,7 +202,7 @@ class BleLink extends ChangeNotifier {
         // Migrate last connected BLE device from legacy prefs key if present.
         final legacy = prefs.getString('device');
         if (legacy != null && legacy.isNotEmpty && !legacy.startsWith('wifi:')) {
-          savedBleNodes.add(SavedBleNode(id: legacy));
+          savedBleNodes.add(SavedBleNode(id: legacy, lastUsedMs: 1));
         }
       }
       notifyListeners();
@@ -197,8 +221,9 @@ class BleLink extends ChangeNotifier {
     final keepName = node.name.isNotEmpty
         ? node.name
         : (existingIdx >= 0 ? savedBleNodes[existingIdx].name : '');
+    final ts = node.lastUsedMs > 0 ? node.lastUsedMs : DateTime.now().millisecondsSinceEpoch;
     savedBleNodes.removeWhere((n) => n.id == node.id);
-    savedBleNodes.insert(0, SavedBleNode(id: node.id, name: keepName));
+    savedBleNodes.insert(0, SavedBleNode(id: node.id, name: keepName, lastUsedMs: ts));
     await _persistSavedBleNodes();
     notifyListeners();
   }
@@ -206,7 +231,35 @@ class BleLink extends ChangeNotifier {
   Future<void> removeSavedBleNode(String id) async {
     savedBleNodes.removeWhere((n) => n.id == id);
     await _persistSavedBleNodes();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getString('device') == id) {
+        await prefs.remove('device');
+      }
+    } catch (_) {}
+    if (transport == LinkTransport.ble && _device?.remoteId.str == id) {
+      await disconnect();
+    }
     notifyListeners();
+  }
+
+  /// Most recently connected device ID (`wifi:<host>` or BLE MAC) across both
+  /// saved lists, or `null` if both lists are empty.
+  String? mostRecentDeviceId() {
+    final ble = savedBleNodes.isNotEmpty ? savedBleNodes.first : null;
+    final wifi = savedWifiNodes.isNotEmpty ? savedWifiNodes.first : null;
+    if (ble == null && wifi == null) return null;
+    if (ble != null && wifi == null) return ble.id;
+    if (wifi != null && ble == null) return 'wifi:${wifi.host}';
+    return wifi!.lastUsedMs >= ble!.lastUsedMs ? 'wifi:${wifi.host}' : ble.id;
+  }
+
+  /// Whether [id] still exists in the saved BLE or Wi-Fi recent list.
+  bool hasSavedDevice(String id) {
+    if (id.startsWith('wifi:')) {
+      return savedWifiFor(id.substring(5)) != null;
+    }
+    return savedBleNodes.any((n) => n.id == id);
   }
 
   /// Update the display name of the currently connected BLE or Wi-Fi node
@@ -674,6 +727,7 @@ class BleLink extends ChangeNotifier {
       }
       _wifiFailCount = 0;
       state = LinkState.connected;
+      unawaited(saveWifiNode(SavedWifiNode(host: host, token: effectiveToken, name: effectiveName)));
       notifyListeners();
       if (res.body.isNotEmpty) _onBytes(res.body);
       _startWifiLoop();

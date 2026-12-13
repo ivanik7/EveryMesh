@@ -211,9 +211,14 @@ class Store extends ChangeNotifier {
     _updateTimer = Timer.periodic(const Duration(hours: 6), (_) {
       if (!_disposed) checkForUpdates();
     });
-    if (lastDeviceId != null) {
-      debugPrint('auto-reconnect to $lastDeviceId');
-      link.connectById(lastDeviceId!);
+    await link.ready;
+    if (_disposed || link.state == LinkState.connected) return;
+    final target = (lastDeviceId != null && link.hasSavedDevice(lastDeviceId!))
+        ? lastDeviceId
+        : link.mostRecentDeviceId();
+    if (target != null) {
+      debugPrint('auto-reconnect to $target');
+      link.connectById(target);
     }
   }
 
