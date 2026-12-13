@@ -201,7 +201,9 @@ class _UpdatePageState extends State<UpdatePage> {
     final store = context.watch<Store>();
     final rel = _release;
     final api = _resolveApiBase(store);
-    final nodeFw = store.info?.firmware ?? _nodeOta?.firmware ?? '';
+    final nodeFw = (_nodeOta != null && _nodeOta!.firmware.isNotEmpty)
+        ? _nodeOta!.firmware
+        : (store.info?.firmware ?? '');
     final appHasUpdate = rel != null && upd.compareVersions(upd.appVersion, rel.tagName) < 0;
     final fwHasUpdate = rel != null && nodeFw.isNotEmpty && upd.compareVersions(nodeFw, rel.tagName) < 0;
     final busy = _checking || _updatingApp || _updatingFw;
@@ -256,13 +258,24 @@ class _UpdatePageState extends State<UpdatePage> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.phone_android),
-                const SizedBox(width: 8),
-                Expanded(child: Text(l.updateAppTitle, style: Theme.of(context).textTheme.titleMedium)),
-                if (appHasUpdate)
-                  Chip(label: Text(l.updateAvailable), visualDensity: VisualDensity.compact),
-              ]),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.phone_android),
+                    const SizedBox(width: 8),
+                    Text(l.updateAppTitle, style: Theme.of(context).textTheme.titleMedium, softWrap: false),
+                  ]),
+                  if (appHasUpdate)
+                    Chip(
+                      label: Text(l.updateAvailable, style: const TextStyle(fontSize: 12)),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                ],
+              ),
               const SizedBox(height: 8),
               Text('${l.updateInstalled}: v${upd.appVersion}'),
               Text('${l.updateLatest}: ${rel?.tagName ?? (_checking ? '...' : '-')}'),
@@ -280,13 +293,24 @@ class _UpdatePageState extends State<UpdatePage> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.memory),
-                const SizedBox(width: 8),
-                Expanded(child: Text(l.updateFwTitle, style: Theme.of(context).textTheme.titleMedium)),
-                if (fwHasUpdate)
-                  Chip(label: Text(l.updateAvailable), visualDensity: VisualDensity.compact),
-              ]),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.memory),
+                    const SizedBox(width: 8),
+                    Text(l.updateFwTitle, style: Theme.of(context).textTheme.titleMedium, softWrap: false),
+                  ]),
+                  if (fwHasUpdate)
+                    Chip(
+                      label: Text(l.updateAvailable, style: const TextStyle(fontSize: 12)),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                ],
+              ),
               const SizedBox(height: 8),
               Text('${l.updateInstalled}: ${nodeFw.isEmpty ? '-' : nodeFw}'),
               Text('${l.updateLatest}: ${rel?.tagName ?? (_checking ? '...' : '-')}'),
