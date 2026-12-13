@@ -543,5 +543,12 @@
   "wifiPairBody": "Посмотрите на OLED-экран узла EveryMesh и введите показанный там 6-значный код.",
   "wifiPairCodeLabel": "6-значный код",
   "wifiPairConfirm": "Подтвердить",
-  "wifiPairInvalid": "Неверный или истёкший код"
+  "wifiPairInvalid": "Неверный или истёкший код",
+  "appWebFlasher": "Веб-флешер",
+  "appWebFlasherSub": "Прошивка ноды из браузера по USB",
+  "appSupport": "Поддержка и ошибки",
+  "appSupportSub": "Открыть GitHub Issues",
+  "appSourceCode": "Репозиторий GitHub",
+  "appAbout": "О приложении",
+  "aboutDescription": "Клиент для двух LoRa mesh-сетей (Meshtastic и MeshCore) с подключением по Bluetooth и Wi-Fi."
 }
