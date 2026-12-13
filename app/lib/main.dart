@@ -11,7 +11,6 @@ import 'ui/chats_page.dart';
 import 'ui/connect_page.dart';
 import 'ui/device_page.dart';
 import 'ui/map_page.dart';
-import 'ui/networks_page.dart';
 import 'ui/nodes_page.dart';
 import 'ui/update_page.dart';
 import 'ui/widgets.dart';
@@ -98,7 +97,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       const ChatsPage(),
       const NodesPage(),
       const MapPage(),
-      const NetworksPage(),
+      const SettingsHubPage(),
       hasNode ? const DevicePage() : const ConnectPage(embedded: true),
     ];
     final l = context.l10n;
@@ -106,8 +105,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       l.tabChats,
       l.tabNodes,
       l.tabMap,
-      l.tabNetworks,
-      hasNode ? (store.info?.name ?? l.tabDevice) : l.tabConnections,
+      l.settings,
+      hasNode ? (store.info?.name ?? l.tabConnections) : l.tabConnections,
     ];
     final linkIcon = connected
         ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected)
@@ -158,11 +157,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           NavigationDestination(icon: Badge(isLabelVisible: store.unreadTotal > 0, label: Text('${store.unreadTotal}'), child: const Icon(Icons.forum_outlined)), selectedIcon: const Icon(Icons.forum), label: l.tabChats),
           NavigationDestination(icon: Badge(isLabelVisible: store.nodes.isNotEmpty, label: Text('${store.nodes.length}'), child: const Icon(Icons.hub_outlined)), selectedIcon: const Icon(Icons.hub), label: l.tabNodes),
           NavigationDestination(icon: const Icon(Icons.map_outlined), selectedIcon: const Icon(Icons.map), label: l.tabMap),
-          NavigationDestination(icon: const Icon(Icons.radar_outlined), selectedIcon: const Icon(Icons.radar), label: l.tabNetworks),
+          NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings), label: l.settings),
           NavigationDestination(
-            icon: Icon(connected ? Icons.memory_outlined : Icons.portable_wifi_off, color: connected ? null : Colors.redAccent),
-            selectedIcon: Icon(connected ? Icons.memory : Icons.portable_wifi_off, color: connected ? null : Colors.redAccent),
-            label: hasNode ? l.tabDevice : l.tabConnections,
+            icon: Icon(connected ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected) : Icons.portable_wifi_off, color: connected ? kStar : Colors.redAccent),
+            selectedIcon: Icon(connected ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected) : Icons.portable_wifi_off, color: connected ? kStar : Colors.redAccent),
+            label: l.tabConnections,
           ),
         ],
       ),

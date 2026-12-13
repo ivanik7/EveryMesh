@@ -14,8 +14,15 @@ import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/updater.dart' as upd;
 import '../state/store.dart';
+import 'contacts_page.dart';
+import 'device_page.dart';
+import 'meshcore_radio_page.dart';
+import 'meshtastic_radio_page.dart';
+import 'networks_page.dart';
+import 'qr_page.dart';
 import 'settings_page.dart';
 import 'update_page.dart';
+import 'wifi_page.dart';
 import 'widgets.dart';
 
 const String _repoUrl = 'https://github.com/ivanik7/EveryMesh';
@@ -568,14 +575,114 @@ class AppSettingsPage extends StatelessWidget {
     final l = context.l10n;
     return Scaffold(
       appBar: AppBar(title: Text(l.settingsApp)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
-        children: [
-          _sectionHeader(context, l.language),
-          const LanguageSelector(),
-          const AppInfoTiles(includeUpdates: true),
+      body: const SettingsHubPage(),
+    );
+  }
+}
+
+/// Main Settings tab (like Meshtastic): grouped cards for Device/Radio settings,
+/// Backup & Restore, App tools, and Information/Version. Works both offline and
+/// when connected to a node.
+class SettingsHubPage extends StatelessWidget {
+  const SettingsHubPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final store = context.watch<Store>();
+    final connected = context.watch<BleLink>().state == LinkState.connected;
+    final hasNode = connected || store.info != null;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+      children: [
+        if (hasNode) ...[
+          _sectionHeader(context, l.settingsNode),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Column(children: [
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(l.settingsNode),
+                subtitle: Text(store.info?.name ?? ''),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.settings_input_antenna),
+                title: Text(l.radioMtTitle),
+                subtitle: Text(l.radioMtSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeshtasticRadioPage())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.hub_outlined),
+                title: Text(l.radioMcTitle),
+                subtitle: Text(l.radioMcSubtitle),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeshCoreRadioPage())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.radar_outlined),
+                title: Text(l.tabNetworks),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: Text(l.tabNetworks)),
+                      body: const NetworksPage(),
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.wifi),
+                title: Text(l.wifi),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WifiPage())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.contacts_outlined),
+                title: Text(l.contacts),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContactsPage())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.qr_code_2),
+                title: Text(l.myQr),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.memory_outlined),
+                title: Text(l.tabDevice),
+                subtitle: Text(l.batteryCalButton),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: Text(store.info?.name ?? l.tabDevice)),
+                      body: const DevicePage(),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ),
         ],
-      ),
+        _sectionHeader(context, l.language),
+        const LanguageSelector(),
+        const AppInfoTiles(includeUpdates: true),
+      ],
     );
   }
 }
