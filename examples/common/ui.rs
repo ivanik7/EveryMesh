@@ -56,6 +56,7 @@ const ICON_BRIDGE: [u8; 7] = [0x20, 0x7E, 0x20, 0x00, 0x08, 0xFC, 0x08];
 const ICON_MOON: [u8; 7] = [0x38, 0x60, 0xC0, 0xC0, 0xC0, 0x60, 0x38];
 const ICON_ANCHOR: [u8; 7] = [0x20, 0x50, 0x20, 0xF8, 0x20, 0xA8, 0x70];
 const ICON_ANTENNA: [u8; 7] = [0x88, 0x50, 0x20, 0x20, 0x20, 0x20, 0x20];
+const ICON_WIFI: [u8; 7] = [0x7C, 0x82, 0x38, 0x44, 0x10, 0x10, 0x00];
 const ICON_MAIL_W: usize = 9;
 const ICON_MAIL: [u16; 7] = [0x1FF, 0x101, 0x183, 0x145, 0x129, 0x111, 0x1FF];
 
@@ -649,6 +650,8 @@ pub struct UiModel {
     pub total_msgs: u32,
     /// Active Wi-Fi pairing PIN (6-digit code, expires_at_ms).
     pub pair_pin: Option<(u32, u64)>,
+    /// Current Wi-Fi IPv4 address when connected.
+    pub wifi_ip: Option<[u8; 4]>,
 }
 
 impl UiModel {
@@ -660,7 +663,7 @@ impl UiModel {
         let mut nets = heapless::Vec::new();
         let _ = nets.push(UiNet { proto: Proto::Meshtastic, name: Name::try_from("LongFast").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
         let _ = nets.push(UiNet { proto: Proto::MeshCore, name: Name::try_from("Public").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
-        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, battery_display_mode: 1, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0, pair_pin: None }
+        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, battery_display_mode: 1, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0, pair_pin: None, wifi_ip: None }
     }
 
     pub fn unread(&self) -> usize {
@@ -1143,6 +1146,10 @@ impl Ui {
             }
             r -= 4;
         }
+        if m.wifi_ip.is_some() && r - x >= 9 {
+            d.icon8(r - 7, 2, &ICON_WIFI, false);
+            r -= 10;
+        }
         if !m.nodes.is_empty() {
             let n = alloc::format!("{}", m.nodes.len());
             if r - x >= font::width(&n) + 10 {
@@ -1194,6 +1201,10 @@ impl Ui {
         if m.nodes.is_empty() {
             d.text(4, 22, tr("Listening...", "Слушаю эфир…"));
             d.text(4, 34, tr("no nodes heard yet", "узлов пока нет"));
+            if let Some(ip) = m.wifi_ip {
+                let s = alloc::format!("IP {}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]);
+                d.text(4, 48, &s);
+            }
             return;
         }
         let start = self.window(m.nodes.len(), 5);
@@ -1376,8 +1387,13 @@ impl Ui {
         d.text_right(WIDTH as i32 - 4, 14, role);
         let id = alloc::format!("ID {}", m.short_id);
         d.text(2, 24, &id);
-        let l = alloc::format!("{} {}, {} {}", m.nodes.len(), tr("nodes", "узл"), m.msgs.len(), tr("msgs", "сообщ"));
-        d.text(2, 34, &l);
+        if let Some(ip) = m.wifi_ip {
+            let s = alloc::format!("IP {}.{}.{}.{}", ip[0], ip[1], ip[2], ip[3]);
+            d.text(2, 34, &s);
+        } else {
+            let l = alloc::format!("{} {}, {} {}", m.nodes.len(), tr("nodes", "узл"), m.msgs.len(), tr("msgs", "сообщ"));
+            d.text(2, 34, &l);
+        }
         let bat = match m.battery_mv {
             Some(mv) if m.on_external_power() => alloc::format!("{} {}.{:02}{} USB", tr("bat", "бат"), mv / 1000, (mv % 1000) / 10, tr("V", "В")),
             Some(mv) => alloc::format!("{} {}.{:02}{} {}%", tr("bat", "бат"), mv / 1000, (mv % 1000) / 10, tr("V", "В"), m.battery_percent().unwrap_or(0)),
