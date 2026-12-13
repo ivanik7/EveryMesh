@@ -552,5 +552,19 @@
   "appAbout": "О приложении",
   "aboutDescription": "Клиент для двух LoRa mesh-сетей (Meshtastic и MeshCore) с подключением по Bluetooth и Wi-Fi.",
   "tabConnections": "Соединения",
-  "connectNoDevice": "Устройство не выбрано"
+  "connectNoDevice": "Устройство не выбрано",
+  "sectionBackup": "Бэкап и восстановление",
+  "sectionInfo": "Информация",
+  "backupExportTitle": "Экспорт настроек",
+  "backupImportTitle": "Импорт настроек",
+  "backupImportBtn": "Восстановить",
+  "backupExported": "Бэкап скопирован и сохранён в {path}",
+  "backupImported": "Восстановлено разделов настроек: {count}",
+  "exportPacketsTitle": "Экспортировать все пакеты",
+  "exportPacketsSub": "Сохранить сообщения и RSSI/хопы в CSV",
+  "packetsExported": "Экспортировано пакетов: {count} ({path})",
+  "appSystemSettings": "Уведомления и настройки системы",
+  "appSystemSettingsSub": "Разрешения и каналы уведомлений",
+  "appLicenses": "Подтверждения и лицензии",
+  "appVersionTitle": "Версия"
 }
