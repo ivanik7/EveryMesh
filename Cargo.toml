@@ -14,7 +14,7 @@ members = [
 exclude = ["examples/esp32-sx1262", "examples/esp32-sx1276", "examples/stm32f1-specter", "examples/nrf52840"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/everymesh/everymesh"
