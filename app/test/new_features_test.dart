@@ -99,5 +99,12 @@ void main() {
     expect(mt.first.hwModel, 'RAK4631');
     expect(mt.first.lat, closeTo(44.433408, 0.0001));
     expect(mt.first.lon, closeTo(-100.2176512, 0.0001));
+
+    // Viewport bounds filter drops out-of-area nodes during parsing.
+    const mgnBounds = MapGeoBounds(south: 53.0, north: 54.0, west: 58.0, east: 60.0);
+    expect(parseMeshCoreNodesJson(mcJson, bounds: mgnBounds), isEmpty);
+    expect(parseMeshtasticNodesJson(mtJson, bounds: mgnBounds), isEmpty);
+    const moscowBounds = MapGeoBounds(south: 55.0, north: 56.5, west: 37.0, east: 38.5);
+    expect(parseMeshCoreNodesJson(mcJson, bounds: moscowBounds), hasLength(1));
   });
 }
