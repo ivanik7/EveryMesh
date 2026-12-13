@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Current companion app version (kept in sync with pubspec.yaml).
-const String appVersion = '0.2.3';
+const String appVersion = '0.2.3.1';
 const String githubOwnerRepo = 'ivanik7/EveryMesh';
 const String latestReleaseApiUrl = 'https://api.github.com/repos/$githubOwnerRepo/releases/latest';
 const String releasesPageUrl = 'https://github.com/$githubOwnerRepo/releases';
@@ -73,7 +73,7 @@ class OtaUploadResult {
 int compareVersions(String a, String b) {
   List<int> parse(String s) {
     final clean = s.trim().replaceFirst(RegExp(r'^[vV]'), '').split(RegExp(r'[-+]')).first;
-    return clean.split('.').map((p) => int.tryParse(p) ?? 0).toList();
+    return clean.split(RegExp(r'[._]')).map((p) => int.tryParse(p) ?? 0).toList();
   }
 
   final pa = parse(a);
