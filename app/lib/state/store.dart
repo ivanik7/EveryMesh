@@ -198,6 +198,30 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// Reload contacts, custom presets, and sharePosition from SharedPreferences
+  /// after restoring a backup.
+  Future<void> reloadLocalPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    sharePosition = prefs.getBool('sharePosition') ?? sharePosition;
+    try {
+      final list = jsonDecode(prefs.getString('contacts') ?? '[]') as List;
+      contacts
+        ..clear()
+        ..addAll(list.map((j) => sl.SharedContact.fromJson(j)));
+    } catch (_) {}
+    try {
+      final mc = jsonDecode(prefs.getString('customMcPresets') ?? '[]') as List;
+      customMcPresets
+        ..clear()
+        ..addAll(mc.map((j) => rt.McCustomPreset.fromJson(j as Map<String, dynamic>)));
+      final mt = jsonDecode(prefs.getString('customMtPresets') ?? '[]') as List;
+      customMtPresets
+        ..clear()
+        ..addAll(mt.map((j) => rt.MtCustomPreset.fromJson(j as Map<String, dynamic>)));
+    } catch (_) {}
+    notifyListeners();
+  }
+
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('threads', jsonEncode(threads.values.map((t) => t.toJson()).toList()));

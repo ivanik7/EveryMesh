@@ -1413,6 +1413,20 @@
   "@backupImported": {
     "placeholders": { "count": { "type": "String" } }
   },
+  "backupExportedWithNode": "App & node backup copied & saved to {path}",
+  "@backupExportedWithNode": {
+    "placeholders": { "path": { "type": "String" } }
+  },
+  "backupImportedWithNode": "Restored {appCount} app + {nodeCount} node sections",
+  "@backupImportedWithNode": {
+    "placeholders": {
+      "appCount": { "type": "String" },
+      "nodeCount": { "type": "String" }
+    }
+  },
+  "backupApplyNode": "Also apply settings to connected node",
+  "backupSubWithNode": "Node radio, channels, repeater, calibration + app",
+  "backupSubAppOnly": "App presets, contacts, Wi-Fi (connect node for radio backup)",
   "exportPacketsTitle": "Export all packets",
   "exportPacketsSub": "Save messages & RSSI/hops to CSV",
   "packetsExported": "Exported {count} packets to {path}",
