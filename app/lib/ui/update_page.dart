@@ -170,6 +170,13 @@ class _UpdatePageState extends State<UpdatePage> {
       });
       if (mounted) {
         messenger.showSnackBar(SnackBar(content: Text(l.updateFwDone(res.slot))));
+        // Node reboots into the new slot and rejoins Wi-Fi (~6-8 s); refresh
+        // status automatically so the updated firmware version & board appear.
+        Future<void>.delayed(const Duration(seconds: 8), () {
+          if (!mounted) return;
+          store.refresh();
+          _check();
+        });
       }
     } catch (e) {
       if (mounted) {
