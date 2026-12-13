@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
@@ -32,6 +34,11 @@ class _MapPageState extends State<MapPage> {
   bool _showMeshtastic = true;
   bool _showLinks = true;
   bool _loadingOnline = false;
+  bool _locating = false;
+  bool _mapReady = false;
+  LatLng? _pendingCenter;
+  double _pendingZoom = 11;
+  LatLng? _phonePos;
   List<OnlineMapNode> _onlineNodes = const [];
   TileProvider _tileProvider = NetworkTileProvider();
   LatLngBounds? _visibleBounds;
@@ -41,7 +48,122 @@ class _MapPageState extends State<MapPage> {
   void initState() {
     super.initState();
     _initTileCache();
+    _loadSavedCenterAndLocate();
     _loadOnline();
+  }
+
+  void _moveTo(LatLng pt, double zoom) {
+    if (_mapReady) {
+      try {
+        _map.move(pt, zoom);
+      } catch (_) {}
+    } else {
+      _pendingCenter = pt;
+      _pendingZoom = zoom;
+    }
+  }
+
+  Future<void> _loadSavedCenterAndLocate() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lat = prefs.getDouble('lastMapLat');
+      final lon = prefs.getDouble('lastMapLon');
+      if (lat != null && lon != null && mounted) {
+        final saved = LatLng(lat, lon);
+        setState(() => _cameraCenter = saved);
+        _moveTo(saved, 11);
+      }
+    } catch (_) {}
+    await _locateMe(requestIfDenied: true, center: true);
+  }
+
+  Future<void> _saveCenter(LatLng pt) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('lastMapLat', pt.latitude);
+      await prefs.setDouble('lastMapLon', pt.longitude);
+    } catch (_) {}
+  }
+
+  LatLng? _effectiveMe(Store store) {
+    final p = store.myPosition;
+    if (p != null) return LatLng(p.latitude, p.longitude);
+    return _phonePos;
+  }
+
+  Future<void> _locateMe({required bool requestIfDenied, required bool center}) async {
+    if (_locating) return;
+    if (mounted) setState(() => _locating = true);
+    try {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        if (requestIfDenied && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(context.l10n.mapLocationOff),
+            action: SnackBarAction(
+              label: context.l10n.openSettings,
+              onPressed: () {
+                Geolocator.openLocationSettings();
+              },
+            ),
+          ));
+        }
+        return;
+      }
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied && requestIfDenied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied || perm == LocationPermission.deniedForever) {
+        if (requestIfDenied && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(context.l10n.logPositionDenied),
+            action: SnackBarAction(
+              label: context.l10n.openSettings,
+              onPressed: () {
+                Geolocator.openAppSettings();
+              },
+            ),
+          ));
+        }
+        return;
+      }
+
+      // Fast path: last known GPS position for immediate centering.
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null && mounted) {
+        final pt = LatLng(last.latitude, last.longitude);
+        setState(() {
+          _phonePos = pt;
+          _cameraCenter = pt;
+        });
+        _saveCenter(pt);
+        if (center) {
+          _centredOnce = true;
+          _moveTo(pt, 11);
+        }
+      }
+
+      // Fresh GPS fix.
+      final fresh = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 12)),
+      );
+      if (!mounted) return;
+      final pt = LatLng(fresh.latitude, fresh.longitude);
+      setState(() {
+        _phonePos = pt;
+        _cameraCenter = pt;
+      });
+      _saveCenter(pt);
+      if (center) {
+        _centredOnce = true;
+        _moveTo(pt, 12);
+      }
+    } catch (_) {
+      // Last-known position (if any) is already applied.
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   Future<void> _initTileCache() async {
@@ -90,8 +212,8 @@ class _MapPageState extends State<MapPage> {
   /// Local points worth framing: our GPS position and every locally heard node.
   List<LatLng> _localPoints(Store store) {
     final pts = <LatLng>[];
-    final me = store.myPosition;
-    if (me != null) pts.add(LatLng(me.latitude, me.longitude));
+    final me = _effectiveMe(store);
+    if (me != null) pts.add(me);
     for (final n in store.nodes.values) {
       if (n.hasPosition && _protoVisible(n.proto)) pts.add(LatLng(n.lat, n.lon));
     }
@@ -181,8 +303,7 @@ class _MapPageState extends State<MapPage> {
   List<Polyline> _buildPolylines(Store store, List<p.NodeEntry> locatedLocal, List<OnlineMapNode> visibleOnline) {
     if (!_showLinks) return const [];
     final lines = <Polyline>[];
-    final me = store.myPosition;
-    final mePt = me != null ? LatLng(me.latitude, me.longitude) : null;
+    final mePt = _effectiveMe(store);
 
     if (_showLocal) {
       // 1. Traced routes (MeshCore & Meshtastic).
@@ -325,7 +446,7 @@ class _MapPageState extends State<MapPage> {
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
     final l = context.l10n;
-    final me = store.myPosition;
+    final mePt = _effectiveMe(store);
     final locatedLocal = _showLocal
         ? store.nodes.values.where((n) => n.hasPosition && _protoVisible(n.proto)).toList()
         : const <p.NodeEntry>[];
@@ -349,6 +470,13 @@ class _MapPageState extends State<MapPage> {
           initialZoom: 5,
           backgroundColor: const Color(0xFF10233A),
           onMapReady: () {
+            _mapReady = true;
+            if (_pendingCenter != null) {
+              final target = _pendingCenter!;
+              final z = _pendingZoom;
+              _pendingCenter = null;
+              _map.move(target, z);
+            }
             if (mounted) {
               setState(() {
                 _visibleBounds = _map.camera.visibleBounds;
@@ -403,9 +531,9 @@ class _MapPageState extends State<MapPage> {
                   ),
                 ),
               ),
-            if (me != null)
+            if (mePt != null)
               Marker(
-                point: LatLng(me.latitude, me.longitude),
+                point: mePt,
                 width: 30,
                 height: 30,
                 child: Container(
@@ -467,7 +595,7 @@ class _MapPageState extends State<MapPage> {
               dense: true,
               title: Text(l.mapSharePosition),
               subtitle: Text(store.sharePosition
-                  ? (me == null ? l.mapWaitingGps : l.mapBroadcasting)
+                  ? (store.myPosition == null ? l.mapWaitingGps : l.mapBroadcasting)
                   : '${l.mapSourceLocal}: ${locatedLocal.length} · ${l.mapSourceInternet}: ${visibleOnline.length}/${_onlineNodes.length}'),
               value: store.sharePosition,
               onChanged: (v) => store.setSharePosition(v),
@@ -535,7 +663,19 @@ class _MapPageState extends State<MapPage> {
           const SizedBox(height: 8),
           FloatingActionButton.small(heroTag: 'zout', tooltip: l.zoomOut, onPressed: () => _map.move(_map.camera.center, _map.camera.zoom - 1), child: const Icon(Icons.remove)),
           const SizedBox(height: 8),
-          FloatingActionButton(heroTag: 'fit', tooltip: l.fitAll, onPressed: pts.isEmpty ? null : () => _fit(store), backgroundColor: pts.isEmpty ? Colors.grey : kStar, child: const Icon(Icons.center_focus_strong)),
+          FloatingActionButton.small(
+            heroTag: 'my_loc',
+            tooltip: l.mapMyLocation,
+            onPressed: _locating ? null : () => _locateMe(requestIfDenied: true, center: true),
+            backgroundColor: kStar,
+            child: _locating
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+                : const Icon(Icons.my_location, color: Colors.black),
+          ),
+          if (pts.length > 1) ...[
+            const SizedBox(height: 8),
+            FloatingActionButton.small(heroTag: 'fit', tooltip: l.fitAll, onPressed: () => _fit(store), child: const Icon(Icons.center_focus_strong)),
+          ],
         ]),
       ),
     ]);
