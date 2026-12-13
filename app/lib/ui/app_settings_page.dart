@@ -14,11 +14,11 @@ import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/updater.dart' as upd;
 import '../state/store.dart';
+import 'connect_page.dart';
 import 'contacts_page.dart';
 import 'device_page.dart';
 import 'meshcore_radio_page.dart';
 import 'meshtastic_radio_page.dart';
-import 'networks_page.dart';
 import 'qr_page.dart';
 import 'settings_page.dart';
 import 'update_page.dart';
@@ -590,12 +590,43 @@ class SettingsHubPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final store = context.watch<Store>();
-    final connected = context.watch<BleLink>().state == LinkState.connected;
+    final link = context.watch<BleLink>();
+    final connected = link.state == LinkState.connected;
     final hasNode = connected || store.info != null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
       children: [
+        _sectionHeader(context, l.tabConnections),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: Icon(
+              connected
+                  ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected)
+                  : Icons.portable_wifi_off,
+              color: connected ? kStar : Colors.redAccent,
+            ),
+            title: Text(connected ? (store.info?.name ?? link.deviceName) : l.connectNoDevice),
+            subtitle: Text(
+              connected
+                  ? '${link.transport == LinkTransport.wifi ? 'Wi-Fi' : 'Bluetooth'} · ${link.deviceName}'
+                  : '${l.connectTabBle} / ${l.connectTabWifi}',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => connected
+                    ? Scaffold(
+                        appBar: AppBar(title: Text(store.info?.name ?? l.tabDevice)),
+                        body: const DevicePage(),
+                      )
+                    : const ConnectPage(),
+              ),
+            ),
+          ),
+        ),
         if (hasNode) ...[
           _sectionHeader(context, l.settingsNode),
           Card(
@@ -623,21 +654,6 @@ class SettingsHubPage extends StatelessWidget {
                 subtitle: Text(l.radioMcSubtitle),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MeshCoreRadioPage())),
-              ),
-              const Divider(height: 1, indent: 56),
-              ListTile(
-                leading: const Icon(Icons.radar_outlined),
-                title: Text(l.tabNetworks),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => Scaffold(
-                      appBar: AppBar(title: Text(l.tabNetworks)),
-                      body: const NetworksPage(),
-                    ),
-                  ),
-                ),
               ),
               const Divider(height: 1, indent: 56),
               ListTile(
