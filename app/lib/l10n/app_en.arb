@@ -1399,5 +1399,31 @@
   "appAbout": "About EveryMesh",
   "aboutDescription": "Dual-network LoRa mesh client for Meshtastic and MeshCore over Bluetooth and Wi-Fi.",
   "tabConnections": "Connections",
-  "connectNoDevice": "No device selected"
+  "connectNoDevice": "No device selected",
+  "sectionBackup": "Backup & Restore",
+  "sectionInfo": "Information",
+  "backupExportTitle": "Export settings",
+  "backupImportTitle": "Import settings",
+  "backupImportBtn": "Restore",
+  "backupExported": "Backup copied & saved to {path}",
+  "@backupExported": {
+    "placeholders": { "path": { "type": "String" } }
+  },
+  "backupImported": "Restored {count} setting entries",
+  "@backupImported": {
+    "placeholders": { "count": { "type": "String" } }
+  },
+  "exportPacketsTitle": "Export all packets",
+  "exportPacketsSub": "Save messages & RSSI/hops to CSV",
+  "packetsExported": "Exported {count} packets to {path}",
+  "@packetsExported": {
+    "placeholders": {
+      "count": { "type": "String" },
+      "path": { "type": "String" }
+    }
+  },
+  "appSystemSettings": "Notifications & system settings",
+  "appSystemSettingsSub": "Permissions and notification channels",
+  "appLicenses": "Acknowledgements & Licenses",
+  "appVersionTitle": "Version"
 }
