@@ -520,5 +520,15 @@
   "mapSourceLocal": "Локальные",
   "mapSourceInternet": "Интернет",
   "mapLastSeen": "Был в сети",
-  "mapRefreshOnline": "Обновить онлайн-карту"
+  "mapRefreshOnline": "Обновить онлайн-карту",
+  "batteryCalButton": "Калибровка АКБ",
+  "batteryCalTitle": "Калибровка батареи",
+  "batteryCalCurrent": "Сырое: {raw} В · Калиброванное: {cal} В ({pct})",
+  "batteryCalActualV": "Реальное напряжение (В, по мультиметру)",
+  "batteryCalFactor": "Коэффициент",
+  "batteryCalReset": "Сбросить на 1.000×",
+  "batteryCalSaved": "Калибровка АКБ сохранена ({factor}×)",
+  "batteryDisplayLabel": "Индикатор АКБ на экране узла",
+  "batteryDisplayPercent": "Проценты",
+  "batteryDisplayIcon": "Значок"
 }

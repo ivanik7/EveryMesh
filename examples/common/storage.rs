@@ -43,6 +43,36 @@ pub struct StorageMap {
 }
 
 const SEED_MAGIC: &[u8; 4] = b"MSS1";
+const BAT_CAL_MAGIC: &[u8; 4] = b"MBC2";
+const BAT_CAL_MAGIC_V1: &[u8; 4] = b"MBC1";
+const BAT_CAL_OFFSET_FROM_POS: u32 = 0x40;
+
+pub fn load_battery_cal<F: ReadStorage>(flash: &mut F, map: &StorageMap) -> (u16, u8) {
+    let mut b = [0u8; 7];
+    if flash.read(map.position + BAT_CAL_OFFSET_FROM_POS, &mut b).is_ok() {
+        if &b[..4] == BAT_CAL_MAGIC {
+            let p = u16::from_le_bytes([b[4], b[5]]);
+            let m = if b[6] <= 1 { b[6] } else { 1 };
+            if (700..=1300).contains(&p) {
+                return (p, m);
+            }
+        } else if &b[..4] == BAT_CAL_MAGIC_V1 {
+            let p = u16::from_le_bytes([b[4], b[5]]);
+            if (700..=1300).contains(&p) {
+                return (p, 1);
+            }
+        }
+    }
+    (1000, 1)
+}
+
+pub fn save_battery_cal<F: Storage>(flash: &mut F, map: &StorageMap, permille: u16, display_mode: u8) {
+    let mut b = [0u8; 7];
+    b[..4].copy_from_slice(BAT_CAL_MAGIC);
+    b[4..6].copy_from_slice(&permille.to_le_bytes());
+    b[6] = display_mode.min(1);
+    let _ = flash.write(map.position + BAT_CAL_OFFSET_FROM_POS, &b);
+}
 
 /// Settings record (same sector as the seed, after it):
 /// "MSC1" | role | profile | tx_power | mode | beacon_s:u16le | name_len | name[31].

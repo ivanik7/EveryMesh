@@ -228,6 +228,11 @@ impl HttpServer {
             }
             match c.phase {
                 Phase::Reading => {
+                    // Wait for the 3-way handshake to finish before checking may_recv()
+                    // (in SynReceived, may_recv() is false and would prematurely close).
+                    if s.state() == tcp::State::SynReceived {
+                        continue;
+                    }
                     let mut tmp = [0u8; 256];
                     while s.can_recv() && c.req.len() < MAX_REQUEST {
                         let room = (MAX_REQUEST - c.req.len()).min(tmp.len());
@@ -491,6 +496,7 @@ fn json(code: u16, body: String) -> Vec<u8> {
 }
 
 fn route(r: &HttpRequest, wifi: &WifiStatus, b: &mut dyn Backend) -> Vec<u8> {
+    println!("http: {} {}", r.method, r.path);
     if r.method == "OPTIONS" {
         return reply(204, "text/plain", b"");
     }

@@ -321,6 +321,11 @@ pub enum Request {
     /// Scan nearby 2.4 GHz Wi-Fi access points; answered by zero or more
     /// `WifiAp` frames followed by `End { kind: SCAN_WIFI }`.
     ScanWifi,
+    /// Battery voltage calibration factor (permille, 1000 = 1.000x); answered by `BatteryCal`.
+    GetBatteryCal,
+    /// Set and persist battery voltage calibration factor (700..=1300 permille)
+    /// and OLED display mode (0 = icon, 1 = percent); answered by `BatteryCal`.
+    SetBatteryCal { permille: u16, display_mode: u8 },
 }
 
 /// How our position (from the phone, `SetPosition`) goes on air.
@@ -479,6 +484,9 @@ pub enum Response {
     Wifi(WifiStatus),
     /// One discovered Wi-Fi access point (answer to `ScanWifi`, terminated by `End`).
     WifiAp(WifiAp),
+    /// Battery calibration factor (permille, 1000 = 1.000x), raw uncalibrated mV,
+    /// and OLED display mode (0 = icon, 1 = percent).
+    BatteryCal { permille: u16, raw_mv: u16, display_mode: u8 },
 }
 
 /// One scanned Wi-Fi access point. `auth`: 0 = open, 1 = secured (WPA/WPA2/WPA3/WEP).
@@ -546,6 +554,8 @@ pub mod req {
     pub const GET_POSITION_CFG: u8 = 0x1D;
     pub const SET_POSITION_CFG: u8 = 0x1E;
     pub const SCAN_WIFI: u8 = 0x1F;
+    pub const GET_BATTERY_CAL: u8 = 0x20;
+    pub const SET_BATTERY_CAL: u8 = 0x21;
 }
 
 pub mod resp {
@@ -569,6 +579,7 @@ pub mod resp {
     pub const RADIO: u8 = 0x94;
     pub const POSITION_CFG: u8 = 0x95;
     pub const WIFI_AP: u8 = 0x96;
+    pub const BATTERY_CAL: u8 = 0x97;
     pub const ERROR: u8 = 0xFF;
 }
 
@@ -961,6 +972,13 @@ impl Request {
                 w.finish()
             }
             Self::ScanWifi => W::new(req::SCAN_WIFI).finish(),
+            Self::GetBatteryCal => W::new(req::GET_BATTERY_CAL).finish(),
+            Self::SetBatteryCal { permille, display_mode } => {
+                let mut w = W::new(req::SET_BATTERY_CAL);
+                w.u16(*permille);
+                w.u8(*display_mode);
+                w.finish()
+            }
         }
     }
 
@@ -1005,6 +1023,8 @@ impl Request {
             req::GET_POSITION_CFG => Self::GetPositionConfig,
             req::SET_POSITION_CFG => Self::SetPositionConfig(r.position_cfg()?),
             req::SCAN_WIFI => Self::ScanWifi,
+            req::GET_BATTERY_CAL => Self::GetBatteryCal,
+            req::SET_BATTERY_CAL => Self::SetBatteryCal { permille: r.u16()?, display_mode: if r.0.is_empty() { 1 } else { r.u8()? } },
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -1241,6 +1261,13 @@ impl Response {
                 w.u8(ap.auth);
                 w.finish()
             }
+            Self::BatteryCal { permille, raw_mv, display_mode } => {
+                let mut w = W::new(resp::BATTERY_CAL);
+                w.u16(*permille);
+                w.u16(*raw_mv);
+                w.u8(*display_mode);
+                w.finish()
+            }
         }
     }
 
@@ -1355,6 +1382,7 @@ impl Response {
                 Self::Wifi(WifiStatus { state, ssid, ipv4, rssi_dbm: r.i8()? })
             }
             resp::WIFI_AP => Self::WifiAp(WifiAp { ssid: r.str()?, rssi_dbm: r.i8()?, channel: r.u8()?, auth: r.u8()? }),
+            resp::BATTERY_CAL => Self::BatteryCal { permille: r.u16()?, raw_mv: r.u16()?, display_mode: if r.0.is_empty() { 1 } else { r.u8()? } },
             other => return Err(DecodeError::UnknownType(other)),
         };
         let _ = r.done();
@@ -1474,6 +1502,8 @@ mod tests {
         roundtrip_req(Request::SetWifi { ssid: String::new(), password: String::new() });
         roundtrip_req(Request::GetWifi);
         roundtrip_req(Request::ScanWifi);
+        roundtrip_req(Request::GetBatteryCal);
+        roundtrip_req(Request::SetBatteryCal { permille: 1035, display_mode: 1 });
         roundtrip_req(Request::AddPeer { public_key: vec![0x42; 32] });
         roundtrip_req(Request::GetRepeat);
         let rc = RadioConfig {
@@ -1518,6 +1548,7 @@ mod tests {
         roundtrip_resp(Response::Wifi(WifiStatus { state: 0, ssid: String::new(), ipv4: None, rssi_dbm: 0 }));
         roundtrip_resp(Response::WifiAp(WifiAp { ssid: "Home-2G".into(), rssi_dbm: -55, channel: 6, auth: 1 }));
         roundtrip_resp(Response::WifiAp(WifiAp { ssid: "CafeFree".into(), rssi_dbm: -78, channel: 11, auth: 0 }));
+        roundtrip_resp(Response::BatteryCal { permille: 1020, raw_mv: 4050, display_mode: 0 });
         roundtrip_resp(Response::Error { code: err::NO_ROUTE, text: "no route".into() });
         roundtrip_resp(Response::Settings(Settings { name: "A".into(), role: 0, profile: 0, tx_power_dbm: 14, mode: Mode::Native, beacon_interval_s: 120 }));
     }

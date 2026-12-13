@@ -467,6 +467,7 @@ pub struct Runtime<SPI, NSS, RST, BUSY, DIO1, D, I> {
     seen_total_msgs: u32,
     last_battery: u64,
     vbat_filtered: Option<f32>,
+    battery_cal_permille: u16,
     console: console::Console,
     rx_buf: [u8; 255],
     cline: heapless::String<160>,
@@ -639,6 +640,8 @@ where
         companion.set_identities(&compat);
         companion.set_radio(&compat);
 
+        let (battery_cal_permille, bat_display_mode) = storage::load_battery_cal(p.storage(), &map);
+        model.battery_display_mode = bat_display_mode;
         Self {
             radio,
             oled,
@@ -659,6 +662,7 @@ where
             seen_total_msgs: 0,
             last_battery: 0,
             vbat_filtered: None,
+            battery_cal_permille,
             console: console::Console::new(),
             rx_buf: [0u8; 255],
             cline: heapless::String::new(),
@@ -1296,9 +1300,10 @@ where
                         Some(f) => f + (scaled - f) * 0.5,
                     };
                     self.vbat_filtered = Some(v);
+                    let cal_mv = v * (self.battery_cal_permille as f32 / 1000.0);
                     // Below 2.6 V: no battery fitted (Meshtastic noBatVolt).
-                    self.model.battery_mv = if v >= ui::NO_BATTERY_MV as f32 { Some(v as u32) } else { None };
-                    log::debug!("vbat {} mV", v as u32);
+                    self.model.battery_mv = if cal_mv >= ui::NO_BATTERY_MV as f32 { Some(cal_mv as u32) } else { None };
+                    log::debug!("vbat raw {} mV, cal {} mV ({}‰)", v as u32, cal_mv as u32, self.battery_cal_permille);
                 }
             }
             let stats = self.radio.stats();
@@ -1789,6 +1794,22 @@ where
                 storage::save_position_cfg(p.storage(), &self.map, &c);
                 println!("[position] settings: mt {} every {} s, {} bits; mc share {}", c.mt_broadcast, c.mt_interval_s, c.mt_precision_bits, c.mc_share);
                 self.companion.position_cfg_info(c);
+            }
+            companion::CompanionAction::GetBatteryCal => {
+                let raw = self.vbat_filtered.unwrap_or(0.0).clamp(0.0, u16::MAX as f32) as u16;
+                self.companion.battery_cal_info(self.battery_cal_permille, raw, self.model.battery_display_mode);
+            }
+            companion::CompanionAction::SetBatteryCal(permille, display_mode) => {
+                self.battery_cal_permille = permille;
+                self.model.battery_display_mode = display_mode.min(1);
+                storage::save_battery_cal(p.storage(), &self.map, permille, self.model.battery_display_mode);
+                if let Some(v) = self.vbat_filtered {
+                    let cal_mv = v * (permille as f32 / 1000.0);
+                    self.model.battery_mv = if cal_mv >= ui::NO_BATTERY_MV as f32 { Some(cal_mv as u32) } else { None };
+                }
+                let raw = self.vbat_filtered.unwrap_or(0.0).clamp(0.0, u16::MAX as f32) as u16;
+                println!("battery: cal {}‰ mode {} (raw {} mV, cal {:?} mV)", permille, self.model.battery_display_mode, raw, self.model.battery_mv);
+                self.companion.battery_cal_info(permille, raw, self.model.battery_display_mode);
             }
             companion::CompanionAction::TracePath(path) => {
                 let mut r = [0u8; 32];

@@ -99,7 +99,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(titles[_tab], overflow: TextOverflow.ellipsis),
         actions: [
-          if (store.status != null && store.status!.batteryMv > 0)
+          if (store.status != null)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: _BatteryBadge(mv: store.status!.batteryMv),
@@ -137,6 +137,16 @@ class _BatteryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (mv == 0) {
+      return const Tooltip(
+        message: 'USB / no battery',
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.battery_unknown, size: 18, color: Colors.white54),
+          SizedBox(width: 2),
+          Text('USB', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white54)),
+        ]),
+      );
+    }
     final pct = batteryPercentFromMv(mv);
     final charging = mv > 4200;
     final color = charging

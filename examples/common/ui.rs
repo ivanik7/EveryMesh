@@ -65,12 +65,13 @@ pub struct Ssd1306<I> {
     i2c: I,
     addr: u8,
     buf: [u8; WIDTH * PAGES],
+    prev: [u8; WIDTH * PAGES],
     dirty: [bool; PAGES],
 }
 
 impl<I: I2c> Ssd1306<I> {
     pub fn new(i2c: I, addr: u8) -> Self {
-        Self { i2c, addr, buf: [0; WIDTH * PAGES], dirty: [true; PAGES] }
+        Self { i2c, addr, buf: [0; WIDTH * PAGES], prev: [0xFF; WIDTH * PAGES], dirty: [true; PAGES] }
     }
 
     fn cmd(&mut self, c: &[u8]) -> Result<(), I::Error> {
@@ -122,13 +123,27 @@ impl<I: I2c> Ssd1306<I> {
             if !self.dirty[p] {
                 continue;
             }
+            let start = p * WIDTH;
+            let end = start + WIDTH;
+            if self.buf[start..end] == self.prev[start..end] {
+                self.dirty[p] = false;
+                continue;
+            }
             if n >= max {
                 break;
             }
-            self.cmd(&[0xB0 | p as u8, 0x00, 0x10])?;
-            let mut chunk = [0x40u8; 1 + WIDTH];
-            chunk[1..].copy_from_slice(&self.buf[p * WIDTH..(p + 1) * WIDTH]);
-            self.i2c.write(self.addr, &chunk)?;
+            // Write each 128-byte page in 16-byte chunks (17 B with 0x40 prefix)
+            // so every I2C transaction fits inside ESP32-S3's 32-byte hardware
+            // TX FIFO and cannot underrun when Wi-Fi/BLE interrupts fire.
+            for seg in 0..8usize {
+                let col = (seg * 16) as u8;
+                self.cmd(&[0xB0 | p as u8, col & 0x0F, 0x10 | (col >> 4)])?;
+                let mut chunk = [0x40u8; 17];
+                let off = start + seg * 16;
+                chunk[1..].copy_from_slice(&self.buf[off..off + 16]);
+                self.i2c.write(self.addr, &chunk)?;
+            }
+            self.prev[start..end].copy_from_slice(&self.buf[start..end]);
             self.dirty[p] = false;
             n += 1;
         }
@@ -247,6 +262,14 @@ impl<I: I2c> Ssd1306<I> {
         self.text(x, y, s)
     }
 
+    /// Right-aligned text with explicit pixel polarity (`on = false` for dark
+    /// text on an inverted bar). Returns the leftmost x coordinate drawn.
+    pub fn text_right_on(&mut self, right: i32, y: i32, s: &str, on: bool) -> i32 {
+        let x = right - font::width(s) + 1;
+        self.text_on(x, y, s, on);
+        x
+    }
+
     pub fn icon8(&mut self, x: i32, y: i32, rows: &[u8], on: bool) {
         for (r, bits) in rows.iter().enumerate() {
             for c in 0..8 {
@@ -292,20 +315,36 @@ impl<I: I2c> Ssd1306<I> {
         }
     }
 
-    /// Battery outline 12x7 with a fill proportional to `percent`.
-    pub fn battery(&mut self, x: i32, y: i32, percent: Option<u8>, on: bool) {
+    /// Battery outline 12x7:
+    /// - `None`: no battery fitted (crossed-out outline)
+    /// - `Some(p)` with `charging = true`: lightning bolt inside
+    /// - `Some(p)` with `charging = false`: fill proportional to `p`
+    pub fn battery(&mut self, x: i32, y: i32, percent: Option<u8>, charging: bool, on: bool) {
         self.fill_rect(x, y, 11, 7, on);
         self.fill_rect(x + 1, y + 1, 9, 5, !on);
         self.fill_rect(x + 11, y + 2, 1, 3, on);
         match percent {
+            Some(_) if charging => {
+                // Crisp lightning bolt inside the battery outline.
+                self.pixel(x + 6, y + 1, on);
+                self.pixel(x + 5, y + 2, on);
+                self.pixel(x + 4, y + 3, on);
+                self.pixel(x + 5, y + 3, on);
+                self.pixel(x + 6, y + 3, on);
+                self.pixel(x + 7, y + 3, on);
+                self.pixel(x + 6, y + 4, on);
+                self.pixel(x + 5, y + 5, on);
+            }
             Some(p) => {
                 let w = (p as i32 * 9 + 50) / 100;
                 self.fill_rect(x + 1, y + 1, w.min(9), 5, on);
             }
             None => {
-                // No gauge: a small "?" inside.
-                self.fill_rect(x + 5, y + 2, 1, 2, on);
-                self.fill_rect(x + 5, y + 5, 1, 1, on);
+                // No battery fitted: crisp X inside the outline.
+                for i in 0..5 {
+                    self.pixel(x + 3 + i, y + 1 + i, on);
+                    self.pixel(x + 7 - i, y + 1 + i, on);
+                }
             }
         }
     }
@@ -598,6 +637,8 @@ pub struct UiModel {
     pub scan: bool,
     pub bridge: bool,
     pub battery_mv: Option<u32>,
+    /// Status-bar battery style: 0 = icon, 1 = percentage digits.
+    pub battery_display_mode: u8,
     pub rssi_hist: [i16; 56],
     pub hist_len: usize,
     last_rx_frames: u32,
@@ -617,7 +658,7 @@ impl UiModel {
         let mut nets = heapless::Vec::new();
         let _ = nets.push(UiNet { proto: Proto::Meshtastic, name: Name::try_from("LongFast").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
         let _ = nets.push(UiNet { proto: Proto::MeshCore, name: Name::try_from("Public").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
-        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0 }
+        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, battery_display_mode: 1, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0 }
     }
 
     pub fn unread(&self) -> usize {
@@ -1044,50 +1085,69 @@ impl Ui {
     fn header<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel) {
         d.fill_rect(0, 0, WIDTH as i32, 11, true);
         d.icon8(1, 2, &ICON_STAR, false);
-        let mut x = d.text_fit(10, 2, &m.name, 10, false) + 4;
+        let mut x = d.text_fit(10, 2, &m.name, 6, false) + 3;
         let role = match m.role {
             Role::Anchor => tr("A", "Я"),
             Role::Leaf => tr("L", "Л"),
             Role::Normal => tr("N", "О"),
         };
-        x = d.text_on(x, 2, role, false) + 3;
+        x = d.text_on(x, 2, role, false) + 2;
         if let Some(c) = m.compat {
             d.fill_rect(x, 1, 7, 9, false);
             d.glyph(x + 1, 2, c.letter(), 1, true);
-            x += 9;
+            x += 8;
         } else if m.scan {
             for c in [Proto::MeshCore, Proto::Meshtastic] {
                 d.fill_rect(x, 1, 7, 9, false);
                 d.glyph(x + 1, 2, c.letter(), 1, true);
                 x += 8;
             }
-            x += 1;
         }
         if m.bridge {
             d.icon8(x, 2, &ICON_BRIDGE, false);
             x += 9;
         }
-        let _ = x;
-        // Right side, laid out from the edge inwards.
+        // Right side, laid out from the edge inwards (black on inverted bar).
         let mut r = WIDTH as i32 - 1;
         let bat_pct = m.battery_percent();
-        d.battery(r - 12, 2, bat_pct, false);
-        r -= 14;
-        if let Some(pct) = bat_pct {
+        let charging = m.battery_mv.is_some_and(|mv| mv > CHARGING_MV);
+        if m.battery_display_mode == 0 || bat_pct.is_none() {
+            // Battery icon mode (or no-battery crossed outline).
+            d.battery(r - 12, 2, bat_pct, charging, false);
+            r -= 17;
+        } else if let Some(pct) = bat_pct {
+            // Percentage digits mode (with small bolt when charging).
             let p = alloc::format!("{}%", pct);
-            r = d.text_right(r, 2, &p) - font::width(&p) - 2;
-        } else {
-            r -= 1;
+            r = d.text_right_on(r, 2, &p, false) - 2;
+            if charging && r - x >= 6 {
+                let bx = r - 4;
+                d.pixel(bx + 2, 2, false);
+                d.pixel(bx + 1, 3, false);
+                d.pixel(bx, 4, false);
+                d.pixel(bx + 1, 4, false);
+                d.pixel(bx + 2, 4, false);
+                d.pixel(bx + 3, 4, false);
+                d.pixel(bx + 2, 5, false);
+                d.pixel(bx + 1, 6, false);
+                r -= 6;
+            }
+            r -= 4;
         }
-        let n = alloc::format!("{}", m.nodes.len());
-        r = d.text_right(r, 2, &n) - font::width(&n) - 1;
-        d.icon8(r - 7, 2, &ICON_ANTENNA, false);
-        r -= 10;
+        if !m.nodes.is_empty() {
+            let n = alloc::format!("{}", m.nodes.len());
+            if r - x >= font::width(&n) + 10 {
+                r = d.text_right_on(r, 2, &n, false) - 1;
+                d.icon8(r - 7, 2, &ICON_ANTENNA, false);
+                r -= 10;
+            }
+        }
         let unread = m.unread();
         if unread > 0 {
             let u = alloc::format!("{}", unread);
-            r = d.text_right(r, 2, &u) - font::width(&u) - 1;
-            d.icon16(r - ICON_MAIL_W as i32, 2, &ICON_MAIL, ICON_MAIL_W, false);
+            if r - x >= font::width(&u) + ICON_MAIL_W as i32 + 2 {
+                r = d.text_right_on(r, 2, &u, false) - 1;
+                d.icon16(r - ICON_MAIL_W as i32, 2, &ICON_MAIL, ICON_MAIL_W, false);
+            }
         }
     }
 

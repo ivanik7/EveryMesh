@@ -213,11 +213,11 @@ class ModeChanged extends Event {
 // ------------------------------------------------------------ requests
 
 class Req {
-  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A, getRadio = 0x1B, setRadio = 0x1C, getPositionCfg = 0x1D, setPositionCfg = 0x1E, scanWifi = 0x1F;
+  static const getInfo = 0x01, getNodes = 0x02, sendText = 0x03, getNetworks = 0x04, setMode = 0x05, getStatus = 0x06, setName = 0x07, setRole = 0x08, announce = 0x09, getMessages = 0x0A, setTime = 0x0B, reboot = 0x0C, ping = 0x0D, getSettings = 0x0E, setSettings = 0x0F, setPosition = 0x10, trace = 0x11, getIdentities = 0x14, setWifi = 0x15, getWifi = 0x16, addPeer = 0x17, getRepeat = 0x18, setRepeat = 0x19, tracePath = 0x1A, getRadio = 0x1B, setRadio = 0x1C, getPositionCfg = 0x1D, setPositionCfg = 0x1E, scanWifi = 0x1F, getBatteryCal = 0x20, setBatteryCal = 0x21;
 }
 
 class Resp {
-  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, radio = 0x94, positionCfg = 0x95, wifiAp = 0x96, error = 0xFF;
+  static const info = 0x81, node = 0x82, sendResult = 0x83, message = 0x84, delivery = 0x85, network = 0x86, status = 0x87, event = 0x88, settings = 0x89, trace = 0x8A, legacyImage = 0x8B, pong = 0x8D, end = 0x8F, identities = 0x90, wifi = 0x91, repeat = 0x92, traceResult = 0x93, radio = 0x94, positionCfg = 0x95, wifiAp = 0x96, batteryCal = 0x97, error = 0xFF;
 }
 
 /// Persistent node settings (role, profile and beacon interval apply after
@@ -733,6 +733,19 @@ class ScanWifi extends Request {
   Uint8List encode() => _W(Req.scanWifi).finish();
 }
 
+class GetBatteryCal extends Request {
+  @override
+  Uint8List encode() => _W(Req.getBatteryCal).finish();
+}
+
+class SetBatteryCal extends Request {
+  SetBatteryCal(this.permille, {this.displayMode = 1});
+  final int permille;
+  final int displayMode;
+  @override
+  Uint8List encode() => (_W(Req.setBatteryCal)..u16(permille)..u8(displayMode)).finish();
+}
+
 /// A MeshCore contact's 32-byte public key, so the node can decrypt and ACK
 /// its direct messages (persisted on the node). Answered by END.
 class AddPeer extends Request {
@@ -884,6 +897,8 @@ sealed class Response {
         return WifiResponse(WifiStatus(state: WifiState.fromCode(st), ssid: ssid, ipv4: ip, rssiDbm: r.more ? r.i8() : 0));
       case Resp.wifiAp:
         return WifiApResponse(WifiAp(ssid: r.str(), rssiDbm: r.i8(), channel: r.u8(), secured: r.u8() != 0));
+      case Resp.batteryCal:
+        return BatteryCalResponse(permille: r.u16(), rawMv: r.u16(), displayMode: r.more ? r.u8() : 1);
       case Resp.repeat:
         return RepeatResponse(r.repeat(), relaysSent: r.u32(), dropped: r.u32(), airtimePermille: r.u16());
       case Resp.traceResult:
@@ -1069,6 +1084,13 @@ class WifiAp {
 class WifiApResponse extends Response {
   WifiApResponse(this.ap);
   final WifiAp ap;
+}
+
+class BatteryCalResponse extends Response {
+  BatteryCalResponse({required this.permille, required this.rawMv, this.displayMode = 1});
+  final int permille;
+  final int rawMv;
+  final int displayMode;
 }
 
 class ErrorResponse extends Response {
