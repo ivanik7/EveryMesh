@@ -25,6 +25,7 @@ class OnlineMapNode {
     this.hwModel = '',
     this.radioSummary = '',
     this.lastSeen = '',
+    this.neighbors = const [],
   });
 
   final p.Proto proto;
@@ -36,6 +37,12 @@ class OnlineMapNode {
   final String hwModel;
   final String radioSummary;
   final String lastSeen;
+  final List<String> neighbors;
+
+  bool get isRepeater {
+    final r = role.toLowerCase();
+    return r.contains('repeater') || r.contains('router') || r.contains('room');
+  }
 
   Map<String, dynamic> toJson() => {
         'p': proto.code,
@@ -47,6 +54,7 @@ class OnlineMapNode {
         if (hwModel.isNotEmpty) 'h': hwModel,
         if (radioSummary.isNotEmpty) 's': radioSummary,
         if (lastSeen.isNotEmpty) 't': lastSeen,
+        if (neighbors.isNotEmpty) 'nb': neighbors,
       };
 
   factory OnlineMapNode.fromJson(Map<String, dynamic> j) => OnlineMapNode(
@@ -59,6 +67,7 @@ class OnlineMapNode {
         hwModel: j['h'] as String? ?? '',
         radioSummary: j['s'] as String? ?? '',
         lastSeen: j['t'] as String? ?? '',
+        neighbors: (j['nb'] as List<dynamic>?)?.whereType<String>().toList() ?? const [],
       );
 }
 
@@ -129,6 +138,24 @@ List<OnlineMapNode> parseMeshtasticNodesJson(String body) {
     final hexId = numId != null ? '!${numId.toRadixString(16).padLeft(8, '0')}' : entry.key;
     final longName = (v['longName'] as String? ?? '').trim();
     final shortName = (v['shortName'] as String? ?? '').trim();
+    final nbRaw = v['neighbours'] ?? v['neighbors'];
+    final neighbors = <String>[];
+    if (nbRaw is List) {
+      for (final nb in nbRaw) {
+        if (nb is Map<String, dynamic>) {
+          final nid = (nb['node_id'] ?? nb['nodeId'] ?? nb['id']);
+          if (nid is int) {
+            neighbors.add('!${nid.toRadixString(16).padLeft(8, '0')}');
+          } else if (nid is String && nid.isNotEmpty) {
+            neighbors.add(nid);
+          }
+        } else if (nb is int) {
+          neighbors.add('!${nb.toRadixString(16).padLeft(8, '0')}');
+        } else if (nb is String && nb.isNotEmpty) {
+          neighbors.add(nb);
+        }
+      }
+    }
     out.add(OnlineMapNode(
       proto: p.Proto.meshtastic,
       id: hexId,
@@ -137,6 +164,7 @@ List<OnlineMapNode> parseMeshtasticNodesJson(String body) {
       lon: lon,
       role: (v['role'] as String? ?? '').trim(),
       hwModel: (v['hwModel'] as String? ?? '').trim(),
+      neighbors: neighbors,
     ));
   }
   return out;

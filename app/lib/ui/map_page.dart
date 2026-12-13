@@ -30,6 +30,7 @@ class _MapPageState extends State<MapPage> {
   bool _showOnline = true;
   bool _showMeshCore = true;
   bool _showMeshtastic = true;
+  bool _showLinks = true;
   bool _loadingOnline = false;
   List<OnlineMapNode> _onlineNodes = const [];
   TileProvider _tileProvider = NetworkTileProvider();
@@ -177,6 +178,149 @@ class _MapPageState extends State<MapPage> {
         ]),
       );
 
+  List<Polyline> _buildPolylines(Store store, List<p.NodeEntry> locatedLocal, List<OnlineMapNode> visibleOnline) {
+    if (!_showLinks) return const [];
+    final lines = <Polyline>[];
+    final me = store.myPosition;
+    final mePt = me != null ? LatLng(me.latitude, me.longitude) : null;
+
+    if (_showLocal) {
+      // 1. Traced routes (MeshCore & Meshtastic).
+      for (final t in store.traces.values) {
+        if (!t.reached) continue;
+        final poly = <LatLng>[];
+        if (mePt != null) poly.add(mePt);
+        p.Proto proto = t.to.proto;
+        for (final h in [...t.hops, t.to]) {
+          final n = store.nodes[h];
+          if (n != null && n.hasPosition && _protoVisible(n.proto)) {
+            proto = n.proto;
+            poly.add(LatLng(n.lat, n.lon));
+          }
+        }
+        if (poly.length >= 2) {
+          final col = proto == p.Proto.meshCore
+              ? kMeshCore
+              : proto == p.Proto.meshtastic
+                  ? kMeshtastic
+                  : kStar;
+          lines.add(Polyline(points: poly, color: col, strokeWidth: 3));
+        }
+      }
+
+      // 2. Direct local 0-hop LoRa links from our position.
+      if (mePt != null) {
+        for (final n in locatedLocal) {
+          if (n.hops == 0) {
+            final col = n.proto == p.Proto.meshCore ? kMeshCore : kMeshtastic;
+            final alpha = ((n.rssiDbm + 125) / 60).clamp(0.35, 0.9);
+            lines.add(Polyline(
+              points: [mePt, LatLng(n.lat, n.lon)],
+              color: col.withValues(alpha: alpha),
+              strokeWidth: 2.0,
+            ));
+          }
+        }
+      }
+
+      // 3. Observed MeshCore relay paths from message `via` 1-byte repeater prefixes.
+      if (_showMeshCore) {
+        final mcByPrefix = <String, LatLng>{};
+        for (final n in visibleOnline) {
+          if (n.proto == p.Proto.meshCore && n.id.length >= 2) {
+            mcByPrefix.putIfAbsent(n.id.substring(0, 2).toLowerCase(), () => LatLng(n.lat, n.lon));
+          }
+        }
+        for (final n in locatedLocal) {
+          if (n.proto == p.Proto.meshCore && n.id.bytes.isNotEmpty) {
+            final prefix = n.id.bytes.first.toRadixString(16).padLeft(2, '0').toLowerCase();
+            mcByPrefix[prefix] = LatLng(n.lat, n.lon);
+          }
+        }
+        final seenVia = <String>{};
+        for (final m in store.messages.reversed) {
+          final from = m.from;
+          if (m.via.isEmpty || !seenVia.add('${from?.canonical ?? ''}:${m.via}')) continue;
+          final poly = <LatLng>[];
+          final sender = from != null ? store.nodes[from] : null;
+          if (sender != null && sender.hasPosition) poly.add(LatLng(sender.lat, sender.lon));
+          for (final tok in m.via.split(',')) {
+            final pt = mcByPrefix[tok.trim().toLowerCase()];
+            if (pt != null) poly.add(pt);
+          }
+          if (mePt != null) poly.add(mePt);
+          if (poly.length >= 2) {
+            lines.add(Polyline(points: poly, color: kMeshCore.withValues(alpha: 0.7), strokeWidth: 2.2));
+          }
+          if (seenVia.length >= 30) break;
+        }
+      }
+    }
+
+    if (_showOnline && visibleOnline.isNotEmpty) {
+      const dist = Distance();
+      final byId = <String, OnlineMapNode>{for (final n in visibleOnline) n.id: n};
+      final addedEdges = <String>{};
+
+      // 4. Explicit Meshtastic neighbor links from meshmap.net (when present).
+      if (_showMeshtastic) {
+        for (final n in visibleOnline) {
+          if (n.proto != p.Proto.meshtastic || n.neighbors.isEmpty) continue;
+          for (final nbId in n.neighbors) {
+            final nb = byId[nbId];
+            if (nb == null || nb.id == n.id) continue;
+            final key = n.id.compareTo(nb.id) < 0 ? '${n.id}|${nb.id}' : '${nb.id}|${n.id}';
+            if (!addedEdges.add(key)) continue;
+            lines.add(Polyline(
+              points: [LatLng(n.lat, n.lon), LatLng(nb.lat, nb.lon)],
+              color: kMeshtastic.withValues(alpha: 0.45),
+              strokeWidth: 1.5,
+            ));
+          }
+        }
+      }
+
+      // 5. MeshCore repeater spider-web ("паутина"): link visible MeshCore
+      //    repeaters/room-servers and nearby MeshCore nodes within 25 km.
+      if (_showMeshCore) {
+        final mcNodes = visibleOnline.where((n) => n.proto == p.Proto.meshCore).toList();
+        final repeaters = mcNodes.where((n) => n.isRepeater).toList();
+        var webCount = 0;
+        const maxWebEdges = 180;
+        const maxRangeKm = 25.0;
+
+        for (final n in mcNodes) {
+          if (webCount >= maxWebEdges) break;
+          final nPt = LatLng(n.lat, n.lon);
+          final candidates = <({OnlineMapNode rep, double km})>[];
+          for (final r in repeaters) {
+            if (r.id == n.id) continue;
+            // Fast bounding-box prefilter (~0.25 deg ~ 28 km) before haversine.
+            if ((r.lat - n.lat).abs() > 0.3 || (r.lon - n.lon).abs() > 0.5) continue;
+            final km = dist.as(LengthUnit.Kilometer, nPt, LatLng(r.lat, r.lon));
+            if (km <= maxRangeKm) candidates.add((rep: r, km: km));
+          }
+          candidates.sort((a, b) => a.km.compareTo(b.km));
+          final limit = n.isRepeater ? 4 : 2;
+          for (final c in candidates.take(limit)) {
+            if (webCount >= maxWebEdges) break;
+            final key = n.id.compareTo(c.rep.id) < 0 ? '${n.id}|${c.rep.id}' : '${c.rep.id}|${n.id}';
+            if (!addedEdges.add(key)) continue;
+            final isBackbone = n.isRepeater && c.rep.isRepeater;
+            lines.add(Polyline(
+              points: [nPt, LatLng(c.rep.lat, c.rep.lon)],
+              color: kMeshCore.withValues(alpha: isBackbone ? 0.55 : 0.28),
+              strokeWidth: isBackbone ? 1.8 : 1.1,
+            ));
+            webCount++;
+          }
+        }
+      }
+    }
+
+    return lines;
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<Store>();
@@ -195,19 +339,7 @@ class _MapPageState extends State<MapPage> {
       });
     }
 
-    final lines = <Polyline>[];
-    if (_showLocal) {
-      for (final t in store.traces.values) {
-        if (!t.reached) continue;
-        final poly = <LatLng>[];
-        if (me != null) poly.add(LatLng(me.latitude, me.longitude));
-        for (final h in [...t.hops, t.to]) {
-          final n = store.nodes[h];
-          if (n != null && n.hasPosition && _protoVisible(n.proto)) poly.add(LatLng(n.lat, n.lon));
-        }
-        if (poly.length >= 2) lines.add(Polyline(points: poly, color: kStar, strokeWidth: 3));
-      }
-    }
+    final lines = _buildPolylines(store, locatedLocal, visibleOnline);
 
     return Stack(children: [
       FlutterMap(
@@ -250,21 +382,24 @@ class _MapPageState extends State<MapPage> {
             for (final n in visibleOnline)
               Marker(
                 point: LatLng(n.lat, n.lon),
-                width: 24,
-                height: 24,
+                width: n.isRepeater ? 28 : 22,
+                height: n.isRepeater ? 28 : 22,
                 child: GestureDetector(
                   onTap: () => _showOnlineNodeSheet(n),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: (n.proto == p.Proto.meshCore ? kMeshCore : kMeshtastic).withValues(alpha: 0.78),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white70, width: 1.2),
+                      color: (n.proto == p.Proto.meshCore ? kMeshCore : kMeshtastic).withValues(alpha: n.isRepeater ? 0.92 : 0.76),
+                      shape: n.isRepeater ? BoxShape.rectangle : BoxShape.circle,
+                      borderRadius: n.isRepeater ? BorderRadius.circular(6) : null,
+                      border: Border.all(color: Colors.white70, width: n.isRepeater ? 1.5 : 1.1),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
-                      n.proto.badge,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.black),
-                    ),
+                    child: n.isRepeater
+                        ? const Icon(Icons.cell_tower, size: 15, color: Colors.black)
+                        : Text(
+                            n.proto.badge,
+                            style: const TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.black),
+                          ),
                   ),
                 ),
               ),
@@ -370,6 +505,14 @@ class _MapPageState extends State<MapPage> {
                 selectedColor: kMeshtastic.withValues(alpha: 0.35),
                 visualDensity: VisualDensity.compact,
                 onSelected: (v) => setState(() => _showMeshtastic = v),
+              ),
+              const SizedBox(width: 6),
+              FilterChip(
+                avatar: const Icon(Icons.hub_outlined, size: 16),
+                label: Text(l.mapShowLinks),
+                selected: _showLinks,
+                visualDensity: VisualDensity.compact,
+                onSelected: (v) => setState(() => _showLinks = v),
               ),
             ]),
           ),

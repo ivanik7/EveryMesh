@@ -1356,6 +1356,7 @@
   "mapSourceInternet": "Internet",
   "mapLastSeen": "Last seen",
   "mapRefreshOnline": "Refresh online map",
+  "mapShowLinks": "Links",
   "batteryCalButton": "Calibrate battery",
   "batteryCalTitle": "Battery calibration",
   "batteryCalCurrent": "Raw: {raw} V · Calibrated: {cal} V ({pct})",
