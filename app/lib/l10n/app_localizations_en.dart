@@ -102,7 +102,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not connect to the node. Is it powered and in range?';
 
   @override
-  String get connectTagline => 'One mesh client. Three networks.';
+  String get connectTagline => 'One mesh client. Two networks.';
 
   @override
   String get connectScanning => 'Scanning…';

@@ -46,7 +46,7 @@
     }
   },
   "linkErrConnect": "Could not connect to the node. Is it powered and in range?",
-  "connectTagline": "One mesh client. Three networks.",
+  "connectTagline": "One mesh client. Two networks.",
   "connectScanning": "Scanning…",
   "connectScan": "Scan for nodes",
   "openSettings": "Open settings",

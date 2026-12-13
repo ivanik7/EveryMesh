@@ -29,7 +29,7 @@
   "linkErrBluetoothOff": "Включите Bluetooth, чтобы найти узел.",
   "linkErrScan": "Не удалось выполнить поиск: {detail}",
   "linkErrConnect": "Не удалось подключиться к узлу. Он включён и рядом?",
-  "connectTagline": "Один mesh-клиент. Три сети.",
+  "connectTagline": "Один mesh-клиент. Две сети.",
   "connectScanning": "Поиск…",
   "connectScan": "Найти узлы",
   "openSettings": "Открыть настройки",
