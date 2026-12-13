@@ -1397,5 +1397,7 @@
   "appSupportSub": "Open GitHub Issues",
   "appSourceCode": "GitHub Repository",
   "appAbout": "About EveryMesh",
-  "aboutDescription": "Dual-network LoRa mesh client for Meshtastic and MeshCore over Bluetooth and Wi-Fi."
+  "aboutDescription": "Dual-network LoRa mesh client for Meshtastic and MeshCore over Bluetooth and Wi-Fi.",
+  "tabConnections": "Connections",
+  "connectNoDevice": "No device selected"
 }

@@ -550,5 +550,7 @@
   "appSupportSub": "Открыть GitHub Issues",
   "appSourceCode": "Репозиторий GitHub",
   "appAbout": "О приложении",
-  "aboutDescription": "Клиент для двух LoRa mesh-сетей (Meshtastic и MeshCore) с подключением по Bluetooth и Wi-Fi."
+  "aboutDescription": "Клиент для двух LoRa mesh-сетей (Meshtastic и MeshCore) с подключением по Bluetooth и Wi-Fi.",
+  "tabConnections": "Соединения",
+  "connectNoDevice": "Устройство не выбрано"
 }

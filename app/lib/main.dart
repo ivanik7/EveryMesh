@@ -6,12 +6,14 @@ import 'ble/link.dart';
 import 'l10n/l10n.dart';
 import 'protocol/battery.dart';
 import 'state/store.dart';
+import 'ui/app_settings_page.dart';
 import 'ui/chats_page.dart';
 import 'ui/connect_page.dart';
 import 'ui/device_page.dart';
 import 'ui/map_page.dart';
 import 'ui/networks_page.dart';
 import 'ui/nodes_page.dart';
+import 'ui/update_page.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
@@ -65,7 +67,9 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
-  int _tab = 0;
+  // Start on the Connections / Device tab when disconnected so users can
+  // connect immediately while still having full access to Map, Chats, Settings.
+  int _tab = 4;
 
   @override
   void initState() {
@@ -88,30 +92,62 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final link = context.watch<BleLink>();
     final store = context.watch<Store>();
-    if (link.state != LinkState.connected && store.info == null) {
-      return const ConnectPage();
-    }
-    final pages = const [ChatsPage(), NodesPage(), MapPage(), NetworksPage(), DevicePage()];
-    final l = context.l10n;
-    final titles = [l.tabChats, l.tabNodes, l.tabMap, l.tabNetworks, store.info?.name ?? l.tabDevice];
     final connected = link.state == LinkState.connected;
+    final hasNode = connected || store.info != null;
+    final pages = [
+      const ChatsPage(),
+      const NodesPage(),
+      const MapPage(),
+      const NetworksPage(),
+      hasNode ? const DevicePage() : const ConnectPage(embedded: true),
+    ];
+    final l = context.l10n;
+    final titles = [
+      l.tabChats,
+      l.tabNodes,
+      l.tabMap,
+      l.tabNetworks,
+      hasNode ? (store.info?.name ?? l.tabDevice) : l.tabConnections,
+    ];
+    final linkIcon = connected
+        ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected)
+        : (link.state == LinkState.connecting || link.state == LinkState.reconnecting
+            ? (link.transport == LinkTransport.wifi ? Icons.wifi_find : Icons.bluetooth_searching)
+            : Icons.portable_wifi_off);
+    final linkColor = connected
+        ? kStar
+        : (link.state == LinkState.connecting || link.state == LinkState.reconnecting
+            ? Colors.orangeAccent
+            : Colors.redAccent);
     return Scaffold(
       appBar: AppBar(
         title: Text(titles[_tab], overflow: TextOverflow.ellipsis),
         actions: [
-          if (store.status != null)
+          if (store.status != null && connected)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: _BatteryBadge(mv: store.status!.batteryMv),
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Row(children: [
-              Icon(connected ? Icons.bluetooth_connected : Icons.bluetooth_searching, size: 18, color: connected ? kStar : Colors.orangeAccent),
-              const SizedBox(width: 4),
-              Text(connected ? (store.status?.mode.localized(l) ?? '') : link.state.localized(l), style: const TextStyle(fontSize: 12)),
-            ]),
-          ),
+          if (!connected) ...[
+            IconButton(
+              tooltip: l.updates,
+              icon: const Icon(Icons.system_update_alt),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
+            ),
+            IconButton(
+              tooltip: l.settingsApp,
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage())),
+            ),
+          ] else
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(children: [
+                Icon(linkIcon, size: 18, color: linkColor),
+                const SizedBox(width: 4),
+                Text(store.status?.mode.localized(l) ?? '', style: const TextStyle(fontSize: 12)),
+              ]),
+            ),
         ],
       ),
       body: pages[_tab],
@@ -123,7 +159,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           NavigationDestination(icon: Badge(isLabelVisible: store.nodes.isNotEmpty, label: Text('${store.nodes.length}'), child: const Icon(Icons.hub_outlined)), selectedIcon: const Icon(Icons.hub), label: l.tabNodes),
           NavigationDestination(icon: const Icon(Icons.map_outlined), selectedIcon: const Icon(Icons.map), label: l.tabMap),
           NavigationDestination(icon: const Icon(Icons.radar_outlined), selectedIcon: const Icon(Icons.radar), label: l.tabNetworks),
-          NavigationDestination(icon: const Icon(Icons.memory_outlined), selectedIcon: const Icon(Icons.memory), label: l.tabDevice),
+          NavigationDestination(
+            icon: Icon(connected ? Icons.memory_outlined : Icons.portable_wifi_off, color: connected ? null : Colors.redAccent),
+            selectedIcon: Icon(connected ? Icons.memory : Icons.portable_wifi_off, color: connected ? null : Colors.redAccent),
+            label: hasNode ? l.tabDevice : l.tabConnections,
+          ),
         ],
       ),
     );
