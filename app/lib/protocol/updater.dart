@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Current companion app version (kept in sync with pubspec.yaml).
-const String appVersion = '0.2.1';
+const String appVersion = '0.2.2';
 const String githubOwnerRepo = 'ivanik7/EveryMesh';
 const String latestReleaseApiUrl = 'https://api.github.com/repos/$githubOwnerRepo/releases/latest';
 const String releasesPageUrl = 'https://github.com/$githubOwnerRepo/releases';
