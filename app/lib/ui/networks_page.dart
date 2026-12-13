@@ -16,6 +16,7 @@ class NetworksPage extends StatelessWidget {
     final networks = store.visibleNetworks;
     final l = context.l10n;
     final scan = p.Mode.scan.localized(l);
+    final connected = store.link.state.name == 'connected';
     return ListView(padding: const EdgeInsets.all(12), children: [
       Text(l.networksHeard, style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -36,11 +37,12 @@ class NetworksPage extends StatelessWidget {
       const SizedBox(height: 8),
       RadioGroup<p.Mode>(
         groupValue: mode,
-        onChanged: store.link.state.name == 'connected' ? (v) => store.setMode(v!) : (_) {},
+        onChanged: connected ? (v) => store.setMode(v!) : (_) {},
         child: Column(children: [
           for (final m in p.Mode.offered)
             RadioListTile<p.Mode>(
               value: m,
+              enabled: connected,
               title: Text(m.localized(l)),
               subtitle: Text(m.description(l)),
             ),
@@ -48,8 +50,8 @@ class NetworksPage extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 4, children: [
-        OutlinedButton.icon(onPressed: store.announce, icon: const Icon(Icons.campaign_outlined), label: Text(l.announceNow)),
-        OutlinedButton.icon(onPressed: store.refresh, icon: const Icon(Icons.refresh), label: Text(l.refresh)),
+        OutlinedButton.icon(onPressed: connected ? store.announce : null, icon: const Icon(Icons.campaign_outlined), label: Text(l.announceNow)),
+        OutlinedButton.icon(onPressed: connected ? store.refresh : null, icon: const Icon(Icons.refresh), label: Text(l.refresh)),
       ]),
       const SizedBox(height: 20),
       Text(l.securityBoundary, style: Theme.of(context).textTheme.titleMedium),

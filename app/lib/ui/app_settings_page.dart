@@ -595,7 +595,6 @@ class SettingsHubPage extends StatelessWidget {
     final store = context.watch<Store>();
     final link = context.watch<BleLink>();
     final connected = link.state == LinkState.connected;
-    final hasNode = connected || store.info != null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
@@ -630,7 +629,7 @@ class SettingsHubPage extends StatelessWidget {
             ),
           ),
         ),
-        if (hasNode) ...[
+        if (connected) ...[
           _sectionHeader(context, l.settingsNode),
           Card(
             margin: EdgeInsets.zero,

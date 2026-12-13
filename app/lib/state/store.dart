@@ -211,9 +211,14 @@ class Store extends ChangeNotifier {
     _updateTimer = Timer.periodic(const Duration(hours: 6), (_) {
       if (!_disposed) checkForUpdates();
     });
-    if (lastDeviceId != null) {
-      debugPrint('auto-reconnect to $lastDeviceId');
-      link.connectById(lastDeviceId!);
+    await link.ready;
+    if (_disposed || link.state == LinkState.connected) return;
+    final target = (lastDeviceId != null && link.hasSavedDevice(lastDeviceId!))
+        ? lastDeviceId
+        : link.mostRecentDeviceId();
+    if (target != null) {
+      debugPrint('auto-reconnect to $target');
+      link.connectById(target);
     }
   }
 
@@ -580,6 +585,7 @@ class Store extends ChangeNotifier {
     switch (r) {
       case p.InfoResponse(:final info):
         this.info = info;
+        unawaited(link.updateCurrentNodeName(info.name));
       case p.SettingsResponse(:final settings):
         this.settings = settings;
       case p.IdentitiesResponse(:final identities):
@@ -964,6 +970,11 @@ class Store extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('device');
     lastDeviceId = null;
+    info = null;
+    status = null;
+    settings = null;
+    identities = null;
+    wifi = null;
     await link.disconnect();
     notifyListeners();
   }

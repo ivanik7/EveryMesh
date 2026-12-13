@@ -63,11 +63,20 @@ class DevicePage extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 4, children: [
-        FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())), icon: const Icon(Icons.qr_code_2), label: Text(l.myQr)),
+        FilledButton.tonalIcon(onPressed: link.state == LinkState.connected ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())) : null, icon: const Icon(Icons.qr_code_2), label: Text(l.myQr)),
         OutlinedButton.icon(onPressed: link.state == LinkState.connected ? () => _calibrateBattery(context, store) : null, icon: const Icon(Icons.battery_std), label: Text(l.batteryCalButton)),
-        OutlinedButton.icon(onPressed: () => _rename(context, store), icon: const Icon(Icons.edit_outlined), label: Text(l.rename)),
-        OutlinedButton.icon(onPressed: store.refresh, icon: const Icon(Icons.refresh), label: Text(l.refresh)),
-        OutlinedButton.icon(onPressed: store.forgetDevice, icon: const Icon(Icons.bluetooth_disabled), label: Text(l.disconnect)),
+        OutlinedButton.icon(onPressed: link.state == LinkState.connected ? () => _rename(context, store) : null, icon: const Icon(Icons.edit_outlined), label: Text(l.rename)),
+        OutlinedButton.icon(onPressed: link.state == LinkState.connected ? store.refresh : null, icon: const Icon(Icons.refresh), label: Text(l.refresh)),
+        OutlinedButton.icon(
+          onPressed: () async {
+            await store.forgetDevice();
+            if (context.mounted && Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
+          },
+          icon: const Icon(Icons.bluetooth_disabled),
+          label: Text(l.disconnect),
+        ),
       ]),
       const SizedBox(height: 16),
       Text(l.events, style: Theme.of(context).textTheme.titleMedium),

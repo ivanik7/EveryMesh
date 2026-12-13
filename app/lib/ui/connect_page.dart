@@ -17,10 +17,19 @@ class ConnectPage extends StatefulWidget {
 
 class _ConnectPageState extends State<ConnectPage> {
   bool _permissionsOk = false;
+  bool _permissionsChecked = false;
   LinkTransport _tab = LinkTransport.ble;
   final TextEditingController _hostCtrl = TextEditingController();
   bool _wifiBusy = false;
   String? _wifiError;
+  bool _poppedOnConnect = false;
+  BleLink? _link;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _link = context.read<BleLink>();
+  }
 
   @override
   void initState() {
@@ -28,23 +37,35 @@ class _ConnectPageState extends State<ConnectPage> {
     _requestPermissions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final saved = context.read<BleLink>().savedWifiNodes;
-      if (saved.isNotEmpty && _hostCtrl.text.isEmpty) {
-        _hostCtrl.text = saved.first.host;
+      final link = context.read<BleLink>();
+      if (link.savedWifiNodes.isNotEmpty && _hostCtrl.text.isEmpty) {
+        _hostCtrl.text = link.savedWifiNodes.first.host;
+      }
+      // Also discover Wi-Fi nodes in the background so switching to the Wi-Fi tab
+      // shows nearby nodes right away.
+      if (!link.wifiScanning && link.discoveredWifiNodes.isEmpty) {
+        link.scanWifiNodes();
       }
     });
   }
 
   @override
   void dispose() {
+    _link?.stopWifiScan();
+    if (_link?.state == LinkState.scanning) {
+      _link?.stopScan();
+    }
     _hostCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _requestPermissions() async {
-    final wanted = [Permission.bluetoothScan, Permission.bluetoothConnect, Permission.locationWhenInUse, Permission.bluetooth];
+    final wanted = [Permission.bluetoothScan, Permission.bluetoothConnect, Permission.locationWhenInUse];
     final res = await wanted.request();
-    _permissionsOk = res.values.any((s) => s.isGranted);
+    final scanOk = res[Permission.bluetoothScan]?.isGranted ?? false;
+    final connOk = res[Permission.bluetoothConnect]?.isGranted ?? false;
+    _permissionsOk = scanOk && connOk;
+    _permissionsChecked = true;
     if (mounted) setState(() {});
     if (_permissionsOk && mounted && _tab == LinkTransport.ble) {
       context.read<BleLink>().startScan();
@@ -163,6 +184,14 @@ class _ConnectPageState extends State<ConnectPage> {
   Widget build(BuildContext context) {
     final link = context.watch<BleLink>();
     final l = context.l10n;
+    if (!widget.embedded && link.state == LinkState.connected && !_poppedOnConnect) {
+      _poppedOnConnect = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      });
+    }
     final body = Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
@@ -200,6 +229,14 @@ class _ConnectPageState extends State<ConnectPage> {
               if (_hostCtrl.text.isEmpty && link.savedWifiNodes.isNotEmpty) {
                 _hostCtrl.text = link.savedWifiNodes.first.host;
               }
+              if (!link.wifiScanning) {
+                link.scanWifiNodes();
+              }
+            } else {
+              link.stopWifiScan();
+              if (link.state != LinkState.scanning) {
+                _permissionsOk ? link.startScan() : _requestPermissions();
+              }
             }
           },
         ),
@@ -229,8 +266,10 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Widget _buildBleTab(BuildContext context, BleLink link) {
     final l = context.l10n;
-    return Column(children: [
-      Wrap(alignment: WrapAlignment.center, children: [
+    final hasAny = link.found.isNotEmpty || link.savedBleNodes.isNotEmpty;
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      children: [
         FilledButton.icon(
           onPressed: link.state == LinkState.scanning ? null : () => _permissionsOk ? link.startScan() : _requestPermissions(),
           icon: link.state == LinkState.scanning
@@ -238,35 +277,70 @@ class _ConnectPageState extends State<ConnectPage> {
               : const Icon(Icons.bluetooth_searching),
           label: Text(link.state == LinkState.scanning ? l.connectScanning : l.connectScan),
         ),
-      ]),
-      if (link.error != null && link.state == LinkState.off && link.transport == LinkTransport.ble)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Text(linkErrorText(l, link.error!, link.errorDetail), textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
-              OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
-              OutlinedButton.icon(onPressed: link.startScan, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
-            ]),
-          ]),
-        ),
-      const SizedBox(height: 8),
-      Expanded(
-        child: link.found.isEmpty
-            ? EmptyHint(Icons.radar, l.connectEmptyTitle, l.connectEmptyBody)
-            : ListView(children: [
-                for (final d in link.found)
-                  ListTile(
-                    leading: const ProtoBadge(p.Proto.everyMesh),
-                    title: Text(d.name.isEmpty ? d.id : 'EveryMesh ${d.name.replaceFirst('MS-', '')}'),
-                    subtitle: Text('${d.id} · ${l.dbm('${d.rssi}')}'),
-                    trailing: SignalBars(d.rssi),
-                    onTap: () => link.connect(d.device),
-                  ),
+        if (_permissionsChecked && !_permissionsOk)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(children: [
+              Text(l.connectBlePermDenied, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+                OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
+                OutlinedButton.icon(onPressed: _requestPermissions, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
               ]),
-      ),
-    ]);
+            ]),
+          )
+        else if (link.error != null && link.state == LinkState.off && link.transport == LinkTransport.ble)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(children: [
+              Text(linkErrorText(l, link.error!, link.errorDetail), textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+                OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
+                OutlinedButton.icon(onPressed: link.startScan, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
+              ]),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        if (link.found.isNotEmpty) ...[
+          Text(l.connectBleFoundTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final d in link.found)
+            Card(
+              child: ListTile(
+                leading: const ProtoBadge(p.Proto.everyMesh),
+                title: Text(d.name.isEmpty ? d.id : (d.name.startsWith('MS-') ? 'EveryMesh ${d.name.replaceFirst('MS-', '')}' : d.name)),
+                subtitle: Text('${d.id} · ${l.dbm('${d.rssi}')}'),
+                trailing: SignalBars(d.rssi),
+                onTap: () => link.connect(d.device),
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+        if (link.savedBleNodes.isNotEmpty) ...[
+          Text(l.connectBleSavedTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final n in link.savedBleNodes)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.bluetooth, color: kStar),
+                title: Text(n.name.isNotEmpty ? (n.name.startsWith('MS-') ? 'EveryMesh ${n.name.replaceFirst('MS-', '')}' : n.name) : n.id),
+                subtitle: Text(n.id),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => link.removeSavedBleNode(n.id),
+                ),
+                onTap: () => link.connectById(n.id),
+              ),
+            ),
+        ],
+        if (!hasAny)
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: EmptyHint(Icons.radar, l.connectEmptyTitle, l.connectEmptyBody),
+          ),
+      ],
+    );
   }
 
   Widget _buildWifiTab(BuildContext context, BleLink link) {
@@ -274,6 +348,42 @@ class _ConnectPageState extends State<ConnectPage> {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       children: [
+        FilledButton.icon(
+          onPressed: link.wifiScanning ? null : link.scanWifiNodes,
+          icon: link.wifiScanning
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.wifi_find),
+          label: Text(link.wifiScanning ? l.connectWifiScanning : l.connectWifiScan),
+        ),
+        const SizedBox(height: 12),
+        if (link.discoveredWifiNodes.isNotEmpty) ...[
+          Text(l.connectWifiFoundTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final n in link.discoveredWifiNodes)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.router_outlined, color: kStar),
+                title: Text(n.name.isNotEmpty ? n.name : n.host),
+                subtitle: Text([
+                  n.host,
+                  if (n.board.isNotEmpty) n.board,
+                  if (n.firmware.isNotEmpty) n.firmware,
+                ].join(' · ')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _wifiBusy
+                    ? null
+                    : () {
+                        _hostCtrl.text = n.host;
+                        _connectWifi(n.host);
+                      },
+              ),
+            ),
+          const SizedBox(height: 12),
+        ] else if (!link.wifiScanning && link.savedWifiNodes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(l.connectWifiNoneFound, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+          ),
         TextField(
           controller: _hostCtrl,
           keyboardType: TextInputType.url,
@@ -286,7 +396,7 @@ class _ConnectPageState extends State<ConnectPage> {
           onSubmitted: (v) => _connectWifi(v),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
+        OutlinedButton.icon(
           onPressed: _wifiBusy ? null : () => _connectWifi(_hostCtrl.text),
           icon: _wifiBusy
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
