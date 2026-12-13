@@ -1,0 +1,103 @@
+import 'dart:typed_data';
+
+import 'package:everymesh/protocol/companion.dart';
+import 'package:everymesh/protocol/online_map.dart';
+import 'package:everymesh/protocol/radio_tables.dart';
+import 'package:everymesh/protocol/updater.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('ScanWifi request encodes and WifiAp response decodes', () {
+    final req = ScanWifi().encode();
+    expect(req, Uint8List.fromList([0xAA, 0x01, 0x00, Req.scanWifi]));
+
+    // Manually build a WIFI_AP frame: type | ssid_len | ssid | rssi:i8 | ch:u8 | auth:u8
+    final ssid = 'Home-2.4G'.codeUnits;
+    final payload = <int>[Resp.wifiAp, ssid.length, ...ssid, (-58) & 0xFF, 6, 1];
+    final decoded = decodeResponse(Uint8List.fromList(payload));
+    expect(decoded, isA<WifiApResponse>());
+    final ap = (decoded as WifiApResponse).ap;
+    expect(ap.ssid, 'Home-2.4G');
+    expect(ap.rssiDbm, -58);
+    expect(ap.channel, 6);
+    expect(ap.secured, isTrue);
+  });
+
+  test('compareVersions handles v-prefix and multi-digit segments', () {
+    expect(compareVersions('0.1.0', 'v0.2.0'), lessThan(0));
+    expect(compareVersions('v0.2.0', '0.2.0'), 0);
+    expect(compareVersions('0.2.0', 'v0.10.0'), lessThan(0));
+    expect(compareVersions('v1.0.0', '0.9.9'), greaterThan(0));
+    expect(compareVersions('v0.2.0-beta', '0.2.0'), 0);
+  });
+
+  test('McCustomPreset JSON roundtrip and matching', () {
+    const preset = McCustomPreset(
+      id: 'p1',
+      title: 'RU 868',
+      freqKhz: 868750,
+      bandwidthHz: 62500,
+      sf: 8,
+      cr: 5,
+      txPowerDbm: 20,
+    );
+    final decoded = McCustomPreset.fromJson(preset.toJson());
+    expect(decoded.id, 'p1');
+    expect(decoded.title, 'RU 868');
+    expect(decoded.freqKhz, 868750);
+    expect(decoded.txPowerDbm, 20);
+
+    final radio = MeshCoreRadio(freqKhz: 868750, bandwidthHz: 62500, spreadingFactor: 8, codingRate: 5, txPowerDbm: 20, channels: []);
+    expect(decoded.matches(radio), isTrue);
+    radio.freqKhz = 869618;
+    expect(decoded.matches(radio), isFalse);
+  });
+
+  test('MtCustomPreset JSON roundtrip, applyTo and matching', () {
+    const preset = MtCustomPreset(
+      id: 'm1',
+      title: 'RU Custom 868.9',
+      region: 9,
+      usePreset: false,
+      preset: 0,
+      bandwidthHz: 125000,
+      sf: 10,
+      cr: 5,
+      channelNum: 2,
+      overrideFreqKhz: 868900,
+      txPowerDbm: 18,
+      hopLimit: 4,
+      channelName: 'MyNet',
+      okToMqtt: true,
+    );
+    final decoded = MtCustomPreset.fromJson(preset.toJson());
+    final mt = MeshtasticRadio();
+    decoded.applyTo(mt);
+    expect(decoded.matches(mt), isTrue);
+    expect(mt.region, 9);
+    expect(mt.usePreset, isFalse);
+    expect(mt.overrideFreqKhz, 868900);
+    expect(mt.channelName, 'MyNet');
+    expect(mt.okToMqtt, isTrue);
+  });
+
+  test('Online map parsers decode MeshCore and Meshtastic JSON feeds', () {
+    const mcJson = '[{"public_key":"01000001536ea211","type":2,"adv_name":"Repeater-1","adv_lat":55.75,"adv_lon":37.62,"params":{"freq":869.618,"bw":62.5,"sf":8,"cr":8}}]';
+    final mc = parseMeshCoreNodesJson(mcJson);
+    expect(mc, hasLength(1));
+    expect(mc.first.proto, Proto.meshCore);
+    expect(mc.first.name, 'Repeater-1');
+    expect(mc.first.role, 'Repeater');
+    expect(mc.first.lat, closeTo(55.75, 0.001));
+    expect(mc.first.radioSummary, contains('869.618'));
+
+    const mtJson = '{"1000940354":{"longName":"Tower-A","shortName":"TWRA","hwModel":"RAK4631","role":"ROUTER","latitude":444334080,"longitude":-1002176512}}';
+    final mt = parseMeshtasticNodesJson(mtJson);
+    expect(mt, hasLength(1));
+    expect(mt.first.proto, Proto.meshtastic);
+    expect(mt.first.name, 'Tower-A');
+    expect(mt.first.hwModel, 'RAK4631');
+    expect(mt.first.lat, closeTo(44.433408, 0.0001));
+    expect(mt.first.lon, closeTo(-100.2176512, 0.0001));
+  });
+}

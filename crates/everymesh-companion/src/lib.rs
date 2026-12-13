@@ -318,6 +318,9 @@ pub enum Request {
     GetPositionConfig,
     /// Change and persist position sharing; answered by `PositionConfig`.
     SetPositionConfig(PositionConfig),
+    /// Scan nearby 2.4 GHz Wi-Fi access points; answered by zero or more
+    /// `WifiAp` frames followed by `End { kind: SCAN_WIFI }`.
+    ScanWifi,
 }
 
 /// How our position (from the phone, `SetPosition`) goes on air.
@@ -474,6 +477,17 @@ pub enum Response {
     Identities(Identities),
     /// Answer to `GetWifi`.
     Wifi(WifiStatus),
+    /// One discovered Wi-Fi access point (answer to `ScanWifi`, terminated by `End`).
+    WifiAp(WifiAp),
+}
+
+/// One scanned Wi-Fi access point. `auth`: 0 = open, 1 = secured (WPA/WPA2/WPA3/WEP).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WifiAp {
+    pub ssid: String,
+    pub rssi_dbm: i8,
+    pub channel: u8,
+    pub auth: u8,
 }
 
 /// The node's own identities on the foreign networks.
@@ -531,6 +545,7 @@ pub mod req {
     pub const SET_RADIO: u8 = 0x1C;
     pub const GET_POSITION_CFG: u8 = 0x1D;
     pub const SET_POSITION_CFG: u8 = 0x1E;
+    pub const SCAN_WIFI: u8 = 0x1F;
 }
 
 pub mod resp {
@@ -553,6 +568,7 @@ pub mod resp {
     pub const TRACE_RESULT: u8 = 0x93;
     pub const RADIO: u8 = 0x94;
     pub const POSITION_CFG: u8 = 0x95;
+    pub const WIFI_AP: u8 = 0x96;
     pub const ERROR: u8 = 0xFF;
 }
 
@@ -944,6 +960,7 @@ impl Request {
                 w.radio(c);
                 w.finish()
             }
+            Self::ScanWifi => W::new(req::SCAN_WIFI).finish(),
         }
     }
 
@@ -987,6 +1004,7 @@ impl Request {
             req::SET_RADIO => Self::SetRadio(r.radio()?),
             req::GET_POSITION_CFG => Self::GetPositionConfig,
             req::SET_POSITION_CFG => Self::SetPositionConfig(r.position_cfg()?),
+            req::SCAN_WIFI => Self::ScanWifi,
             other => return Err(DecodeError::UnknownType(other)),
         };
         // Trailing bytes are tolerated (forward compatibility).
@@ -1215,6 +1233,14 @@ impl Response {
                 w.i8(s.rssi_dbm);
                 w.finish()
             }
+            Self::WifiAp(ap) => {
+                let mut w = W::new(resp::WIFI_AP);
+                w.str(&ap.ssid);
+                w.i8(ap.rssi_dbm);
+                w.u8(ap.channel);
+                w.u8(ap.auth);
+                w.finish()
+            }
         }
     }
 
@@ -1328,6 +1354,7 @@ impl Response {
                 };
                 Self::Wifi(WifiStatus { state, ssid, ipv4, rssi_dbm: r.i8()? })
             }
+            resp::WIFI_AP => Self::WifiAp(WifiAp { ssid: r.str()?, rssi_dbm: r.i8()?, channel: r.u8()?, auth: r.u8()? }),
             other => return Err(DecodeError::UnknownType(other)),
         };
         let _ = r.done();
@@ -1446,6 +1473,7 @@ mod tests {
         roundtrip_req(Request::SetWifi { ssid: "Дом 2.4".into(), password: "secret pass".into() });
         roundtrip_req(Request::SetWifi { ssid: String::new(), password: String::new() });
         roundtrip_req(Request::GetWifi);
+        roundtrip_req(Request::ScanWifi);
         roundtrip_req(Request::AddPeer { public_key: vec![0x42; 32] });
         roundtrip_req(Request::GetRepeat);
         let rc = RadioConfig {
@@ -1488,6 +1516,8 @@ mod tests {
         roundtrip_resp(Response::Identities(Identities { meshcore_public_key: [0x5a; 32], meshcore_name: "Node-A".into(), meshtastic_num: 0xdead_beef, meshtastic_long: "Node-A".into(), meshtastic_short: "Node".into(), meshtastic_public_key: vec![0x11; 32] }));
         roundtrip_resp(Response::Wifi(WifiStatus { state: 2, ssid: "home".into(), ipv4: Some([192, 168, 1, 42]), rssi_dbm: -61 }));
         roundtrip_resp(Response::Wifi(WifiStatus { state: 0, ssid: String::new(), ipv4: None, rssi_dbm: 0 }));
+        roundtrip_resp(Response::WifiAp(WifiAp { ssid: "Home-2G".into(), rssi_dbm: -55, channel: 6, auth: 1 }));
+        roundtrip_resp(Response::WifiAp(WifiAp { ssid: "CafeFree".into(), rssi_dbm: -78, channel: 11, auth: 0 }));
         roundtrip_resp(Response::Error { code: err::NO_ROUTE, text: "no route".into() });
         roundtrip_resp(Response::Settings(Settings { name: "A".into(), role: 0, profile: 0, tx_power_dbm: 14, mode: Mode::Native, beacon_interval_s: 120 }));
     }

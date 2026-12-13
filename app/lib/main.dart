@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'ble/link.dart';
 import 'l10n/l10n.dart';
+import 'protocol/battery.dart';
 import 'state/store.dart';
 import 'ui/chats_page.dart';
 import 'ui/connect_page.dart';
@@ -98,6 +99,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       appBar: AppBar(
         title: Text(titles[_tab], overflow: TextOverflow.ellipsis),
         actions: [
+          if (store.status != null && store.status!.batteryMv > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _BatteryBadge(mv: store.status!.batteryMv),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Row(children: [
@@ -120,6 +126,42 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           NavigationDestination(icon: const Icon(Icons.memory_outlined), selectedIcon: const Icon(Icons.memory), label: l.tabDevice),
         ],
       ),
+    );
+  }
+}
+
+/// Compact battery icon with percentage label for the top app bar.
+class _BatteryBadge extends StatelessWidget {
+  const _BatteryBadge({required this.mv});
+  final int mv;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = batteryPercentFromMv(mv);
+    final charging = mv > 4200;
+    final color = charging
+        ? const Color(0xFF4CD964)
+        : (pct <= 15 ? Colors.redAccent : (pct <= 35 ? Colors.amber : Colors.white70));
+    final icon = charging
+        ? Icons.battery_charging_full
+        : (pct >= 90
+            ? Icons.battery_full
+            : pct >= 70
+                ? Icons.battery_6_bar
+                : pct >= 55
+                    ? Icons.battery_5_bar
+                    : pct >= 40
+                        ? Icons.battery_4_bar
+                        : pct >= 25
+                            ? Icons.battery_2_bar
+                            : Icons.battery_1_bar);
+    return Tooltip(
+      message: '${(mv / 1000).toStringAsFixed(2)} V${charging ? ' (USB)' : ''}',
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 2),
+        Text('$pct%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+      ]),
     );
   }
 }

@@ -1275,5 +1275,85 @@
         "type": "String"
       }
     }
-  }
+  },
+  "connect": "Connect",
+  "wifiAvailableTitle": "Available networks",
+  "wifiScan": "Scan",
+  "wifiScanning": "Scanning…",
+  "wifiScanHint": "Tap Scan to find nearby 2.4 GHz Wi-Fi networks.",
+  "wifiScanEmpty": "No Wi-Fi networks found.",
+  "wifiSecured": "Secured",
+  "wifiOpen": "Open",
+  "updates": "Updates",
+  "updatesSubtitle": "Update app and node firmware over the network",
+  "updateCheck": "Check for updates",
+  "updateCheckFailed": "Update check failed",
+  "updateDownloading": "Downloading…",
+  "updateUploading": "Uploading firmware to node…",
+  "updateAppTitle": "Companion app",
+  "updateFwTitle": "Node firmware (OTA)",
+  "updateAvailable": "Update available",
+  "updateInstalled": "Installed",
+  "updateLatest": "Latest release",
+  "updateAppAction": "Update to {version}",
+  "@updateAppAction": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateReinstallApp": "Download APK",
+  "updateAppInstallerOpened": "Installer opened.",
+  "updateWifiRequired": "Connect the node to Wi-Fi first",
+  "updateOtaPartitionHint": "This node uses an older partition table without OTA slots. Flash full.bin via USB once to enable Wi-Fi updates.",
+  "updateFwImage": "Firmware image",
+  "updateFwAction": "Update firmware over Wi-Fi",
+  "updateFwConfirmTitle": "Update node firmware?",
+  "updateFwConfirmBody": "Download {version} ({file}) and flash it over Wi-Fi? The node will reboot after the update.",
+  "@updateFwConfirmBody": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "updateNow": "Update",
+  "updateFwDone": "Firmware updated ({slot}), node is rebooting.",
+  "@updateFwDone": {
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "updateOpenReleases": "Open GitHub Releases",
+  "presetAdd": "Add preset",
+  "presetAddTitle": "New preset",
+  "presetName": "Preset name",
+  "presetNameRequired": "Enter a preset name",
+  "presetSaved": "Preset \"{name}\" saved",
+  "@presetSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "presetDeleteConfirm": "Delete preset \"{name}\"?",
+  "@presetDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mtSavedPresets": "Saved presets",
+  "mapSourceLocal": "Local",
+  "mapSourceInternet": "Internet",
+  "mapLastSeen": "Last seen",
+  "mapRefreshOnline": "Refresh online map"
 }

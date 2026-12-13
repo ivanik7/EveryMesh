@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/radio_tables.dart';
+import '../state/store.dart';
 import 'radio_common.dart';
 
 enum PskKind { defaultKey, none, custom }
@@ -108,11 +110,238 @@ class _MeshtasticRadioPageState extends RadioPageState<MeshtasticRadioPage> {
     );
   }
 
+  /// Build a snapshot of current Meshtastic form values for preset matching/saving.
+  p.MeshtasticRadio? _currentSnapshot() {
+    final freq = parseMhzToKhz(_override.text);
+    final slot = int.tryParse(_channelNum.text.trim().isEmpty ? '0' : _channelNum.text.trim());
+    if (freq == null || slot == null) return null;
+    final snap = _m.copy();
+    snap
+      ..channelNum = slot
+      ..overrideFreqKhz = freq
+      ..channelName = _name.text.trim();
+    return snap;
+  }
+
+  String? _customPresetId(List<MtCustomPreset> custom) {
+    final snap = _currentSnapshot();
+    if (snap == null) return null;
+    for (final cp in custom) {
+      if (cp.matches(snap)) return cp.id;
+    }
+    return null;
+  }
+
+  void _applyCustomPreset(MtCustomPreset cp) {
+    setState(() {
+      cp.applyTo(_m);
+      _channelNum.text = '${_m.channelNum}';
+      _override.text = _m.overrideFreqKhz == 0 ? '' : mhzLabel(_m.overrideFreqKhz);
+      _name.text = _m.channelName;
+    });
+  }
+
+  Future<void> _addCustomPreset() async {
+    final l = context.l10n;
+    final store = context.read<Store>();
+    final form = GlobalKey<FormState>();
+    final nameCtl = TextEditingController();
+    final freqCtl = TextEditingController(text: _override.text);
+    final slotCtl = TextEditingController(text: _channelNum.text);
+    final chanCtl = TextEditingController(text: _name.text);
+    var region = _m.region;
+    var usePreset = _m.usePreset;
+    var preset = _m.preset;
+    var bw = loraBandwidthsHz.contains(_m.bandwidthHz) ? _m.bandwidthHz : (mtPresetOf(preset)?.bandwidthHz ?? 250000);
+    var sf = (_m.spreadingFactor >= mtSfMin && _m.spreadingFactor <= mtSfMax) ? _m.spreadingFactor : (mtPresetOf(preset)?.sf ?? 11);
+    var cr = codingRates.contains(_m.codingRate) ? _m.codingRate : (mtPresetOf(preset)?.cr ?? 5);
+    var tx = _m.txPowerDbm;
+    var hop = _m.hopLimit;
+    var okToMqtt = _m.okToMqtt;
+    final regionCodes = [for (final r in mtRegions) if (!mtRegionsRejected.contains(r.code)) r.code];
+
+    final created = await showDialog<MtCustomPreset>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(l.presetAddTitle),
+          content: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: nameCtl,
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: l.presetName),
+                  validator: (v) => (v ?? '').trim().isEmpty ? l.presetNameRequired : null,
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int>(
+                  initialValue: region,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l.mtRegion),
+                  items: intItems(regionCodes, region, (c) => mtRegions.where((r) => r.code == c).map((r) => r.id).firstOrNull ?? '#$c'),
+                  onChanged: (v) => setDlg(() => region = v ?? region),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.mtUsePreset),
+                  value: usePreset,
+                  onChanged: (v) => setDlg(() => usePreset = v),
+                ),
+                if (usePreset)
+                  DropdownButtonFormField<int>(
+                    initialValue: preset,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l.mtPreset),
+                    items: intItems([for (final x in mtPresets) x.code], preset, mtPresetName),
+                    onChanged: (v) => setDlg(() => preset = v ?? preset),
+                  )
+                else ...[
+                  DropdownButtonFormField<int>(
+                    initialValue: bw,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l.radioBandwidth),
+                    items: intItems(loraBandwidthsHz, bw, (v) => l.radioKhz(bwKhzLabel(v))),
+                    onChanged: (v) => setDlg(() => bw = v ?? bw),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: sf,
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: l.radioSf),
+                        items: intItems([for (var i = mtSfMin; i <= mtSfMax; i++) i], sf, (v) => 'SF$v'),
+                        onChanged: (v) => setDlg(() => sf = v ?? sf),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: cr,
+                        isExpanded: true,
+                        decoration: InputDecoration(labelText: l.radioCr),
+                        items: intItems(codingRates, cr, (v) => '4/$v'),
+                        onChanged: (v) => setDlg(() => cr = v ?? cr),
+                      ),
+                    ),
+                  ]),
+                ],
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: freqCtl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: l.mtOverrideFreq),
+                  validator: mhzValidator(l, allowAuto: true),
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: slotCtl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(labelText: l.mtChannelNum),
+                  validator: (v) {
+                    final t = (v ?? '').trim();
+                    final n = t.isEmpty ? 0 : int.tryParse(t);
+                    return n == null || n < 0 || n > 65535 ? l.mtChannelNumInvalid : null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: chanCtl,
+                  maxLength: mtChannelNameMaxBytes,
+                  decoration: InputDecoration(labelText: l.mtChannelName),
+                ),
+                Text(l.radioTxPower(tx == 0 ? l.radioTxPowerMax : l.dbm('$tx'))),
+                Slider(
+                  value: tx.clamp(0, 30).toDouble(),
+                  min: 0,
+                  max: 30,
+                  divisions: 30,
+                  label: tx == 0 ? l.radioTxPowerMax : l.dbm('$tx'),
+                  onChanged: (v) => setDlg(() => tx = v.round()),
+                ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            FilledButton(
+              onPressed: () {
+                if (!(form.currentState?.validate() ?? false)) return;
+                final khz = parseMhzToKhz(freqCtl.text)!;
+                final slot = int.parse(slotCtl.text.trim().isEmpty ? '0' : slotCtl.text.trim());
+                Navigator.pop(
+                  ctx,
+                  MtCustomPreset(
+                    id: '${DateTime.now().microsecondsSinceEpoch}',
+                    title: nameCtl.text.trim(),
+                    region: region,
+                    usePreset: usePreset,
+                    preset: preset,
+                    bandwidthHz: bw,
+                    sf: sf,
+                    cr: cr,
+                    channelNum: slot,
+                    overrideFreqKhz: khz,
+                    txPowerDbm: tx,
+                    hopLimit: hop,
+                    channelName: chanCtl.text.trim(),
+                    okToMqtt: okToMqtt,
+                  ),
+                );
+              },
+              child: Text(l.save),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtl.dispose();
+    freqCtl.dispose();
+    slotCtl.dispose();
+    chanCtl.dispose();
+    if (created == null || !mounted) return;
+    await store.saveCustomMtPreset(created);
+    if (!mounted) return;
+    _applyCustomPreset(created);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.presetSaved(created.title))));
+  }
+
+  Future<void> _deleteCustomPreset(MtCustomPreset cp) async {
+    final l = context.l10n;
+    final store = context.read<Store>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.presetDeleteConfirm(cp.title)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.delete)),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await store.deleteCustomMtPreset(cp.id);
+    }
+  }
+
+  String _customPresetSummary(MtCustomPreset cp) {
+    final regId = mtRegions.where((r) => r.code == cp.region).map((r) => r.id).firstOrNull ?? '#${cp.region}';
+    final modem = cp.usePreset ? mtPresetName(cp.preset) : '${bwKhzLabel(cp.bandwidthHz)}/SF${cp.sf}/CR${cp.cr}';
+    final freq = cp.overrideFreqKhz > 0 ? ' · ${mhzLabel(cp.overrideFreqKhz)}' : '';
+    return '★ ${cp.title} · $regId / $modem$freq';
+  }
+
   @override
   List<Widget> buildFields(BuildContext context) {
     final l = context.l10n;
     final tt = Theme.of(context).textTheme;
     final m = _m;
+    final customPresets = context.watch<Store>().customMtPresets;
+    final selectedId = _customPresetId(customPresets);
+    final selectedCustom = selectedId == null ? null : customPresets.where((c) => c.id == selectedId).firstOrNull;
     final regionCodes = [for (final r in mtRegions) if (!mtRegionsRejected.contains(r.code)) r.code];
     String regionLabel(int code) {
       final id = mtRegions.where((r) => r.code == code).map((r) => r.id).firstOrNull;
@@ -120,6 +349,40 @@ class _MeshtasticRadioPageState extends RadioPageState<MeshtasticRadioPage> {
     }
 
     return [
+      DropdownButtonFormField<String?>(
+        key: ValueKey('mt-custom-preset-$selectedId-${customPresets.length}'),
+        initialValue: selectedId,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: l.mtSavedPresets),
+        items: [
+          DropdownMenuItem<String?>(value: null, child: Text(l.mcPresetCustom)),
+          for (final cp in customPresets)
+            DropdownMenuItem<String?>(
+              value: cp.id,
+              child: Text(_customPresetSummary(cp), overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: (v) {
+          if (v == null) return;
+          final cp = customPresets.where((c) => c.id == v).firstOrNull;
+          if (cp != null) _applyCustomPreset(cp);
+        },
+      ),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        OutlinedButton.icon(
+          onPressed: _addCustomPreset,
+          icon: const Icon(Icons.add),
+          label: Text(l.presetAdd),
+        ),
+        if (selectedCustom != null)
+          OutlinedButton.icon(
+            onPressed: () => _deleteCustomPreset(selectedCustom),
+            icon: const Icon(Icons.delete_outline),
+            label: Text(l.delete),
+          ),
+      ]),
+      const SizedBox(height: 12),
       DropdownButtonFormField<int>(
         key: ValueKey('region-${m.region}'),
         initialValue: m.region,

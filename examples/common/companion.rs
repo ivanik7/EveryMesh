@@ -74,6 +74,8 @@ pub struct Companion {
     /// Set by SET_WIFI (ssid, password); the main loop takes it, saves it
     /// and (re)connects. An empty ssid means Wi-Fi off.
     pub pending_wifi: Option<(String, String)>,
+    /// Set by SCAN_WIFI; the Wi-Fi layer clears it and pushes `WifiAp` + `End`.
+    pub pending_wifi_scan: bool,
     /// Our MeshCore / Meshtastic identities (see `set_identities`).
     identities: Option<Identities>,
     framer: Framer,
@@ -92,7 +94,7 @@ pub struct Companion {
 
 impl Companion {
     pub fn new(firmware: &'static str) -> Self {
-        Self { wifi: WifiInfo::default(), pending_wifi: None, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [everymesh_core::radio::LoRaProfile::EVERYMESH_EU868; 2] }
+        Self { wifi: WifiInfo::default(), pending_wifi: None, pending_wifi_scan: false, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [everymesh_core::radio::LoRaProfile::EVERYMESH_EU868; 2] }
     }
 
     /// Refresh the identities GET_IDENTITIES reports (call at boot and
@@ -338,6 +340,9 @@ impl Companion {
                 let r = Response::Wifi(WifiStatus { state: w.state, ssid: w.ssid.clone(), ipv4: if w.state == 2 { w.ip } else { None }, rssi_dbm: w.rssi });
                 self.push(r);
             }
+            Request::ScanWifi => {
+                self.pending_wifi_scan = true;
+            }
         }
         (CompanionAction::None, None)
     }
@@ -464,6 +469,20 @@ impl Companion {
 
     pub fn foreign_sent(&mut self, handle: u32, ok: bool) {
         self.push(Response::DeliveryUpdate { handle, state: if ok { Delivery::Sent } else { Delivery::Failed }, reason: if ok { 0 } else { err::BUSY } });
+    }
+
+    /// Answer SCAN_WIFI with discovered APs followed by END.
+    #[allow(dead_code)]
+    pub fn wifi_scan_results(&mut self, aps: &[everymesh_companion::WifiAp]) {
+        for ap in aps {
+            self.push(Response::WifiAp(ap.clone()));
+        }
+        self.push(Response::End { kind: req::SCAN_WIFI });
+    }
+
+    /// Answer SCAN_WIFI with an error (e.g. board has no Wi-Fi or scan failed).
+    pub fn wifi_scan_error(&mut self, msg: &str) {
+        self.push(Response::Error { code: err::UNSUPPORTED, text: String::from(msg) });
     }
 
     /// Answer GET_SETTINGS.

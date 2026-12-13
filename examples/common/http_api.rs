@@ -46,12 +46,30 @@ pub trait Backend {
     fn request(&mut self, r: Request) -> Vec<Response>;
     /// GET_IDENTITIES. `None` answers 501.
     fn identities(&mut self) -> Option<Identities>;
+    /// Firmware version string (e.g. "v0.2.0").
+    fn firmware(&self) -> &str {
+        ""
+    }
+    /// Whether the flash partition table supports OTA updates.
+    fn ota_supported(&mut self) -> bool {
+        false
+    }
+    fn ota_begin(&mut self, _total: usize) -> Result<(), &'static str> {
+        Err("OTA not supported on this board")
+    }
+    fn ota_write(&mut self, _chunk: &[u8]) -> Result<(), &'static str> {
+        Err("OTA not supported on this board")
+    }
+    fn ota_finish(&mut self) -> Result<(&'static str, usize), &'static str> {
+        Err("OTA not supported on this board")
+    }
+    fn ota_abort(&mut self) {}
 }
 
 /// The firmware-side backend: the BLE path's `Companion` plus the state its
 /// handler reads. Actions and foreign sends are collected for the main loop,
 /// which processes them exactly like those from BLE.
-pub struct CompanionBackend<'a> {
+pub struct CompanionBackend<'a, F> {
     pub companion: &'a mut Companion,
     pub node: &'a mut Node,
     pub model: &'a UiModel,
@@ -60,15 +78,18 @@ pub struct CompanionBackend<'a> {
     pub uptime_s: u64,
     pub actions: Vec<CompanionAction>,
     pub sends: Vec<ForeignSend>,
+    pub flash: &'a mut F,
+    pub ota: &'a mut Option<crate::ota::OtaSession>,
+    pub ota_reboot: bool,
 }
 
-impl<'a> CompanionBackend<'a> {
-    pub fn new(companion: &'a mut Companion, node: &'a mut Node, model: &'a UiModel, radio: &'a RadioStats, battery_mv: Option<u32>, uptime_s: u64) -> Self {
-        Self { companion, node, model, radio, battery_mv, uptime_s, actions: Vec::new(), sends: Vec::new() }
+impl<'a, F> CompanionBackend<'a, F> {
+    pub fn new(companion: &'a mut Companion, node: &'a mut Node, model: &'a UiModel, radio: &'a RadioStats, battery_mv: Option<u32>, uptime_s: u64, flash: &'a mut F, ota: &'a mut Option<crate::ota::OtaSession>) -> Self {
+        Self { companion, node, model, radio, battery_mv, uptime_s, actions: Vec::new(), sends: Vec::new(), flash, ota, ota_reboot: false }
     }
 }
 
-impl Backend for CompanionBackend<'_> {
+impl<F: embedded_storage::ReadStorage + embedded_storage::Storage> Backend for CompanionBackend<'_, F> {
     fn request(&mut self, r: Request) -> Vec<Response> {
         let (resps, action, send) = self.companion.dispatch(r, self.node, self.model, self.radio, self.battery_mv, self.uptime_s);
         if action != CompanionAction::None {
@@ -80,12 +101,6 @@ impl Backend for CompanionBackend<'_> {
         resps
     }
 
-    // INTEGRATION POINT (GET_IDENTITIES): once everymesh_companion has
-    // `Request::GetIdentities` / `Response::Identities`, replace the body with
-    //     for r in self.request(Request::GetIdentities) {
-    //         if let Response::Identities(i) = r { return Some(Identities { .. from i .. }); }
-    //     }
-    //     None
     fn identities(&mut self) -> Option<Identities> {
         for r in self.request(Request::GetIdentities) {
             if let Response::Identities(i) = r {
@@ -94,6 +109,45 @@ impl Backend for CompanionBackend<'_> {
         }
         None
     }
+
+    fn firmware(&self) -> &str {
+        self.companion.firmware
+    }
+
+    fn ota_supported(&mut self) -> bool {
+        crate::ota::OtaLayout::from_flash(self.flash).is_some()
+    }
+
+    fn ota_begin(&mut self, total: usize) -> Result<(), &'static str> {
+        if self.ota.is_some() {
+            return Err("OTA already in progress");
+        }
+        let s = crate::ota::OtaSession::begin(self.flash, total)?;
+        *self.ota = Some(s);
+        Ok(())
+    }
+
+    fn ota_write(&mut self, chunk: &[u8]) -> Result<(), &'static str> {
+        let Some(s) = self.ota.as_mut() else {
+            return Err("no active OTA session");
+        };
+        s.write(self.flash, chunk)
+    }
+
+    fn ota_finish(&mut self) -> Result<(&'static str, usize), &'static str> {
+        let Some(s) = self.ota.take() else {
+            return Err("no active OTA session");
+        };
+        let res = s.finish(self.flash)?;
+        self.ota_reboot = true;
+        Ok(res)
+    }
+
+    fn ota_abort(&mut self) {
+        if self.ota.take().is_some() {
+            println!("ota: aborted");
+        }
+    }
 }
 
 // ------------------------------------------------------------------ server
@@ -101,6 +155,7 @@ impl Backend for CompanionBackend<'_> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Reading,
+    OtaBody { remaining: usize },
     Writing,
     Closing,
 }
@@ -164,6 +219,9 @@ impl HttpServer {
                 c.since = now.max(1);
             }
             if now.saturating_sub(c.since) > CONN_TIMEOUT_MS {
+                if matches!(c.phase, Phase::OtaBody { .. }) {
+                    backend.ota_abort();
+                }
                 s.abort();
                 c.reset();
                 continue;
@@ -177,6 +235,36 @@ impl HttpServer {
                             Ok(0) | Err(_) => break,
                             Ok(n) => c.req.extend_from_slice(&tmp[..n]),
                         }
+                    }
+                    // Check for streaming POST /api/ota before regular size-capped parse.
+                    if let Some((content_length, body_start)) = parse_ota_header(&c.req) {
+                        if content_length == 0 {
+                            c.resp = ota_error(400, "missing or zero Content-Length");
+                        } else if let Err(e) = backend.ota_begin(content_length) {
+                            c.resp = ota_error(400, e);
+                        } else {
+                            let extra_len = (c.req.len() - body_start).min(content_length);
+                            let write_res = if extra_len > 0 { backend.ota_write(&c.req[body_start..body_start + extra_len]) } else { Ok(()) };
+                            c.req = Vec::new();
+                            if let Err(e) = write_res {
+                                backend.ota_abort();
+                                c.resp = ota_error(400, e);
+                            } else {
+                                let rem = content_length - extra_len;
+                                if rem == 0 {
+                                    c.resp = finish_ota(backend);
+                                } else {
+                                    c.phase = Phase::OtaBody { remaining: rem };
+                                    c.since = now.max(1);
+                                    continue;
+                                }
+                            }
+                        }
+                        c.req = Vec::new();
+                        c.phase = Phase::Writing;
+                        c.sent = 0;
+                        work |= send_more(s, c);
+                        continue;
                     }
                     match parse(&c.req) {
                         Parse::Incomplete if c.req.len() >= MAX_REQUEST => {
@@ -196,6 +284,44 @@ impl HttpServer {
                     c.phase = Phase::Writing;
                     c.sent = 0;
                     work |= send_more(s, c);
+                }
+                Phase::OtaBody { mut remaining } => {
+                    let mut tmp = [0u8; 512];
+                    let mut budget = 4096usize;
+                    let mut failed: Option<&'static str> = None;
+                    while s.can_recv() && remaining > 0 && budget > 0 {
+                        let want = remaining.min(tmp.len()).min(budget);
+                        match s.recv_slice(&mut tmp[..want]) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => {
+                                c.since = now.max(1);
+                                remaining -= n;
+                                budget -= n;
+                                if let Err(e) = backend.ota_write(&tmp[..n]) {
+                                    failed = Some(e);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if let Some(e) = failed {
+                        backend.ota_abort();
+                        c.resp = ota_error(400, e);
+                        c.phase = Phase::Writing;
+                        c.sent = 0;
+                        work |= send_more(s, c);
+                    } else if remaining == 0 {
+                        c.resp = finish_ota(backend);
+                        c.phase = Phase::Writing;
+                        c.sent = 0;
+                        work |= send_more(s, c);
+                    } else if !s.may_recv() && !s.can_recv() {
+                        backend.ota_abort();
+                        s.close();
+                        c.phase = Phase::Closing;
+                    } else {
+                        c.phase = Phase::OtaBody { remaining };
+                    }
                 }
                 Phase::Writing => work |= send_more(s, c),
                 Phase::Closing => {
@@ -242,6 +368,46 @@ enum Parse<'a> {
     Incomplete,
     Bad,
     Done(HttpRequest<'a>),
+}
+
+fn parse_ota_header(buf: &[u8]) -> Option<(usize, usize)> {
+    let hend = find(buf, b"\r\n\r\n")?;
+    let head = core::str::from_utf8(&buf[..hend]).ok()?;
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next()?.split(' ');
+    let method = first.next()?;
+    let target = first.next()?;
+    let path = target.split_once('?').map_or(target, |(p, _)| p);
+    if method != "POST" || path != "/api/ota" {
+        return None;
+    }
+    let mut content_length = 0usize;
+    for l in lines {
+        if let Some((k, v)) = l.split_once(':') {
+            if k.trim().eq_ignore_ascii_case("content-length") {
+                content_length = v.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+    Some((content_length, hend + 4))
+}
+
+fn ota_error(code: u16, msg: &str) -> Vec<u8> {
+    let mut o = String::from(r#"{"ok":false,"error":"#);
+    jstr(&mut o, msg);
+    o.push('}');
+    json(code, o)
+}
+
+fn finish_ota(backend: &mut dyn Backend) -> Vec<u8> {
+    match backend.ota_finish() {
+        Ok((slot, bytes)) => {
+            let mut o = String::new();
+            let _ = write!(o, r#"{{"ok":true,"rebooting":true,"slot":"{}","bytes":{}}}"#, slot, bytes);
+            json(200, o)
+        }
+        Err(e) => ota_error(500, e),
+    }
 }
 
 fn find(h: &[u8], n: &[u8]) -> Option<usize> {
@@ -336,7 +502,7 @@ fn route(r: &HttpRequest, wifi: &WifiStatus, b: &mut dyn Backend) -> Vec<u8> {
         "/api/messages" if get => api_messages(query_param(r.query, "after").and_then(|v| v.parse().ok()).unwrap_or(0), b),
         "/api/nodes" if get => api_nodes(b),
         "/api/send" if r.method == "POST" => api_send(r.body, b),
-        "/" | "/index.html" | "/api/status" | "/api/identities" | "/api/messages" | "/api/nodes" | "/api/send" => json(405, String::from(r#"{"error":"method not allowed"}"#)),
+        "/" | "/index.html" | "/api/status" | "/api/identities" | "/api/messages" | "/api/nodes" | "/api/send" | "/api/ota" => json(405, String::from(r#"{"error":"method not allowed"}"#)),
         _ => json(404, String::from(r#"{"error":"not found"}"#)),
     }
 }
@@ -354,8 +520,10 @@ fn api_status(wifi: &WifiStatus, b: &mut dyn Backend) -> Vec<u8> {
     let Some(st) = b.request(Request::GetStatus).into_iter().find_map(|r| if let Response::Status(s) = r { Some(s) } else { None }) else {
         return json(500, String::from(r#"{"error":"no status"}"#));
     };
-    let mut o = String::with_capacity(192);
-    let _ = write!(o, r#"{{"mode":"{}","uptime_s":{},"rx":{},"tx":{},"battery_mv":{},"wifi":{{"state":"{}","ssid":"#, mode_name(st.mode), st.uptime_s, st.rx_frames, st.tx_frames, st.battery_mv, wifi.state_name());
+    let mut o = String::with_capacity(240);
+    let _ = write!(o, r#"{{"mode":"{}","firmware":"#, mode_name(st.mode));
+    jstr(&mut o, b.firmware());
+    let _ = write!(o, r#","ota":{},"uptime_s":{},"rx":{},"tx":{},"battery_mv":{},"wifi":{{"state":"{}","ssid":"#, b.ota_supported(), st.uptime_s, st.rx_frames, st.tx_frames, st.battery_mv, wifi.state_name());
     jstr(&mut o, &wifi.ssid);
     o.push_str(r#","ip":"#);
     match wifi.ip {
@@ -662,12 +830,15 @@ const INDEX_HTML: &str = r#"<!doctype html><html><head><meta charset="utf-8"><me
 <style>body{font:15px system-ui,sans-serif;margin:0 auto;max-width:640px;padding:12px}#st{color:#666;font-size:13px}.m{border-bottom:1px solid #ddd;padding:6px 0}.h{color:#666;font-size:12px}form{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}input[name=text]{flex:1;min-width:160px}</style></head><body>
 <h3>EveryMesh</h3><div id="st">...</div>
 <form id="f"><select name="network"><option>meshcore</option><option>meshtastic</option></select><input name="to" placeholder="to (empty = channel)" size="12"><input name="text" placeholder="message" maxlength="200"><button>Send</button></form>
-<div id="r"></div><div id="ms"></div>
+<div id="r"></div>
+<details style="margin:10px 0"><summary>Firmware update (OTA)</summary><div style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="file" id="fw" accept=".bin"><button id="ub">Upload</button><span id="us"></span></div></details>
+<div id="ms"></div>
 <script>
 let last=0;const ms=document.getElementById('ms');
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-async function st(){try{const s=await (await fetch('/api/status')).json();document.getElementById('st').textContent=`mode ${s.mode} · up ${s.uptime_s}s · rx ${s.rx} tx ${s.tx} · wifi ${s.wifi.ssid} ${s.wifi.ip} ${s.wifi.rssi} dBm`}catch(e){}}
+async function st(){try{const s=await (await fetch('/api/status')).json();document.getElementById('st').textContent=`${s.firmware||''} · mode ${s.mode} · up ${s.uptime_s}s · rx ${s.rx} tx ${s.tx} · wifi ${s.wifi.ssid} ${s.wifi.ip} ${s.wifi.rssi} dBm`}catch(e){}}
 async function poll(){try{const j=await (await fetch('/api/messages?after='+last)).json();for(const m of j.messages){const d=document.createElement('div');d.className='m';d.innerHTML=`<div class="h">#${m.seq} ${esc(m.network)} ${esc(m.channel)} · ${esc(m.from_name||m.from||'')} · ${m.rssi} dBm · ${m.age_s}s ago</div>${esc(m.text)}`;ms.prepend(d)}last=j.last_seq}catch(e){}}
 document.getElementById('f').onsubmit=async e=>{e.preventDefault();const f=e.target;const b={network:f.network.value,to:f.to.value||null,text:f.text.value};const r=await (await fetch('/api/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();document.getElementById('r').textContent=r.ok?'sent #'+r.handle:'error: '+r.error;if(r.ok)f.text.value=''};
+document.getElementById('ub').onclick=async()=>{const f=document.getElementById('fw').files[0];const us=document.getElementById('us');if(!f){us.textContent='Choose a .bin file';return}us.textContent='Uploading...';try{const r=await (await fetch('/api/ota',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f})).json();us.textContent=r.ok?'Updated ('+r.slot+'), rebooting...':'Error: '+r.error}catch(e){us.textContent='Error: '+e}};
 st();poll();setInterval(poll,3000);setInterval(st,10000);
 </script></body></html>"#;

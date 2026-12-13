@@ -44,6 +44,72 @@ class _WifiPageState extends State<WifiPage> {
     super.dispose();
   }
 
+  Future<void> _scan() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l = context.l10n;
+    try {
+      final aps = await context.read<Store>().scanWifi();
+      if (mounted && aps.isEmpty) {
+        messenger.showSnackBar(SnackBar(content: Text(l.wifiScanEmpty)));
+      }
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(l.failedWithError('$e'))));
+      }
+    }
+  }
+
+  Future<void> _connectScanned(p.WifiAp ap) async {
+    _ssid.text = ap.ssid;
+    setState(() {});
+    if (!ap.secured) {
+      await _apply(ap.ssid, '');
+      return;
+    }
+    final ctl = TextEditingController();
+    var show = false;
+    final l = context.l10n;
+    final pass = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(ap.ssid),
+          content: TextField(
+            controller: ctl,
+            autofocus: true,
+            maxLength: 64,
+            obscureText: !show,
+            decoration: InputDecoration(
+              labelText: l.password,
+              prefixIcon: const Icon(Icons.key),
+              suffixIcon: IconButton(
+                tooltip: show ? l.hidePassword : l.showPassword,
+                onPressed: () => setDlg(() => show = !show),
+                icon: Icon(show ? Icons.visibility_off : Icons.visibility),
+              ),
+            ),
+            onSubmitted: (v) => Navigator.pop(ctx, v),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text), child: Text(l.connect)),
+          ],
+        ),
+      ),
+    );
+    ctl.dispose();
+    if (pass != null && mounted) {
+      _pass.text = pass;
+      await _apply(ap.ssid, pass);
+    }
+  }
+
+  IconData _signalIcon(int rssi, bool secured) {
+    if (rssi >= -60) return secured ? Icons.wifi_lock : Icons.wifi;
+    if (rssi >= -75) return secured ? Icons.wifi_2_bar : Icons.wifi_2_bar;
+    return Icons.wifi_1_bar;
+  }
+
   Future<void> _apply(String ssid, String pass) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
@@ -117,6 +183,37 @@ class _WifiPageState extends State<WifiPage> {
           ),
         ],
         const SizedBox(height: 20),
+        Row(children: [
+          Expanded(child: Text(l.wifiAvailableTitle, style: Theme.of(context).textTheme.titleMedium)),
+          FilledButton.tonalIcon(
+            onPressed: connected && !store.wifiScanning && !_busy ? _scan : null,
+            icon: store.wifiScanning
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.radar),
+            label: Text(store.wifiScanning ? l.wifiScanning : l.wifiScan),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        if (store.wifiAps.isEmpty && !store.wifiScanning)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(l.wifiScanHint, style: Theme.of(context).textTheme.bodySmall),
+          ),
+        for (final ap in store.wifiAps)
+          Card(
+            child: ListTile(
+              leading: Icon(_signalIcon(ap.rssiDbm, ap.secured)),
+              title: Text(ap.ssid, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${l.dbm('${ap.rssiDbm}')} · ch ${ap.channel} · ${ap.secured ? l.wifiSecured : l.wifiOpen}'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (ap.secured) const Icon(Icons.lock_outline, size: 16),
+                if (w?.state == p.WifiState.connected && w?.ssid == ap.ssid)
+                  const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.check_circle, color: Color(0xFF4CD964), size: 18)),
+              ]),
+              onTap: connected && !_busy ? () => _connectScanned(ap) : null,
+            ),
+          ),
+        const SizedBox(height: 16),
         Text(l.wifiConnectTitle, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(l.wifiConnectHint, style: Theme.of(context).textTheme.bodySmall),

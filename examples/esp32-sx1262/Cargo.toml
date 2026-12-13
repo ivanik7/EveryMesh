@@ -1,6 +1,6 @@
 [package]
 name = "everymesh-esp32-sx1262"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "EveryMesh node firmware for Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262)"

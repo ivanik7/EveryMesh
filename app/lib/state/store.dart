@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../ble/link.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
+import '../protocol/radio_tables.dart' as rt;
 import '../protocol/share_links.dart' as sl;
 import '../protocol/trace_path.dart' as tp;
 
@@ -79,6 +80,15 @@ class Store extends ChangeNotifier {
   p.Identities? identities;
   /// Node Wi-Fi status (WIFI).
   p.WifiStatus? wifi;
+  /// Last Wi-Fi scan results (SCAN_WIFI).
+  final List<p.WifiAp> wifiAps = [];
+  final List<p.WifiAp> _wifiApsPending = [];
+  bool wifiScanning = false;
+  String? wifiScanError;
+  Completer<List<p.WifiAp>>? _wifiScanWait;
+  /// User-defined frequency & radio settings presets (stored locally on phone).
+  final List<rt.McCustomPreset> customMcPresets = [];
+  final List<rt.MtCustomPreset> customMtPresets = [];
   /// Contacts imported from QR codes / links, per network.
   final List<sl.SharedContact> contacts = [];
   /// Last trace per destination.
@@ -154,6 +164,16 @@ class Store extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('contacts: $e');
+    }
+    try {
+      for (final j in (jsonDecode(prefs.getString('customMcPresets') ?? '[]') as List)) {
+        customMcPresets.add(rt.McCustomPreset.fromJson(j as Map<String, dynamic>));
+      }
+      for (final j in (jsonDecode(prefs.getString('customMtPresets') ?? '[]') as List)) {
+        customMtPresets.add(rt.MtCustomPreset.fromJson(j as Map<String, dynamic>));
+      }
+    } catch (e) {
+      debugPrint('presets: $e');
     }
     try {
       for (final j in (jsonDecode(prefs.getString('threads') ?? '[]') as List)) {
@@ -486,6 +506,8 @@ class Store extends ChangeNotifier {
         this.identities = identities;
       case p.WifiResponse(:final wifi):
         this.wifi = wifi;
+      case p.WifiApResponse(:final ap):
+        _wifiApsPending.add(ap);
       case p.IgnoredResponse():
         break;
       case p.TraceResponse():
@@ -508,6 +530,15 @@ class Store extends ChangeNotifier {
             ..clear()
             ..addAll(_netsPending);
           _netsPending.clear();
+        } else if (kind == p.Req.scanWifi) {
+          wifiAps
+            ..clear()
+            ..addAll(_wifiApsPending);
+          _wifiApsPending.clear();
+          wifiScanning = false;
+          wifiScanError = null;
+          final w = _wifiScanWait;
+          if (w != null && !w.isCompleted) w.complete(List.of(wifiAps));
         }
       case p.MessageResponse(:final message):
         _onMessage(message);
@@ -538,10 +569,16 @@ class Store extends ChangeNotifier {
         }
       case p.ErrorResponse(:final code, :final text):
         log.add(l10n.logNodeError(errorText(l10n, code), text));
-        // An ERROR answers whichever settings call is waiting.
+        // An ERROR answers whichever settings/scan call is waiting.
+        final sw = _wifiScanWait;
         final pw = _posCfgWait;
         final w = _radioWait;
-        if (pw != null && !pw.isCompleted) {
+        if (sw != null && !sw.isCompleted) {
+          wifiScanning = false;
+          wifiScanError = text.isEmpty ? errorText(l10n, code) : text;
+          _wifiApsPending.clear();
+          sw.completeError(wifiScanError!);
+        } else if (pw != null && !pw.isCompleted) {
           pw.complete(r);
         } else if (w != null && !w.isCompleted) {
           w.complete(r);
@@ -694,6 +731,67 @@ class Store extends ChangeNotifier {
   Future<void> setWifi(String ssid, String password) async {
     await link.send(p.SetWifi(ssid, password));
     log.add(ssid.isEmpty ? l10n.logWifiOff : l10n.logWifiConnecting(ssid));
+    notifyListeners();
+  }
+
+  /// Scan nearby 2.4 GHz Wi-Fi networks on the node.
+  Future<List<p.WifiAp>> scanWifi() async {
+    _wifiApsPending.clear();
+    wifiScanning = true;
+    wifiScanError = null;
+    final c = Completer<List<p.WifiAp>>();
+    _wifiScanWait = c;
+    notifyListeners();
+    try {
+      await link.send(p.ScanWifi());
+      return await c.future.timeout(const Duration(seconds: 12));
+    } catch (e) {
+      wifiScanning = false;
+      wifiScanError = '$e';
+      notifyListeners();
+      rethrow;
+    } finally {
+      if (identical(_wifiScanWait, c)) _wifiScanWait = null;
+    }
+  }
+
+  // ----- custom radio presets (phone-local) -----
+
+  Future<void> saveCustomMcPreset(rt.McCustomPreset preset) async {
+    final i = customMcPresets.indexWhere((x) => x.id == preset.id);
+    if (i >= 0) {
+      customMcPresets[i] = preset;
+    } else {
+      customMcPresets.add(preset);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('customMcPresets', jsonEncode(customMcPresets.map((x) => x.toJson()).toList()));
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomMcPreset(String id) async {
+    customMcPresets.removeWhere((x) => x.id == id);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('customMcPresets', jsonEncode(customMcPresets.map((x) => x.toJson()).toList()));
+    notifyListeners();
+  }
+
+  Future<void> saveCustomMtPreset(rt.MtCustomPreset preset) async {
+    final i = customMtPresets.indexWhere((x) => x.id == preset.id);
+    if (i >= 0) {
+      customMtPresets[i] = preset;
+    } else {
+      customMtPresets.add(preset);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('customMtPresets', jsonEncode(customMtPresets.map((x) => x.toJson()).toList()));
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomMtPreset(String id) async {
+    customMtPresets.removeWhere((x) => x.id == id);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('customMtPresets', jsonEncode(customMtPresets.map((x) => x.toJson()).toList()));
     notifyListeners();
   }
 

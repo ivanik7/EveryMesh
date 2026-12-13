@@ -8,6 +8,7 @@ import 'meshcore_radio_page.dart';
 import 'meshtastic_radio_page.dart';
 import 'position_section.dart';
 import 'repeater_section.dart';
+import 'update_page.dart';
 
 /// App settings (language, stored on the phone) and node settings (saved on
 /// the node, which restarts to apply them).
@@ -42,6 +43,15 @@ class _SettingsPageState extends State<SettingsPage> {
         Text(l.settingsApp, style: textTheme.titleMedium),
         const SizedBox(height: 8),
         const LanguageSelector(),
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.system_update_alt),
+          title: Text(l.updates),
+          subtitle: Text(l.updatesSubtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
+        ),
         const Divider(height: 32),
         Text(l.settingsNode, style: textTheme.titleMedium),
         const SizedBox(height: 2),

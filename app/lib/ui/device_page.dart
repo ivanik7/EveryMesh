@@ -8,6 +8,7 @@ import '../state/store.dart';
 import 'contacts_page.dart';
 import 'qr_page.dart';
 import 'settings_page.dart';
+import 'update_page.dart';
 import 'wifi_page.dart';
 import 'widgets.dart';
 
@@ -33,7 +34,7 @@ class DevicePage extends StatelessWidget {
       ],
       if (st != null) ...[
         (l.rowMode, st.mode.localized(l)),
-        (l.rowBattery, st.batteryMv == 0 ? l.batteryNoGauge : '${l.volts((st.batteryMv / 1000).toStringAsFixed(2))} · ${st.batteryMv > 4200 ? 'USB' : '${batteryPercentFromMv(st.batteryMv)}%'}'),
+        (l.rowBattery, st.batteryMv == 0 ? l.batteryNoGauge : '${l.volts((st.batteryMv / 1000).toStringAsFixed(2))} · ${batteryPercentFromMv(st.batteryMv)}%${st.batteryMv > 4200 ? ' (USB)' : ''}'),
         (l.rowUptime, l.uptimeValue('${st.uptimeS ~/ 3600}', '${(st.uptimeS ~/ 60) % 60}', '${st.uptimeS % 60}')),
         (l.rowNeighbours, '${st.neighbors}'),
         (l.rowFrames, l.framesRxTx('${st.rxFrames}', '${st.txFrames}')),
@@ -70,6 +71,7 @@ class DevicePage extends StatelessWidget {
         FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())), icon: const Icon(Icons.qr_code_2), label: Text(l.myQr)),
         FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContactsPage())), icon: const Icon(Icons.contacts_outlined), label: Text(l.contacts)),
         FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WifiPage())), icon: const Icon(Icons.wifi), label: Text(l.wifi)),
+        FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())), icon: const Icon(Icons.system_update_alt), label: Text(l.updates)),
         OutlinedButton.icon(onPressed: () => _rename(context, store), icon: const Icon(Icons.edit_outlined), label: Text(l.rename)),
         OutlinedButton.icon(onPressed: store.refresh, icon: const Icon(Icons.refresh), label: Text(l.refresh)),
         OutlinedButton.icon(onPressed: store.forgetDevice, icon: const Icon(Icons.bluetooth_disabled), label: Text(l.disconnect)),

@@ -42,6 +42,8 @@ mod compat;
 mod wifi;
 #[path = "../../common/http_api.rs"]
 mod http_api;
+#[path = "../../common/ota.rs"]
+mod ota;
 #[path = "../../common/storage.rs"]
 mod storage;
 #[path = "../../common/runtime.rs"]
@@ -120,6 +122,8 @@ struct Board<'d> {
     vbat_pin: AdcPin<GpioPin<1>, ADC1, AdcCalCurve<ADC1>>,
     adc: Adc<'d, ADC1>,
     wifi: Option<wifi::Wifi<'d>>,
+    ota: Option<ota::OtaSession>,
+    ota_reboot_at: Option<u64>,
 }
 
 /// `Platform` for the runtime: the board plus the companion link of the
@@ -202,6 +206,12 @@ impl<L: CompanionLink> Platform for Esp<'_, '_, L> {
     }
     fn wifi_poll(&mut self, now: u64, ctx: WifiCtx<'_>) {
         let b = &mut *self.b;
+        if let Some(at) = b.ota_reboot_at {
+            if now >= at {
+                println!("ota: rebooting into new firmware");
+                esp_hal::reset::software_reset();
+            }
+        }
         if let Some(w) = b.wifi.as_mut() {
             w.poll(now);
             // SET_WIFI from the app (BLE or HTTP): save + (re)connect, no reboot.
@@ -211,22 +221,52 @@ impl<L: CompanionLink> Platform for Esp<'_, '_, L> {
                     Err(e) => println!("wifi: {}", e),
                 }
             }
+            // SCAN_WIFI from the app (BLE): scan nearby APs and send results.
+            if ctx.companion.pending_wifi_scan {
+                ctx.companion.pending_wifi_scan = false;
+                match w.scan() {
+                    Ok(aps) => {
+                        println!("wifi: scan found {} networks", aps.len());
+                        ctx.companion.wifi_scan_results(&aps);
+                    }
+                    Err(e) => {
+                        println!("wifi: {}", e);
+                        ctx.companion.wifi_scan_error(e);
+                    }
+                }
+            }
             // GET_WIFI reports this snapshot.
             let s = w.status();
             ctx.companion.wifi = companion::WifiInfo { state: s.state, ssid: alloc::string::String::from(s.ssid.as_str()), ip: s.ip, rssi: s.rssi };
-            let mut be = http_api::CompanionBackend::new(ctx.companion, ctx.node, ctx.model, ctx.stats, ctx.model.battery_mv, ctx.uptime_s);
+            let mut be = http_api::CompanionBackend::new(ctx.companion, ctx.node, ctx.model, ctx.stats, ctx.model.battery_mv, ctx.uptime_s, &mut b.flash, &mut b.ota);
             w.poll_http(now, &mut be);
+            let ota_reboot = be.ota_reboot;
             ctx.actions.append(&mut be.actions);
             ctx.sends.append(&mut be.sends);
+            if ota_reboot && b.ota_reboot_at.is_none() {
+                // Give TCP ~800 ms to flush the 200 OK JSON response before reset.
+                b.ota_reboot_at = Some(now + 800);
+            }
         }
     }
     fn wifi_console(&mut self, arg: &str) {
-        // `wifi <ssid> <password>` (ssid may be "quoted"), `wifi off`, `wifi`.
+        // `wifi <ssid> <password>` (ssid may be "quoted"), `wifi scan`, `wifi off`, `wifi`.
         let b = &mut *self.b;
         match b.wifi.as_mut() {
             None => println!("wifi: not available (init failed)"),
             Some(w) => {
-                if arg == "off" {
+                if arg == "scan" {
+                    match w.scan() {
+                        Ok(aps) => {
+                            println!("wifi: {} networks", aps.len());
+                            for ap in &aps {
+                                println!("  {} ({} dBm, ch {}, {})", ap.ssid, ap.rssi_dbm, ap.channel, if ap.auth == 0 { "open" } else { "secured" });
+                            }
+                        }
+                        Err(e) => println!("wifi: {}", e),
+                    }
+                    return;
+                } else if arg == "off" {
                     let _ = w.apply_and_save(&mut b.flash, "", "");
                 } else if !arg.is_empty() {
                     let (ssid, pass) = wifi::split_ssid_password(arg);
@@ -349,7 +389,7 @@ fn main() -> ! {
     // Console on UART0.
     let uart: Uart<'_, Blocking> = Uart::new(peripherals.UART0, esp_hal::uart::Config::default()).expect("uart");
 
-    let mut board = Board { flash, delay, rng, uart, button, led, vext, adc_ctrl, adc_ctrl_enable, vbat_pin, adc, wifi: None };
+    let mut board = Board { flash, delay, rng, uart, button, led, vext, adc_ctrl, adc_ctrl_enable, vbat_pin, adc, wifi: None, ota: None, ota_reboot_at: None };
     let mut rt = runtime::Runtime::new(&mut Esp { b: &mut board, link: NoLink }, STORAGE_MAP, radio, oled);
 
     // Wi-Fi station + HTTP API (docs/COMPANION_EXTENSIONS.md); BLE keeps running (coex).

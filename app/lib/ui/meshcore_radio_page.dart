@@ -94,14 +94,156 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
     return null;
   }
 
-  /// Index of the suggested preset matching the current values, or -1.
-  int _presetIndex() {
+  /// Key of the preset matching the current values ('u:<id>' for user,
+  /// 'b:<idx>' for built-in), or null.
+  String? _presetKey(List<McCustomPreset> custom) {
     final khz = parseMhzToKhz(_freq.text);
+    if (khz == null) return null;
+    for (final cp in custom) {
+      if (cp.freqKhz == khz && cp.bandwidthHz == _k.bandwidthHz && cp.sf == _k.spreadingFactor && cp.cr == _k.codingRate && (cp.txPowerDbm == null || cp.txPowerDbm == _k.txPowerDbm)) {
+        return 'u:${cp.id}';
+      }
+    }
     for (var i = 0; i < mcPresets.length; i++) {
       final x = mcPresets[i];
-      if (x.freqKhz == khz && x.bandwidthHz == _k.bandwidthHz && x.sf == _k.spreadingFactor && x.cr == _k.codingRate) return i;
+      if (x.freqKhz == khz && x.bandwidthHz == _k.bandwidthHz && x.sf == _k.spreadingFactor && x.cr == _k.codingRate) return 'b:$i';
     }
-    return -1;
+    return null;
+  }
+
+  Future<void> _addCustomPreset() async {
+    final l = context.l10n;
+    final store = context.read<Store>();
+    final form = GlobalKey<FormState>();
+    final nameCtl = TextEditingController();
+    final freqCtl = TextEditingController(text: _freq.text);
+    var bw = _k.bandwidthHz;
+    var sf = _k.spreadingFactor;
+    var cr = _k.codingRate;
+    var tx = _k.txPowerDbm;
+
+    final created = await showDialog<McCustomPreset>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(l.presetAddTitle),
+          content: SingleChildScrollView(
+            child: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextFormField(
+                  controller: nameCtl,
+                  autofocus: true,
+                  decoration: InputDecoration(labelText: l.presetName),
+                  validator: (v) => (v ?? '').trim().isEmpty ? l.presetNameRequired : null,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  controller: freqCtl,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: l.mcFrequency),
+                  validator: mhzValidator(l),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<int>(
+                  initialValue: bw,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: l.radioBandwidth),
+                  items: intItems(loraBandwidthsHz, bw, (v) => l.radioKhz(bwKhzLabel(v))),
+                  onChanged: (v) => setDlg(() => bw = v ?? bw),
+                ),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      initialValue: sf,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: l.radioSf),
+                      items: intItems([for (var i = mcSfMin; i <= mcSfMax; i++) i], sf, (v) => 'SF$v'),
+                      onChanged: (v) => setDlg(() => sf = v ?? sf),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      initialValue: cr,
+                      isExpanded: true,
+                      decoration: InputDecoration(labelText: l.radioCr),
+                      items: intItems(codingRates, cr, (v) => '4/$v'),
+                      onChanged: (v) => setDlg(() => cr = v ?? cr),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+                Text(l.radioTxPower(l.dbm('$tx'))),
+                Slider(
+                  value: tx.clamp(mcTxMin, mcTxMax).toDouble(),
+                  min: mcTxMin.toDouble(),
+                  max: mcTxMax.toDouble(),
+                  divisions: mcTxMax - mcTxMin,
+                  label: l.dbm('$tx'),
+                  onChanged: (v) => setDlg(() => tx = v.round()),
+                ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+            FilledButton(
+              onPressed: () {
+                if (!(form.currentState?.validate() ?? false)) return;
+                final khz = parseMhzToKhz(freqCtl.text)!;
+                Navigator.pop(
+                  ctx,
+                  McCustomPreset(
+                    id: '${DateTime.now().microsecondsSinceEpoch}',
+                    title: nameCtl.text.trim(),
+                    freqKhz: khz,
+                    bandwidthHz: bw,
+                    sf: sf,
+                    cr: cr,
+                    txPowerDbm: tx,
+                  ),
+                );
+              },
+              child: Text(l.save),
+            ),
+          ],
+        ),
+      ),
+    );
+    nameCtl.dispose();
+    freqCtl.dispose();
+    if (created == null || !mounted) return;
+    await store.saveCustomMcPreset(created);
+    if (!mounted) return;
+    setState(() {
+      _freq.text = mhzLabel(created.freqKhz);
+      _k
+        ..bandwidthHz = created.bandwidthHz
+        ..spreadingFactor = created.sf
+        ..codingRate = created.cr
+        ..txPowerDbm = created.txPowerDbm ?? _k.txPowerDbm;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.presetSaved(created.title))));
+  }
+
+  Future<void> _deleteCustomPreset(McCustomPreset cp) async {
+    final l = context.l10n;
+    final store = context.read<Store>();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.presetDeleteConfirm(cp.title)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.delete)),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await store.deleteCustomMcPreset(cp.id);
+    }
   }
 
   Future<void> _editChannel(int? index) async {
@@ -139,33 +281,70 @@ class _MeshCoreRadioPageState extends RadioPageState<MeshCoreRadioPage> {
     final l = context.l10n;
     final tt = Theme.of(context).textTheme;
     final k = _k;
-    final preset = _presetIndex();
+    final customPresets = context.watch<Store>().customMcPresets;
+    final presetKey = _presetKey(customPresets);
+    final selectedCustom = presetKey != null && presetKey.startsWith('u:')
+        ? customPresets.where((c) => 'u:${c.id}' == presetKey).firstOrNull
+        : null;
     final hasPublic = k.channels.any((c) => c == p.MeshCoreChannel.public());
     final full = k.channels.length >= mcMaxChannels;
     return [
-      DropdownButtonFormField<int>(
-        key: ValueKey('mc-preset-$preset'),
-        initialValue: preset,
+      DropdownButtonFormField<String?>(
+        key: ValueKey('mc-preset-$presetKey-${customPresets.length}'),
+        initialValue: presetKey,
         isExpanded: true,
         decoration: InputDecoration(labelText: l.mcPresets, helperText: l.mcPresetsHint, helperMaxLines: 3),
         items: [
-          DropdownMenuItem(value: -1, child: Text(l.mcPresetCustom)),
+          DropdownMenuItem<String?>(value: null, child: Text(l.mcPresetCustom)),
+          for (final cp in customPresets)
+            DropdownMenuItem<String?>(
+              value: 'u:${cp.id}',
+              child: Text('★ ${cp.title} · ${mhzLabel(cp.freqKhz)} / ${bwKhzLabel(cp.bandwidthHz)} / SF${cp.sf} / CR${cp.cr}', overflow: TextOverflow.ellipsis),
+            ),
           for (var i = 0; i < mcPresets.length; i++)
-            DropdownMenuItem(
-              value: i,
+            DropdownMenuItem<String?>(
+              value: 'b:$i',
               child: Text('${mcPresets[i].title} · ${mhzLabel(mcPresets[i].freqKhz)} / ${bwKhzLabel(mcPresets[i].bandwidthHz)} / SF${mcPresets[i].sf} / CR${mcPresets[i].cr}', overflow: TextOverflow.ellipsis),
             ),
         ],
         onChanged: (v) => setState(() {
-          if (v == null || v < 0) return;
-          final x = mcPresets[v];
-          _freq.text = mhzLabel(x.freqKhz);
-          k
-            ..bandwidthHz = x.bandwidthHz
-            ..spreadingFactor = x.sf
-            ..codingRate = x.cr;
+          if (v == null) return;
+          if (v.startsWith('u:')) {
+            final id = v.substring(2);
+            final cp = customPresets.where((c) => c.id == id).firstOrNull;
+            if (cp == null) return;
+            _freq.text = mhzLabel(cp.freqKhz);
+            k
+              ..bandwidthHz = cp.bandwidthHz
+              ..spreadingFactor = cp.sf
+              ..codingRate = cp.cr;
+            if (cp.txPowerDbm != null) k.txPowerDbm = cp.txPowerDbm!;
+          } else if (v.startsWith('b:')) {
+            final idx = int.tryParse(v.substring(2));
+            if (idx == null || idx < 0 || idx >= mcPresets.length) return;
+            final x = mcPresets[idx];
+            _freq.text = mhzLabel(x.freqKhz);
+            k
+              ..bandwidthHz = x.bandwidthHz
+              ..spreadingFactor = x.sf
+              ..codingRate = x.cr;
+          }
         }),
       ),
+      const SizedBox(height: 6),
+      Wrap(spacing: 8, runSpacing: 4, children: [
+        OutlinedButton.icon(
+          onPressed: _addCustomPreset,
+          icon: const Icon(Icons.add),
+          label: Text(l.presetAdd),
+        ),
+        if (selectedCustom != null)
+          OutlinedButton.icon(
+            onPressed: () => _deleteCustomPreset(selectedCustom),
+            icon: const Icon(Icons.delete_outline),
+            label: Text(l.delete),
+          ),
+      ]),
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

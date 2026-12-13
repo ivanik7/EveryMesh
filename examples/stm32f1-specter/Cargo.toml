@@ -1,6 +1,6 @@
 [package]
 name = "everymesh-specter-relay"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "EveryMesh relay firmware for the Specter DX-LR30 repeater (STM32F103C8T6 + SX1262)"

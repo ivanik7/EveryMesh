@@ -5,7 +5,9 @@
 //! `http_api.rs`). Credentials live in flash next to the seed and settings
 //! (docs/COMPANION_EXTENSIONS.md: sector 0x7FF000, record "MSW1" at +0x200).
 
+use alloc::string::String;
 use alloc::vec;
+use alloc::vec::Vec;
 
 use embedded_storage::{ReadStorage, Storage};
 use esp_wifi::wifi::{self, AuthMethod, ClientConfiguration, Configuration, WifiController, WifiDevice, WifiStaDevice, WifiState};
@@ -296,6 +298,51 @@ impl<'d> Wifi<'d> {
             }
             None => {}
         }
+    }
+
+    /// Scan nearby 2.4 GHz Wi-Fi access points (blocking ~1–2 s). Starts the
+    /// STA radio temporarily if Wi-Fi is currently off, then stops it again.
+    pub fn scan(&mut self) -> Result<Vec<everymesh_companion::WifiAp>, &'static str> {
+        let was_started = matches!(self.controller.is_started(), Ok(true));
+        if !was_started {
+            let conf = Configuration::Client(ClientConfiguration::default());
+            self.controller.set_configuration(&conf).map_err(|_| "wifi: scan config failed")?;
+            self.controller.start().map_err(|_| "wifi: start failed")?;
+        } else if self.attempt_at.is_some() && !self.link_up {
+            // Cancel an in-flight connect attempt so the driver accepts a scan.
+            let _ = self.controller.disconnect();
+            self.attempt_at = None;
+        }
+        let res = self.controller.scan_n::<16>();
+        if !was_started && self.creds.is_none() {
+            let _ = self.controller.stop();
+        }
+        let (raw, _count) = res.map_err(|_| "wifi: scan failed")?;
+        let mut out: Vec<everymesh_companion::WifiAp> = Vec::new();
+        for ap in raw.iter() {
+            let ssid = ap.ssid.as_str();
+            if ssid.is_empty() {
+                continue;
+            }
+            let auth = if matches!(ap.auth_method, Some(AuthMethod::None)) { 0 } else { 1 };
+            if let Some(existing) = out.iter_mut().find(|x| x.ssid == ssid) {
+                if ap.signal_strength > existing.rssi_dbm {
+                    existing.rssi_dbm = ap.signal_strength;
+                    existing.channel = ap.channel;
+                    existing.auth = auth;
+                }
+            } else {
+                out.push(everymesh_companion::WifiAp {
+                    ssid: String::from(ssid),
+                    rssi_dbm: ap.signal_strength,
+                    channel: ap.channel,
+                    auth,
+                });
+            }
+        }
+        out.sort_by(|a, b| b.rssi_dbm.cmp(&a.rssi_dbm));
+        out.truncate(12);
+        Ok(out)
     }
 
     /// Serve the HTTP API (bounded work: a request is parsed and answered at

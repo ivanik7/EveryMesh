@@ -1070,8 +1070,15 @@ impl Ui {
         let _ = x;
         // Right side, laid out from the edge inwards.
         let mut r = WIDTH as i32 - 1;
-        d.battery(r - 12, 2, m.battery_percent(), false);
-        r -= 15;
+        let bat_pct = m.battery_percent();
+        d.battery(r - 12, 2, bat_pct, false);
+        r -= 14;
+        if let Some(pct) = bat_pct {
+            let p = alloc::format!("{}%", pct);
+            r = d.text_right(r, 2, &p) - font::width(&p) - 2;
+        } else {
+            r -= 1;
+        }
         let n = alloc::format!("{}", m.nodes.len());
         r = d.text_right(r, 2, &n) - font::width(&n) - 1;
         d.icon8(r - 7, 2, &ICON_ANTENNA, false);

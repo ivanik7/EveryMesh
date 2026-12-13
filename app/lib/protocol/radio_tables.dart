@@ -210,3 +210,153 @@ Uint8List hashtagSecret(String name) => Uint8List.fromList(sha256.convert(utf8.e
 /// Body length of the SET_RADIO frame for [c] (the node accepts at most
 /// [maxFrameLen]).
 int setRadioFrameLen(RadioConfig c) => SetRadio(c).encode().length - headerLen;
+
+// ------------------------------------------------------------ user presets
+
+/// User-saved MeshCore frequency & radio settings preset.
+class McCustomPreset {
+  const McCustomPreset({
+    required this.id,
+    required this.title,
+    required this.freqKhz,
+    required this.bandwidthHz,
+    required this.sf,
+    required this.cr,
+    this.txPowerDbm,
+  });
+
+  final String id;
+  final String title;
+  final int freqKhz;
+  final int bandwidthHz;
+  final int sf;
+  final int cr;
+  final int? txPowerDbm;
+
+  bool matches(MeshCoreRadio r) =>
+      r.freqKhz == freqKhz &&
+      r.bandwidthHz == bandwidthHz &&
+      r.spreadingFactor == sf &&
+      r.codingRate == cr &&
+      (txPowerDbm == null || r.txPowerDbm == txPowerDbm);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'freqKhz': freqKhz,
+        'bandwidthHz': bandwidthHz,
+        'sf': sf,
+        'cr': cr,
+        if (txPowerDbm != null) 'txPowerDbm': txPowerDbm,
+      };
+
+  factory McCustomPreset.fromJson(Map<String, dynamic> j) => McCustomPreset(
+        id: j['id'] as String? ?? '${j['title']}_${j['freqKhz']}',
+        title: j['title'] as String,
+        freqKhz: j['freqKhz'] as int,
+        bandwidthHz: j['bandwidthHz'] as int,
+        sf: j['sf'] as int,
+        cr: j['cr'] as int,
+        txPowerDbm: j['txPowerDbm'] as int?,
+      );
+}
+
+/// User-saved Meshtastic frequency & radio settings preset.
+class MtCustomPreset {
+  const MtCustomPreset({
+    required this.id,
+    required this.title,
+    required this.region,
+    required this.usePreset,
+    required this.preset,
+    required this.bandwidthHz,
+    required this.sf,
+    required this.cr,
+    required this.channelNum,
+    required this.overrideFreqKhz,
+    required this.txPowerDbm,
+    required this.hopLimit,
+    required this.channelName,
+    required this.okToMqtt,
+  });
+
+  final String id;
+  final String title;
+  final int region;
+  final bool usePreset;
+  final int preset;
+  final int bandwidthHz;
+  final int sf;
+  final int cr;
+  final int channelNum;
+  final int overrideFreqKhz;
+  final int txPowerDbm;
+  final int hopLimit;
+  final String channelName;
+  final bool okToMqtt;
+
+  bool matches(MeshtasticRadio m) {
+    if (m.region != region || m.usePreset != usePreset) return false;
+    if (usePreset) {
+      if (m.preset != preset) return false;
+    } else {
+      if (m.bandwidthHz != bandwidthHz || m.spreadingFactor != sf || m.codingRate != cr) return false;
+    }
+    return m.channelNum == channelNum &&
+        m.overrideFreqKhz == overrideFreqKhz &&
+        m.txPowerDbm == txPowerDbm &&
+        m.hopLimit == hopLimit &&
+        m.channelName == channelName &&
+        m.okToMqtt == okToMqtt;
+  }
+
+  void applyTo(MeshtasticRadio m) {
+    m
+      ..region = region
+      ..usePreset = usePreset
+      ..preset = preset
+      ..bandwidthHz = bandwidthHz
+      ..spreadingFactor = sf
+      ..codingRate = cr
+      ..channelNum = channelNum
+      ..overrideFreqKhz = overrideFreqKhz
+      ..txPowerDbm = txPowerDbm
+      ..hopLimit = hopLimit
+      ..channelName = channelName
+      ..okToMqtt = okToMqtt;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'region': region,
+        'usePreset': usePreset,
+        'preset': preset,
+        'bandwidthHz': bandwidthHz,
+        'sf': sf,
+        'cr': cr,
+        'channelNum': channelNum,
+        'overrideFreqKhz': overrideFreqKhz,
+        'txPowerDbm': txPowerDbm,
+        'hopLimit': hopLimit,
+        'channelName': channelName,
+        'okToMqtt': okToMqtt,
+      };
+
+  factory MtCustomPreset.fromJson(Map<String, dynamic> j) => MtCustomPreset(
+        id: j['id'] as String? ?? '${j['title']}_${j['region']}',
+        title: j['title'] as String,
+        region: j['region'] as int,
+        usePreset: j['usePreset'] as bool? ?? true,
+        preset: j['preset'] as int? ?? 0,
+        bandwidthHz: j['bandwidthHz'] as int? ?? 250000,
+        sf: j['sf'] as int? ?? 11,
+        cr: j['cr'] as int? ?? 5,
+        channelNum: j['channelNum'] as int? ?? 0,
+        overrideFreqKhz: j['overrideFreqKhz'] as int? ?? 0,
+        txPowerDbm: j['txPowerDbm'] as int? ?? 0,
+        hopLimit: j['hopLimit'] as int? ?? 3,
+        channelName: j['channelName'] as String? ?? '',
+        okToMqtt: j['okToMqtt'] as bool? ?? false,
+      );
+}

@@ -1339,6 +1339,10 @@ where
             let stats = self.radio.stats();
             let ctx = WifiCtx { companion: &mut self.companion, node: &mut self.node, model: &self.model, stats: &stats, uptime_s: (now - self.boot_ms) / 1000, actions: &mut self.http_actions, sends: &mut self.http_sends };
             p.wifi_poll(now, ctx);
+            if self.companion.pending_wifi_scan {
+                self.companion.pending_wifi_scan = false;
+                self.companion.wifi_scan_error("wifi not available");
+            }
         }
         // Companion link: requests in, frames out (one chunk per pass).
         {
