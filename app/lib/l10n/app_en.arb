@@ -1449,5 +1449,9 @@
   "notifUpdateBody": "Open Settings → Updates to install",
   "updateBannerAction": "Update",
   "mapMyLocation": "My location",
-  "mapLocationOff": "Location services are turned off"
+  "mapLocationOff": "Location services are turned off",
+  "connectWifiScan": "Scan Wi-Fi network",
+  "connectWifiScanning": "Scanning network...",
+  "connectWifiFoundTitle": "Found on Wi-Fi",
+  "connectWifiNoneFound": "No EveryMesh nodes found on this Wi-Fi network"
 }

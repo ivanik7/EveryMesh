@@ -578,5 +578,9 @@
   "notifUpdateBody": "Откройте Настройки → Обновления для установки",
   "updateBannerAction": "Обновить",
   "mapMyLocation": "Моё местоположение",
-  "mapLocationOff": "Геолокация выключена"
+  "mapLocationOff": "Геолокация выключена",
+  "connectWifiScan": "Сканировать Wi-Fi сеть",
+  "connectWifiScanning": "Поиск узлов в сети...",
+  "connectWifiFoundTitle": "Найдено в Wi-Fi сети",
+  "connectWifiNoneFound": "Узлы EveryMesh в этой Wi-Fi сети не найдены"
 }

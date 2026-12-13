@@ -21,6 +21,7 @@ class _ConnectPageState extends State<ConnectPage> {
   final TextEditingController _hostCtrl = TextEditingController();
   bool _wifiBusy = false;
   String? _wifiError;
+  bool _poppedOnConnect = false;
 
   @override
   void initState() {
@@ -28,9 +29,14 @@ class _ConnectPageState extends State<ConnectPage> {
     _requestPermissions();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final saved = context.read<BleLink>().savedWifiNodes;
-      if (saved.isNotEmpty && _hostCtrl.text.isEmpty) {
-        _hostCtrl.text = saved.first.host;
+      final link = context.read<BleLink>();
+      if (link.savedWifiNodes.isNotEmpty && _hostCtrl.text.isEmpty) {
+        _hostCtrl.text = link.savedWifiNodes.first.host;
+      }
+      // Also discover Wi-Fi nodes in the background so switching to the Wi-Fi tab
+      // shows nearby nodes right away.
+      if (!link.wifiScanning && link.discoveredWifiNodes.isEmpty) {
+        link.scanWifiNodes();
       }
     });
   }
@@ -44,7 +50,7 @@ class _ConnectPageState extends State<ConnectPage> {
   Future<void> _requestPermissions() async {
     final wanted = [Permission.bluetoothScan, Permission.bluetoothConnect, Permission.locationWhenInUse, Permission.bluetooth];
     final res = await wanted.request();
-    _permissionsOk = res.values.any((s) => s.isGranted);
+    _permissionsOk = (res[Permission.bluetoothScan]?.isGranted ?? false) || (res[Permission.bluetooth]?.isGranted ?? false);
     if (mounted) setState(() {});
     if (_permissionsOk && mounted && _tab == LinkTransport.ble) {
       context.read<BleLink>().startScan();
@@ -163,6 +169,14 @@ class _ConnectPageState extends State<ConnectPage> {
   Widget build(BuildContext context) {
     final link = context.watch<BleLink>();
     final l = context.l10n;
+    if (!widget.embedded && link.state == LinkState.connected && !_poppedOnConnect) {
+      _poppedOnConnect = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      });
+    }
     final body = Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
@@ -199,6 +213,14 @@ class _ConnectPageState extends State<ConnectPage> {
               link.stopScan();
               if (_hostCtrl.text.isEmpty && link.savedWifiNodes.isNotEmpty) {
                 _hostCtrl.text = link.savedWifiNodes.first.host;
+              }
+              if (!link.wifiScanning) {
+                link.scanWifiNodes();
+              }
+            } else {
+              link.stopWifiScan();
+              if (link.state != LinkState.scanning) {
+                _permissionsOk ? link.startScan() : _requestPermissions();
               }
             }
           },
@@ -274,6 +296,42 @@ class _ConnectPageState extends State<ConnectPage> {
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       children: [
+        FilledButton.icon(
+          onPressed: link.wifiScanning ? null : link.scanWifiNodes,
+          icon: link.wifiScanning
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.wifi_find),
+          label: Text(link.wifiScanning ? l.connectWifiScanning : l.connectWifiScan),
+        ),
+        const SizedBox(height: 12),
+        if (link.discoveredWifiNodes.isNotEmpty) ...[
+          Text(l.connectWifiFoundTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final n in link.discoveredWifiNodes)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.router_outlined, color: kStar),
+                title: Text(n.name.isNotEmpty ? n.name : n.host),
+                subtitle: Text([
+                  n.host,
+                  if (n.board.isNotEmpty) n.board,
+                  if (n.firmware.isNotEmpty) n.firmware,
+                ].join(' · ')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _wifiBusy
+                    ? null
+                    : () {
+                        _hostCtrl.text = n.host;
+                        _connectWifi(n.host);
+                      },
+              ),
+            ),
+          const SizedBox(height: 12),
+        ] else if (!link.wifiScanning && link.savedWifiNodes.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(l.connectWifiNoneFound, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
+          ),
         TextField(
           controller: _hostCtrl,
           keyboardType: TextInputType.url,
@@ -286,7 +344,7 @@ class _ConnectPageState extends State<ConnectPage> {
           onSubmitted: (v) => _connectWifi(v),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
+        OutlinedButton.icon(
           onPressed: _wifiBusy ? null : () => _connectWifi(_hostCtrl.text),
           icon: _wifiBusy
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))

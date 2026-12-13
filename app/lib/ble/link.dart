@@ -30,6 +30,14 @@ class FoundDevice {
   String get id => device.remoteId.str;
 }
 
+class DiscoveredWifiNode {
+  const DiscoveredWifiNode({required this.host, this.name = '', this.board = '', this.firmware = ''});
+  final String host;
+  final String name;
+  final String board;
+  final String firmware;
+}
+
 class SavedWifiNode {
   const SavedWifiNode({required this.host, required this.token, this.name = ''});
   final String host;
@@ -60,6 +68,9 @@ class BleLink extends ChangeNotifier {
   String errorDetail = '';
   final List<FoundDevice> found = [];
   final List<SavedWifiNode> savedWifiNodes = [];
+  final List<DiscoveredWifiNode> discoveredWifiNodes = [];
+  bool wifiScanning = false;
+  int _wifiScanGen = 0;
 
   BluetoothDevice? _device;
   BluetoothCharacteristic? _rx;
@@ -141,6 +152,7 @@ class BleLink extends ChangeNotifier {
 
   Future<void> startScan() async {
     found.clear();
+    transport = LinkTransport.ble;
     error = null;
     errorDetail = '';
     state = LinkState.scanning;
@@ -152,25 +164,59 @@ class BleLink extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      if (FlutterBluePlus.adapterStateNow != BluetoothAdapterState.on) {
+      var adapter = FlutterBluePlus.adapterStateNow;
+      if (adapter == BluetoothAdapterState.unknown) {
+        try {
+          adapter = await FlutterBluePlus.adapterState
+              .where((s) => s != BluetoothAdapterState.unknown)
+              .first
+              .timeout(const Duration(seconds: 3));
+        } catch (_) {
+          adapter = FlutterBluePlus.adapterStateNow;
+        }
+      }
+      if (adapter != BluetoothAdapterState.on) {
         try {
           await FlutterBluePlus.turnOn();
         } catch (_) {}
         await FlutterBluePlus.adapterState.where((s) => s == BluetoothAdapterState.on).first.timeout(const Duration(seconds: 8));
       }
+
+      // Include already-connected / system-known EveryMesh BLE devices:
+      // when the ESP32 is still holding a GATT session, it does not advertise.
+      void addOrUpdate(BluetoothDevice dev, String name, int rssi) {
+        final i = found.indexWhere((f) => f.id == dev.remoteId.str);
+        final fd = FoundDevice(dev, name, rssi);
+        if (i < 0) {
+          found.add(fd);
+        } else {
+          found[i] = fd;
+        }
+      }
+
+      try {
+        final sys = await FlutterBluePlus.systemDevices([Guid(p.serviceUuid)]);
+        for (final d in sys) {
+          addOrUpdate(d, d.platformName, -50);
+        }
+      } catch (_) {}
+      try {
+        for (final d in FlutterBluePlus.connectedDevices) {
+          final n = d.platformName;
+          if (n.startsWith(p.advNamePrefix) || n.toLowerCase().contains('everymesh')) {
+            addOrUpdate(d, n, -50);
+          }
+        }
+      } catch (_) {}
+      if (found.isNotEmpty) notifyListeners();
+
       await _scanSub?.cancel();
       _scanSub = FlutterBluePlus.onScanResults.listen((results) {
         for (final r in results) {
           final name = r.advertisementData.advName.isNotEmpty ? r.advertisementData.advName : r.device.platformName;
           final hasService = r.advertisementData.serviceUuids.any((u) => u.str128.toLowerCase() == p.serviceUuid);
-          if (!hasService && !name.startsWith(p.advNamePrefix)) continue;
-          final i = found.indexWhere((f) => f.id == r.device.remoteId.str);
-          final fd = FoundDevice(r.device, name, r.rssi);
-          if (i < 0) {
-            found.add(fd);
-          } else {
-            found[i] = fd;
-          }
+          if (!hasService && !name.startsWith(p.advNamePrefix) && !name.toLowerCase().contains('everymesh')) continue;
+          addOrUpdate(r.device, name, r.rssi);
         }
         notifyListeners();
       });
@@ -254,6 +300,107 @@ class BleLink extends ChangeNotifier {
   }
 
   // ------------------------------------------------------------------ Wi-Fi
+
+  void stopWifiScan() {
+    _wifiScanGen++;
+    if (wifiScanning) {
+      wifiScanning = false;
+      notifyListeners();
+    }
+  }
+
+  /// Auto-discover EveryMesh nodes on the local Wi-Fi subnet(s) by probing
+  /// TCP port 80 and confirming `GET /api/status`.
+  Future<void> scanWifiNodes() async {
+    final gen = ++_wifiScanGen;
+    wifiScanning = true;
+    discoveredWifiNodes.clear();
+    notifyListeners();
+
+    final candidates = <String>{};
+    for (final n in savedWifiNodes) {
+      if (n.host.isNotEmpty) candidates.add(n.host);
+    }
+    candidates.add('everymesh.local');
+
+    final prefixes = <String>{};
+    try {
+      final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+      for (final iface in ifaces) {
+        for (final addr in iface.addresses) {
+          final ip = addr.address;
+          if (ip.startsWith('192.168.') || ip.startsWith('10.') || ip.startsWith('172.')) {
+            final parts = ip.split('.');
+            if (parts.length == 4) {
+              prefixes.add('${parts[0]}.${parts[1]}.${parts[2]}');
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
+    for (final prefix in prefixes) {
+      for (var i = 1; i <= 254; i++) {
+        candidates.add('$prefix.$i');
+      }
+    }
+
+    final list = candidates.toList(growable: false);
+    const batchSize = 40;
+    try {
+      for (var offset = 0; offset < list.length; offset += batchSize) {
+        if (gen != _wifiScanGen) return;
+        final end = (offset + batchSize) > list.length ? list.length : (offset + batchSize);
+        final batch = list.sublist(offset, end);
+        await Future.wait(batch.map((host) async {
+          if (gen != _wifiScanGen) return;
+          final node = await _probeWifiHost(host);
+          if (node == null || gen != _wifiScanGen) return;
+          final idx = discoveredWifiNodes.indexWhere((x) => x.host == node.host);
+          if (idx < 0) {
+            discoveredWifiNodes.add(node);
+          } else {
+            discoveredWifiNodes[idx] = node;
+          }
+          notifyListeners();
+        }));
+      }
+    } finally {
+      if (gen == _wifiScanGen) {
+        wifiScanning = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<DiscoveredWifiNode?> _probeWifiHost(String host) async {
+    try {
+      final sock = await Socket.connect(host, 80, timeout: const Duration(milliseconds: 450));
+      sock.destroy();
+    } catch (_) {
+      return null;
+    }
+    try {
+      final res = await _httpRequest(host, 'GET', '/api/status', timeout: const Duration(milliseconds: 1800));
+      if (res.status != 200) return null;
+      final j = jsonDecode(utf8.decode(res.body, allowMalformed: true));
+      if (j is! Map<String, dynamic>) return null;
+      if (j['uptime_s'] is! num && j['firmware'] is! String && j['board'] is! String) return null;
+      final wifi = j['wifi'];
+      final ip = (wifi is Map && wifi['ip'] is String && (wifi['ip'] as String).isNotEmpty)
+          ? wifi['ip'] as String
+          : host;
+      final savedName = savedWifiFor(ip)?.name ?? savedWifiFor(host)?.name ?? '';
+      return DiscoveredWifiNode(
+        host: ip,
+        name: (j['name'] as String?) ?? savedName,
+        board: (j['board'] as String?) ?? '',
+        firmware: (j['firmware'] as String?) ?? '',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<({int status, Uint8List body})> _httpRequest(
     String host,
@@ -531,6 +678,7 @@ class BleLink extends ChangeNotifier {
 
   @override
   void dispose() {
+    _wifiScanGen++;
     _stopWifiLoop();
     _scanSub?.cancel();
     _notifySub?.cancel();
