@@ -1447,5 +1447,7 @@
     "placeholders": { "version": { "type": "String" } }
   },
   "notifUpdateBody": "Open Settings → Updates to install",
-  "updateBannerAction": "Update"
+  "updateBannerAction": "Update",
+  "mapMyLocation": "My location",
+  "mapLocationOff": "Location services are turned off"
 }

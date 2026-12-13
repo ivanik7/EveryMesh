@@ -576,5 +576,7 @@
   "notifUpdateChannel": "Обновления приложения и прошивки",
   "notifUpdateTitle": "Доступно обновление EveryMesh {version}",
   "notifUpdateBody": "Откройте Настройки → Обновления для установки",
-  "updateBannerAction": "Обновить"
+  "updateBannerAction": "Обновить",
+  "mapMyLocation": "Моё местоположение",
+  "mapLocationOff": "Геолокация выключена"
 }
