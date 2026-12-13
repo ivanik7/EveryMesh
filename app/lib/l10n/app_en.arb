@@ -1440,5 +1440,12 @@
   "appSystemSettingsSub": "Permissions and notification channels",
   "appLicenses": "Acknowledgements & Licenses",
   "appVersionTitle": "Version",
-  "updateBoardDetected": "Board"
+  "updateBoardDetected": "Board",
+  "notifUpdateChannel": "App & firmware updates",
+  "notifUpdateTitle": "EveryMesh {version} is available",
+  "@notifUpdateTitle": {
+    "placeholders": { "version": { "type": "String" } }
+  },
+  "notifUpdateBody": "Open Settings → Updates to install",
+  "updateBannerAction": "Update"
 }

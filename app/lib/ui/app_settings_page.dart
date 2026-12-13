@@ -460,6 +460,9 @@ class AppInfoTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final connected = context.watch<BleLink>().state == LinkState.connected;
+    final store = context.watch<Store>();
+    final hasUpdate = store.hasAnyUpdate;
+    final updateTag = store.latestRelease?.tagName ?? '';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _sectionHeader(context, l.sectionBackup),
       Card(
@@ -488,9 +491,9 @@ class AppInfoTiles extends StatelessWidget {
         child: Column(children: [
           if (includeUpdates) ...[
             ListTile(
-              leading: const Icon(Icons.system_update_alt),
+              leading: Badge(isLabelVisible: hasUpdate, child: const Icon(Icons.system_update_alt)),
               title: Text(l.updates),
-              subtitle: Text(l.updatesSubtitle),
+              subtitle: Text(hasUpdate ? l.notifUpdateTitle(updateTag) : l.updatesSubtitle),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
             ),
