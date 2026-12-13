@@ -50,6 +50,10 @@ pub trait Backend {
     fn firmware(&self) -> &str {
         ""
     }
+    /// Board target slug matching release artifact names (e.g. "heltec-v3-esp32s3-sx1262").
+    fn board(&self) -> &str {
+        ""
+    }
     /// Whether the flash partition table supports OTA updates.
     fn ota_supported(&mut self) -> bool {
         false
@@ -101,11 +105,12 @@ pub struct CompanionBackend<'a, F> {
     pub flash: &'a mut F,
     pub ota: &'a mut Option<crate::ota::OtaSession>,
     pub ota_reboot: bool,
+    pub board: &'static str,
 }
 
 impl<'a, F> CompanionBackend<'a, F> {
-    pub fn new(companion: &'a mut Companion, node: &'a mut Node, model: &'a UiModel, radio: &'a RadioStats, battery_mv: Option<u32>, uptime_s: u64, flash: &'a mut F, ota: &'a mut Option<crate::ota::OtaSession>) -> Self {
-        Self { companion, node, model, radio, battery_mv, uptime_s, actions: Vec::new(), sends: Vec::new(), flash, ota, ota_reboot: false }
+    pub fn new(companion: &'a mut Companion, node: &'a mut Node, model: &'a UiModel, radio: &'a RadioStats, battery_mv: Option<u32>, uptime_s: u64, flash: &'a mut F, ota: &'a mut Option<crate::ota::OtaSession>, board: &'static str) -> Self {
+        Self { companion, node, model, radio, battery_mv, uptime_s, actions: Vec::new(), sends: Vec::new(), flash, ota, ota_reboot: false, board }
     }
 }
 
@@ -132,6 +137,10 @@ impl<F: embedded_storage::ReadStorage + embedded_storage::Storage> Backend for C
 
     fn firmware(&self) -> &str {
         self.companion.firmware
+    }
+
+    fn board(&self) -> &str {
+        self.board
     }
 
     fn ota_supported(&mut self) -> bool {
@@ -638,9 +647,11 @@ fn api_status(wifi: &WifiStatus, b: &mut dyn Backend) -> Vec<u8> {
     let Some(st) = b.request(Request::GetStatus).into_iter().find_map(|r| if let Response::Status(s) = r { Some(s) } else { None }) else {
         return json(500, String::from(r#"{"error":"no status"}"#));
     };
-    let mut o = String::with_capacity(240);
+    let mut o = String::with_capacity(280);
     let _ = write!(o, r#"{{"mode":"{}","firmware":"#, mode_name(st.mode));
     jstr(&mut o, b.firmware());
+    o.push_str(r#","board":"#);
+    jstr(&mut o, b.board());
     let _ = write!(o, r#","ota":{},"uptime_s":{},"rx":{},"tx":{},"battery_mv":{},"wifi":{{"state":"{}","ssid":"#, b.ota_supported(), st.uptime_s, st.rx_frames, st.tx_frames, st.battery_mv, wifi.state_name());
     jstr(&mut o, &wifi.ssid);
     o.push_str(r#","ip":"#);
