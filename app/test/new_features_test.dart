@@ -139,4 +139,19 @@ void main() {
     expect(again.mc, hasLength(1));
     expect(again.mt, hasLength(1));
   });
+
+  test('Online map cancel token and city/region place bounds work', () {
+    final token = OnlineFetchCancelToken();
+    expect(token.cancelled, isFalse);
+    token.cancel();
+    expect(token.cancelled, isTrue);
+
+    const place = OnlinePlaceInfo(lat: 53.4186, lon: 58.9703, city: 'Magnitogorsk', region: 'Chelyabinsk Oblast');
+    final cityB = place.boundsForCity();
+    final regB = place.boundsForRegion();
+    expect(cityB.contains(53.4186, 58.9703), isTrue);
+    expect(cityB.contains(55.75, 37.62), isFalse);
+    expect(regB.contains(55.16, 61.40), isTrue); // Chelyabinsk inside oblast
+    expect(regB.contains(55.75, 37.62), isFalse); // Moscow outside oblast
+  });
 }

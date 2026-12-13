@@ -1478,5 +1478,17 @@
       "path": { "type": "String" }
     }
   },
-  "presetListEmpty": "No saved city/frequency presets yet. Add them manually or load a JSON list above."
+  "presetListEmpty": "No saved city/frequency presets yet. Add them manually or load a JSON list above.",
+  "mapScopeCity": "City",
+  "mapScopeRegion": "Region",
+  "mapScopeViewport": "Screen",
+  "mapCancelLoading": "Stop loading",
+  "mapLoadingCancelled": "Map loading stopped",
+  "mapLoadedArea": "Loaded {count} nodes ({area})",
+  "@mapLoadedArea": {
+    "placeholders": {
+      "count": { "type": "String" },
+      "area": { "type": "String" }
+    }
+  }
 }

@@ -35,6 +35,9 @@ class _MapPageState extends State<MapPage> {
   bool _showMeshtastic = true;
   bool _showLinks = true;
   bool _loadingOnline = false;
+  OnlineMapScope _scope = OnlineMapScope.city;
+  OnlinePlaceInfo? _place;
+  OnlineFetchCancelToken? _cancelToken;
   bool _locating = false;
   bool _mapReady = false;
   bool _centerLoaded = false;
@@ -58,6 +61,7 @@ class _MapPageState extends State<MapPage> {
 
   @override
   void dispose() {
+    _cancelToken?.cancel();
     _saveCamTimer?.cancel();
     super.dispose();
   }
@@ -80,11 +84,20 @@ class _MapPageState extends State<MapPage> {
       final lat = prefs.getDouble('lastMapLat');
       final lon = prefs.getDouble('lastMapLon');
       final zoom = prefs.getDouble('lastMapZoom');
+      final scopeIdx = prefs.getInt('mapOnlineScope');
+      if (scopeIdx != null && scopeIdx >= 0 && scopeIdx < OnlineMapScope.values.length) {
+        _scope = OnlineMapScope.values[scopeIdx];
+      }
+      final savedCity = prefs.getString('lastMapCity') ?? '';
+      final savedRegion = prefs.getString('lastMapRegion') ?? '';
       if (lat != null && lon != null) {
         _cameraCenter = LatLng(lat, lon);
         _initialZoom = (zoom ?? 11).clamp(4.0, 17.0);
         _centredOnce = true;
         hasSaved = true;
+        if (savedCity.isNotEmpty || savedRegion.isNotEmpty) {
+          _place = OnlinePlaceInfo(lat: lat, lon: lon, city: savedCity, region: savedRegion);
+        }
       }
     } catch (_) {}
     if (!hasSaved) {
@@ -223,7 +236,42 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
-  MapGeoBounds _currentFetchBounds() {
+  Future<void> _setScope(OnlineMapScope next) async {
+    setState(() => _scope = next);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('mapOnlineScope', next.index);
+    } catch (_) {}
+  }
+
+  void _cycleScope() {
+    final next = switch (_scope) {
+      OnlineMapScope.city => OnlineMapScope.region,
+      OnlineMapScope.region => OnlineMapScope.viewport,
+      OnlineMapScope.viewport => OnlineMapScope.city,
+    };
+    _setScope(next);
+  }
+
+  String _scopeChipLabel(AppLocalizations l) {
+    final p = _place;
+    return switch (_scope) {
+      OnlineMapScope.city => (p != null && p.city.isNotEmpty) ? '${l.mapScopeCity}: ${p.city}' : l.mapScopeCity,
+      OnlineMapScope.region => (p != null && p.region.isNotEmpty) ? '${l.mapScopeRegion}: ${p.region}' : l.mapScopeRegion,
+      OnlineMapScope.viewport => l.mapScopeViewport,
+    };
+  }
+
+  MapGeoBounds _currentFetchBounds({OnlinePlaceInfo? place}) {
+    final p = place ?? _place;
+    if (_scope == OnlineMapScope.city) {
+      if (p != null) return p.boundsForCity();
+      return MapGeoBounds.around(_cameraCenter.latitude, _cameraCenter.longitude, dLat: 0.28, dLon: 0.45);
+    }
+    if (_scope == OnlineMapScope.region) {
+      if (p != null) return p.boundsForRegion();
+      return MapGeoBounds.around(_cameraCenter.latitude, _cameraCenter.longitude, dLat: 1.6, dLon: 2.5);
+    }
     final b = _visibleBounds;
     if (b != null) {
       return MapGeoBounds(
@@ -233,32 +281,69 @@ class _MapPageState extends State<MapPage> {
         east: b.east,
       ).padded(0.2);
     }
-    return MapGeoBounds(
-      south: (_cameraCenter.latitude - 1.0).clamp(-90.0, 90.0),
-      north: (_cameraCenter.latitude + 1.0).clamp(-90.0, 90.0),
-      west: (_cameraCenter.longitude - 1.5).clamp(-180.0, 180.0),
-      east: (_cameraCenter.longitude + 1.5).clamp(-180.0, 180.0),
-    );
+    return MapGeoBounds.around(_cameraCenter.latitude, _cameraCenter.longitude, dLat: 0.6, dLon: 0.9);
   }
 
-  /// Fetch online nodes strictly for the currently viewed map area when the
-  /// user explicitly taps the Refresh button.
+  void _cancelOnlineFetch() {
+    _cancelToken?.cancel();
+    _cancelToken = null;
+    if (mounted) {
+      setState(() => _loadingOnline = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.mapLoadingCancelled)));
+    }
+  }
+
+  /// Fetch online nodes strictly for the selected scope (City -> Region -> Screen)
+  /// when the user explicitly taps Refresh; supports immediate cancellation.
   Future<void> _refreshOnlineViewport() async {
-    if (_loadingOnline) return;
+    if (_loadingOnline) {
+      _cancelOnlineFetch();
+      return;
+    }
+    final token = OnlineFetchCancelToken();
+    _cancelToken = token;
     setState(() => _loadingOnline = true);
     try {
-      final bounds = _currentFetchBounds();
+      final anchor = _phonePos ?? _cameraCenter;
+      OnlinePlaceInfo? detected = _place;
+      final needPlace = _scope != OnlineMapScope.viewport &&
+          (detected == null ||
+              (detected.lat - anchor.latitude).abs() > 0.15 ||
+              (detected.lon - anchor.longitude).abs() > 0.2 ||
+              (_scope == OnlineMapScope.city && detected.cityBounds == null));
+      if (needPlace) {
+        final lang = Localizations.localeOf(context).languageCode;
+        detected = await detectPlaceForCoords(anchor.latitude, anchor.longitude, lang: lang, cancel: token);
+        if (token.cancelled || !mounted) return;
+        setState(() => _place = detected);
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          if (detected.city.isNotEmpty) await prefs.setString('lastMapCity', detected.city);
+          if (detected.region.isNotEmpty) await prefs.setString('lastMapRegion', detected.region);
+        } catch (_) {}
+      }
+      if (token.cancelled || !mounted) return;
+      final bounds = _currentFetchBounds(place: detected);
       final res = await fetchOnlineMapNodes(
         bounds: bounds,
         fetchMeshCore: _showMeshCore,
         fetchMeshtastic: _showMeshtastic,
+        cancel: token,
       );
-      if (!mounted) return;
+      if (token.cancelled || res.cancelled || !mounted) return;
       setState(() => _onlineNodes = res.nodes);
+      final l = context.l10n;
       if (res.errors.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.errors.join('; '))));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(l.mapLoadedArea('${res.nodes.length}', _scopeChipLabel(l))),
+        ));
       }
+    } catch (_) {
+      // Cancelled or network error already handled.
     } finally {
+      if (identical(_cancelToken, token)) _cancelToken = null;
       if (mounted) setState(() => _loadingOnline = false);
     }
   }
@@ -290,14 +375,16 @@ class _MapPageState extends State<MapPage> {
     }
   }
 
-  /// Filter online nodes to the current viewport and cap count so the map
-  /// stays smooth even with tens of thousands of nodes globally.
+  /// Filter online nodes to the active scope (city/region/viewport) and visible
+  /// screen so even old global caches never clutter or slow down the map.
   List<OnlineMapNode> _visibleOnlineNodes() {
     if (!_showOnline || _onlineNodes.isEmpty) return const [];
     final b = _visibleBounds;
+    final scopeBounds = _scope == OnlineMapScope.viewport ? null : _currentFetchBounds();
     final filtered = <OnlineMapNode>[];
     for (final n in _onlineNodes) {
       if (!_protoVisible(n.proto)) continue;
+      if (scopeBounds != null && !scopeBounds.contains(n.lat, n.lon)) continue;
       if (b != null) {
         if (n.lat < b.south || n.lat > b.north || n.lon < b.west || n.lon > b.east) continue;
       }
@@ -700,6 +787,13 @@ class _MapPageState extends State<MapPage> {
                 visualDensity: VisualDensity.compact,
                 onSelected: (v) => setState(() => _showLinks = v),
               ),
+              const SizedBox(width: 6),
+              ActionChip(
+                avatar: const Icon(Icons.location_city, size: 16),
+                label: Text(_scopeChipLabel(l)),
+                visualDensity: VisualDensity.compact,
+                onPressed: _cycleScope,
+              ),
             ]),
           ),
         ]),
@@ -710,10 +804,17 @@ class _MapPageState extends State<MapPage> {
         child: Column(children: [
           FloatingActionButton.small(
             heroTag: 'map_refresh',
-            tooltip: l.mapRefreshOnline,
-            onPressed: _loadingOnline ? null : _refreshOnlineViewport,
+            tooltip: _loadingOnline ? l.mapCancelLoading : l.mapRefreshOnline,
+            backgroundColor: _loadingOnline ? Colors.redAccent : null,
+            onPressed: _loadingOnline ? _cancelOnlineFetch : _refreshOnlineViewport,
             child: _loadingOnline
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                ? const Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70)),
+                      Icon(Icons.close, size: 16, color: Colors.white),
+                    ],
+                  )
                 : const Icon(Icons.cloud_sync),
           ),
           const SizedBox(height: 8),
