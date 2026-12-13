@@ -521,6 +521,7 @@
   "mapSourceInternet": "Интернет",
   "mapLastSeen": "Был в сети",
   "mapRefreshOnline": "Обновить онлайн-карту",
+  "mapShowLinks": "Связи",
   "batteryCalButton": "Калибровка АКБ",
   "batteryCalTitle": "Калибровка батареи",
   "batteryCalCurrent": "Сырое: {raw} В · Калиброванное: {cal} В ({pct})",
