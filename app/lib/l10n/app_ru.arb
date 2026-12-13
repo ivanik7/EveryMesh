@@ -585,5 +585,16 @@
   "connectWifiNoneFound": "Узлы EveryMesh в этой Wi-Fi сети не найдены",
   "connectBlePermDenied": "Разрешите доступ к «Устройствам поблизости» (Bluetooth) в настройках приложения для поиска нод.",
   "connectBleFoundTitle": "Найденные Bluetooth-устройства",
-  "connectBleSavedTitle": "Недавние Bluetooth-устройства"
+  "connectBleSavedTitle": "Недавние Bluetooth-устройства",
+  "presetListTitle": "Списки пресетов и городов",
+  "presetListSub": "Загрузка списка по ссылке или JSON, экспорт пресетов",
+  "presetListBtn": "Списки / города",
+  "presetImportUrlTitle": "Загрузить список по ссылке (URL)",
+  "presetImportUrlHint": "https://.../cities.json",
+  "presetImportUrlBtn": "Загрузить по ссылке",
+  "presetImportJsonBtn": "Вставить JSON-список",
+  "presetExportListBtn": "Экспортировать список",
+  "presetImportedCount": "Загружено пресетов: MeshCore {mc}, Meshtastic {mt}",
+  "presetExportedPath": "Список скопирован и сохранён в {path}",
+  "presetListEmpty": "Сохранённых пресетов городов и частот пока нет. Добавьте их вручную или загрузите JSON-список выше."
 }

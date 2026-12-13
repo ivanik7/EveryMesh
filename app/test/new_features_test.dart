@@ -107,4 +107,36 @@ void main() {
     const moscowBounds = MapGeoBounds(south: 55.0, north: 56.5, west: 37.0, east: 38.5);
     expect(parseMeshCoreNodesJson(mcJson, bounds: moscowBounds), hasLength(1));
   });
+
+  test('Preset pack JSON parses city lists (human-friendly MHz/region names) and round-trips', () {
+    const cityJson = '''
+    {
+      "format": "everymesh-presets",
+      "version": 1,
+      "meshcore": [
+        {"name": "Magnitogorsk", "freqMhz": 869.618, "bwKhz": 62.5, "sf": 8, "cr": 8, "txPowerDbm": 22}
+      ],
+      "meshtastic": [
+        {"name": "Magnitogorsk RU", "region": "RU", "preset": "LongFast", "slot": 2, "txPowerDbm": 20}
+      ]
+    }
+    ''';
+    final pack = parsePresetPack(cityJson);
+    expect(pack.mc, hasLength(1));
+    expect(pack.mc.first.title, 'Magnitogorsk');
+    expect(pack.mc.first.freqKhz, 869618);
+    expect(pack.mc.first.bandwidthHz, 62500);
+    expect(pack.mc.first.txPowerDbm, 22);
+
+    expect(pack.mt, hasLength(1));
+    expect(pack.mt.first.title, 'Magnitogorsk RU');
+    expect(pack.mt.first.region, 9);
+    expect(pack.mt.first.preset, 0);
+    expect(pack.mt.first.channelNum, 2);
+
+    final reencoded = encodePresetPack(pack.mc, pack.mt);
+    final again = parsePresetPack(reencoded);
+    expect(again.mc, hasLength(1));
+    expect(again.mt, hasLength(1));
+  });
 }

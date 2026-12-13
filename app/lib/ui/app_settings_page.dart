@@ -19,6 +19,7 @@ import 'contacts_page.dart';
 import 'device_page.dart';
 import 'meshcore_radio_page.dart';
 import 'meshtastic_radio_page.dart';
+import 'preset_list_page.dart';
 import 'qr_page.dart';
 import 'settings_page.dart';
 import 'update_page.dart';
@@ -499,6 +500,14 @@ class AppInfoTiles extends StatelessWidget {
             ),
             const Divider(height: 1, indent: 56),
           ],
+          ListTile(
+            leading: const Icon(Icons.playlist_add),
+            title: Text(l.presetListTitle),
+            subtitle: Text(l.presetListSub),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PresetListPage())),
+          ),
+          const Divider(height: 1, indent: 56),
           ListTile(
             leading: const Icon(Icons.file_download_outlined),
             title: Text(l.exportPacketsTitle),

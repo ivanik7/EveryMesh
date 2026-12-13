@@ -1,0 +1,75 @@
+{
+  "format": "everymesh-presets",
+  "version": 1,
+  "meshcore": [
+    {
+      "id": "city_ru_narrow_869618",
+      "title": "RU / EU Narrow (869.618 MHz)",
+      "freqMhz": 869.618,
+      "bwKhz": 62.5,
+      "sf": 8,
+      "cr": 8,
+      "txPowerDbm": 22
+    },
+    {
+      "id": "city_ru_868900_sf8",
+      "title": "RU Alt (868.900 MHz / SF8)",
+      "freqMhz": 868.9,
+      "bwKhz": 62.5,
+      "sf": 8,
+      "cr": 8,
+      "txPowerDbm": 20
+    },
+    {
+      "id": "city_ru_433_narrow",
+      "title": "RU / EU 433 Narrow (433.650 MHz)",
+      "freqMhz": 433.65,
+      "bwKhz": 62.5,
+      "sf": 8,
+      "cr": 8,
+      "txPowerDbm": 20
+    }
+  ],
+  "meshtastic": [
+    {
+      "id": "city_mt_ru_longfast",
+      "title": "RU LongFast (стандарт)",
+      "region": "RU",
+      "preset": "LongFast",
+      "slot": 0,
+      "txPowerDbm": 20,
+      "hopLimit": 3,
+      "okToMqtt": false
+    },
+    {
+      "id": "city_mt_ru_mediumfast",
+      "title": "RU MediumFast",
+      "region": "RU",
+      "preset": "MediumFast",
+      "slot": 0,
+      "txPowerDbm": 20,
+      "hopLimit": 3,
+      "okToMqtt": false
+    },
+    {
+      "id": "city_mt_eu868_longfast",
+      "title": "EU_868 LongFast",
+      "region": "EU_868",
+      "preset": "LongFast",
+      "slot": 0,
+      "txPowerDbm": 20,
+      "hopLimit": 3,
+      "okToMqtt": false
+    },
+    {
+      "id": "city_mt_kz863_longfast",
+      "title": "KZ_863 LongFast",
+      "region": "KZ_863",
+      "preset": "LongFast",
+      "slot": 0,
+      "txPowerDbm": 20,
+      "hopLimit": 3,
+      "okToMqtt": false
+    }
+  ]
+}
