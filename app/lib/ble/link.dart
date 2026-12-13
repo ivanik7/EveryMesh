@@ -109,6 +109,7 @@ class BleLink extends ChangeNotifier {
   String? _wifiToken;
   String _wifiName = '';
   Timer? _wifiPollTimer;
+  bool _wifiPollingPaused = false;
   Future<void> _wifiQueue = Future<void>.value();
   int _wifiFailCount = 0;
 
@@ -743,10 +744,16 @@ class BleLink extends ChangeNotifier {
     }
   }
 
+  /// Temporarily pause background `/api/companion/poll` requests (e.g. while
+  /// streaming a Wi-Fi OTA image to the ESP32's 2-socket HTTP server).
+  void setWifiPollingPaused(bool paused) {
+    _wifiPollingPaused = paused;
+  }
+
   void _startWifiLoop() {
     _wifiPollTimer?.cancel();
     _wifiPollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) {
-      if (transport == LinkTransport.wifi && _wantConnected && state == LinkState.connected) {
+      if (!_wifiPollingPaused && transport == LinkTransport.wifi && _wantConnected && state == LinkState.connected) {
         _pollWifiOnce();
       }
     });
