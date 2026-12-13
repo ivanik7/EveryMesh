@@ -1349,6 +1349,7 @@ where
                 self.companion.wifi_scan_error("wifi not available");
             }
             self.companion.wifi_expire(now);
+            self.model.wifi_ip = if self.companion.wifi.state == 2 { self.companion.wifi.ip } else { None };
             let had_pin = self.model.pair_pin.is_some();
             self.model.pair_pin = self.companion.pair_pin;
             if self.model.pair_pin.is_some() {
