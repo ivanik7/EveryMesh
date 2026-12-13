@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -36,9 +37,12 @@ class _MapPageState extends State<MapPage> {
   bool _loadingOnline = false;
   bool _locating = false;
   bool _mapReady = false;
+  bool _centerLoaded = false;
   LatLng? _pendingCenter;
   double _pendingZoom = 11;
+  double _initialZoom = 11;
   LatLng? _phonePos;
+  Timer? _saveCamTimer;
   List<OnlineMapNode> _onlineNodes = const [];
   TileProvider _tileProvider = NetworkTileProvider();
   LatLngBounds? _visibleBounds;
@@ -49,7 +53,13 @@ class _MapPageState extends State<MapPage> {
     super.initState();
     _initTileCache();
     _loadSavedCenterAndLocate();
-    _loadOnline();
+    _loadCachedOnlineOnly();
+  }
+
+  @override
+  void dispose() {
+    _saveCamTimer?.cancel();
+    super.dispose();
   }
 
   void _moveTo(LatLng pt, double zoom) {
@@ -64,24 +74,52 @@ class _MapPageState extends State<MapPage> {
   }
 
   Future<void> _loadSavedCenterAndLocate() async {
+    var hasSaved = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       final lat = prefs.getDouble('lastMapLat');
       final lon = prefs.getDouble('lastMapLon');
-      if (lat != null && lon != null && mounted) {
-        final saved = LatLng(lat, lon);
-        setState(() => _cameraCenter = saved);
-        _moveTo(saved, 11);
+      final zoom = prefs.getDouble('lastMapZoom');
+      if (lat != null && lon != null) {
+        _cameraCenter = LatLng(lat, lon);
+        _initialZoom = (zoom ?? 11).clamp(4.0, 17.0);
+        _centredOnce = true;
+        hasSaved = true;
       }
     } catch (_) {}
-    await _locateMe(requestIfDenied: true, center: true);
+    if (!hasSaved) {
+      // Try OS cached GPS position before mounting FlutterMap so even first
+      // launch opens at the user's city without loading Moscow tiles.
+      try {
+        final perm = await Geolocator.checkPermission();
+        if (perm == LocationPermission.always || perm == LocationPermission.whileInUse) {
+          final last = await Geolocator.getLastKnownPosition();
+          if (last != null) {
+            _cameraCenter = LatLng(last.latitude, last.longitude);
+            _phonePos = _cameraCenter;
+            _initialZoom = 11;
+            _centredOnce = true;
+            hasSaved = true;
+            _saveCenter(_cameraCenter, zoom: _initialZoom);
+          }
+        }
+      } catch (_) {}
+    }
+    if (mounted) setState(() => _centerLoaded = true);
+    await _locateMe(requestIfDenied: !hasSaved, center: !hasSaved);
   }
 
-  Future<void> _saveCenter(LatLng pt) async {
+  void _scheduleSaveCamera(LatLng pt, double zoom) {
+    _saveCamTimer?.cancel();
+    _saveCamTimer = Timer(const Duration(milliseconds: 600), () => _saveCenter(pt, zoom: zoom));
+  }
+
+  Future<void> _saveCenter(LatLng pt, {double? zoom}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble('lastMapLat', pt.latitude);
       await prefs.setDouble('lastMapLon', pt.longitude);
+      if (zoom != null) await prefs.setDouble('lastMapZoom', zoom);
     } catch (_) {}
   }
 
@@ -135,10 +173,10 @@ class _MapPageState extends State<MapPage> {
         final pt = LatLng(last.latitude, last.longitude);
         setState(() {
           _phonePos = pt;
-          _cameraCenter = pt;
+          if (center) _cameraCenter = pt;
         });
-        _saveCenter(pt);
         if (center) {
+          _saveCenter(pt, zoom: 11);
           _centredOnce = true;
           _moveTo(pt, 11);
         }
@@ -152,10 +190,10 @@ class _MapPageState extends State<MapPage> {
       final pt = LatLng(fresh.latitude, fresh.longitude);
       setState(() {
         _phonePos = pt;
-        _cameraCenter = pt;
+        if (center) _cameraCenter = pt;
       });
-      _saveCenter(pt);
       if (center) {
+        _saveCenter(pt, zoom: 12);
         _centredOnce = true;
         _moveTo(pt, 12);
       }
@@ -177,31 +215,47 @@ class _MapPageState extends State<MapPage> {
     } catch (_) {}
   }
 
-  Future<void> _loadOnline({bool forceRefresh = false}) async {
-    if (_onlineNodes.isEmpty) {
-      final cached = await loadCachedOnlineNodes();
-      if (mounted && cached.isNotEmpty) {
-        setState(() => _onlineNodes = cached);
-      }
-      if (!forceRefresh && cached.isNotEmpty) {
-        // Refresh in background after showing cached nodes immediately.
-        _refreshOnlineFromNet(silent: true);
-        return;
-      }
+  /// Load cached viewport nodes from disk on open without hitting the network.
+  Future<void> _loadCachedOnlineOnly() async {
+    final cached = await loadCachedOnlineNodes();
+    if (mounted && cached.isNotEmpty) {
+      setState(() => _onlineNodes = cached);
     }
-    await _refreshOnlineFromNet(silent: !forceRefresh);
   }
 
-  Future<void> _refreshOnlineFromNet({bool silent = false}) async {
+  MapGeoBounds _currentFetchBounds() {
+    final b = _visibleBounds;
+    if (b != null) {
+      return MapGeoBounds(
+        south: b.south,
+        north: b.north,
+        west: b.west,
+        east: b.east,
+      ).padded(0.2);
+    }
+    return MapGeoBounds(
+      south: (_cameraCenter.latitude - 1.0).clamp(-90.0, 90.0),
+      north: (_cameraCenter.latitude + 1.0).clamp(-90.0, 90.0),
+      west: (_cameraCenter.longitude - 1.5).clamp(-180.0, 180.0),
+      east: (_cameraCenter.longitude + 1.5).clamp(-180.0, 180.0),
+    );
+  }
+
+  /// Fetch online nodes strictly for the currently viewed map area when the
+  /// user explicitly taps the Refresh button.
+  Future<void> _refreshOnlineViewport() async {
     if (_loadingOnline) return;
     setState(() => _loadingOnline = true);
     try {
-      final res = await fetchOnlineMapNodes();
+      final bounds = _currentFetchBounds();
+      final res = await fetchOnlineMapNodes(
+        bounds: bounds,
+        fetchMeshCore: _showMeshCore,
+        fetchMeshtastic: _showMeshtastic,
+      );
       if (!mounted) return;
-      if (res.nodes.isNotEmpty) {
-        setState(() => _onlineNodes = res.nodes);
-      }
-      if (!silent && res.errors.isNotEmpty) {
+      setState(() => _onlineNodes = res.nodes);
+      if (res.errors.isNotEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res.errors.join('; '))));
       }
     } finally {
@@ -463,11 +517,14 @@ class _MapPageState extends State<MapPage> {
     final lines = _buildPolylines(store, locatedLocal, visibleOnline);
 
     return Stack(children: [
+      if (!_centerLoaded)
+        const ColoredBox(color: Color(0xFF10233A))
+      else
       FlutterMap(
         mapController: _map,
         options: MapOptions(
           initialCenter: _cameraCenter,
-          initialZoom: 5,
+          initialZoom: _initialZoom,
           backgroundColor: const Color(0xFF10233A),
           onMapReady: () {
             _mapReady = true;
@@ -487,6 +544,7 @@ class _MapPageState extends State<MapPage> {
           onPositionChanged: (pos, _) {
             final b = _map.camera.visibleBounds;
             _cameraCenter = pos.center;
+            _scheduleSaveCamera(pos.center, pos.zoom);
             if (_visibleBounds == null ||
                 (b.north - _visibleBounds!.north).abs() > 0.05 ||
                 (b.west - _visibleBounds!.west).abs() > 0.05) {
@@ -500,8 +558,8 @@ class _MapPageState extends State<MapPage> {
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName: 'org.everymesh.everymesh',
             tileProvider: _tileProvider,
-            keepBuffer: 6,
-            panBuffer: 3,
+            keepBuffer: 2,
+            panBuffer: 0,
             tileDisplay: const TileDisplay.fadeIn(duration: Duration(milliseconds: 150)),
           ),
           PolylineLayer(polylines: lines),
@@ -653,15 +711,29 @@ class _MapPageState extends State<MapPage> {
           FloatingActionButton.small(
             heroTag: 'map_refresh',
             tooltip: l.mapRefreshOnline,
-            onPressed: _loadingOnline ? null : () => _loadOnline(forceRefresh: true),
+            onPressed: _loadingOnline ? null : _refreshOnlineViewport,
             child: _loadingOnline
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.cloud_sync),
           ),
           const SizedBox(height: 8),
-          FloatingActionButton.small(heroTag: 'zin', tooltip: l.zoomIn, onPressed: () => _map.move(_map.camera.center, _map.camera.zoom + 1), child: const Icon(Icons.add)),
+          FloatingActionButton.small(
+            heroTag: 'zin',
+            tooltip: l.zoomIn,
+            onPressed: () {
+              if (_mapReady) _map.move(_map.camera.center, _map.camera.zoom + 1);
+            },
+            child: const Icon(Icons.add),
+          ),
           const SizedBox(height: 8),
-          FloatingActionButton.small(heroTag: 'zout', tooltip: l.zoomOut, onPressed: () => _map.move(_map.camera.center, _map.camera.zoom - 1), child: const Icon(Icons.remove)),
+          FloatingActionButton.small(
+            heroTag: 'zout',
+            tooltip: l.zoomOut,
+            onPressed: () {
+              if (_mapReady) _map.move(_map.camera.center, _map.camera.zoom - 1);
+            },
+            child: const Icon(Icons.remove),
+          ),
           const SizedBox(height: 8),
           FloatingActionButton.small(
             heroTag: 'my_loc',

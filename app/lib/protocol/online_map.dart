@@ -14,6 +14,37 @@ import 'updater.dart' show appVersion;
 const String meshCoreMapUrl = 'https://map.meshcore.io/api/v1/nodes';
 const String meshtasticMapUrl = 'https://meshmap.net/nodes.json';
 
+/// Geographic bounding box used to restrict online node parsing & caching
+/// strictly to the map region currently viewed by the user.
+class MapGeoBounds {
+  const MapGeoBounds({
+    required this.south,
+    required this.north,
+    required this.west,
+    required this.east,
+  });
+
+  final double south;
+  final double north;
+  final double west;
+  final double east;
+
+  bool contains(double lat, double lon) =>
+      lat >= south && lat <= north && lon >= west && lon <= east;
+
+  /// Expand bounds by [fraction] on each side so small pans still show nearby nodes.
+  MapGeoBounds padded(double fraction) {
+    final dLat = ((north - south).abs() * fraction).clamp(0.05, 5.0);
+    final dLon = ((east - west).abs() * fraction).clamp(0.05, 5.0);
+    return MapGeoBounds(
+      south: (south - dLat).clamp(-90.0, 90.0),
+      north: (north + dLat).clamp(-90.0, 90.0),
+      west: (west - dLon).clamp(-180.0, 180.0),
+      east: (east + dLon).clamp(-180.0, 180.0),
+    );
+  }
+}
+
 class OnlineMapNode {
   const OnlineMapNode({
     required this.proto,
@@ -82,8 +113,9 @@ String _mcTypeLabel(int? t) => switch (t) {
       _ => '',
     };
 
-/// Parse `https://map.meshcore.io/api/v1/nodes` JSON array.
-List<OnlineMapNode> parseMeshCoreNodesJson(String body) {
+/// Parse `https://map.meshcore.io/api/v1/nodes` JSON array, optionally filtered
+/// to [bounds] so out-of-viewport nodes are never allocated or cached.
+List<OnlineMapNode> parseMeshCoreNodesJson(String body, {MapGeoBounds? bounds}) {
   final raw = jsonDecode(body);
   if (raw is! List) return const [];
   final out = <OnlineMapNode>[];
@@ -92,6 +124,7 @@ List<OnlineMapNode> parseMeshCoreNodesJson(String body) {
     final lat = (item['adv_lat'] as num?)?.toDouble();
     final lon = (item['adv_lon'] as num?)?.toDouble();
     if (lat == null || lon == null || !_validLatLon(lat, lon)) continue;
+    if (bounds != null && !bounds.contains(lat, lon)) continue;
     final pk = item['public_key'] as String? ?? '';
     final name = (item['adv_name'] as String? ?? '').trim();
     final params = item['params'];
@@ -119,8 +152,9 @@ List<OnlineMapNode> parseMeshCoreNodesJson(String body) {
   return out;
 }
 
-/// Parse `https://meshmap.net/nodes.json` JSON object.
-List<OnlineMapNode> parseMeshtasticNodesJson(String body) {
+/// Parse `https://meshmap.net/nodes.json` JSON object, optionally filtered
+/// to [bounds] so out-of-viewport nodes are never allocated or cached.
+List<OnlineMapNode> parseMeshtasticNodesJson(String body, {MapGeoBounds? bounds}) {
   final raw = jsonDecode(body);
   if (raw is! Map<String, dynamic>) return const [];
   final out = <OnlineMapNode>[];
@@ -134,6 +168,7 @@ List<OnlineMapNode> parseMeshtasticNodesJson(String body) {
     final lat = latRaw.abs() > 180 ? latRaw / 1e7 : latRaw;
     final lon = lonRaw.abs() > 180 ? lonRaw / 1e7 : lonRaw;
     if (!_validLatLon(lat, lon)) continue;
+    if (bounds != null && !bounds.contains(lat, lon)) continue;
     final numId = int.tryParse(entry.key);
     final hexId = numId != null ? '!${numId.toRadixString(16).padLeft(8, '0')}' : entry.key;
     final longName = (v['longName'] as String? ?? '').trim();
@@ -212,27 +247,41 @@ List<OnlineMapNode> _decodeCachedList(String text) {
   ];
 }
 
-/// Fetch both MeshCore and Meshtastic online maps in parallel, parse on
-/// background isolates, and cache to disk. Partial success is kept if one
-/// network endpoint is temporarily unreachable.
-Future<({List<OnlineMapNode> nodes, List<String> errors})> fetchOnlineMapNodes() async {
+List<OnlineMapNode> _parseMcInIsolate(({String body, MapGeoBounds? bounds}) args) =>
+    parseMeshCoreNodesJson(args.body, bounds: args.bounds);
+
+List<OnlineMapNode> _parseMtInIsolate(({String body, MapGeoBounds? bounds}) args) =>
+    parseMeshtasticNodesJson(args.body, bounds: args.bounds);
+
+/// Fetch MeshCore and/or Meshtastic online maps on demand, filter to [bounds]
+/// on background isolates so only the viewed area is kept in RAM/cache, and
+/// cache the filtered result to disk.
+Future<({List<OnlineMapNode> nodes, List<String> errors})> fetchOnlineMapNodes({
+  MapGeoBounds? bounds,
+  bool fetchMeshCore = true,
+  bool fetchMeshtastic = true,
+}) async {
   final errors = <String>[];
-  final mcFuture = _httpGet(meshCoreMapUrl)
-      .then((b) => compute(parseMeshCoreNodesJson, b))
-      .catchError((Object e) {
-    errors.add('MeshCore: $e');
-    return const <OnlineMapNode>[];
-  });
-  final mtFuture = _httpGet(meshtasticMapUrl)
-      .then((b) => compute(parseMeshtasticNodesJson, b))
-      .catchError((Object e) {
-    errors.add('Meshtastic: $e');
-    return const <OnlineMapNode>[];
-  });
+  final mcFuture = fetchMeshCore
+      ? _httpGet(meshCoreMapUrl)
+          .then((b) => compute(_parseMcInIsolate, (body: b, bounds: bounds)))
+          .catchError((Object e) {
+          errors.add('MeshCore: $e');
+          return const <OnlineMapNode>[];
+        })
+      : Future.value(const <OnlineMapNode>[]);
+  final mtFuture = fetchMeshtastic
+      ? _httpGet(meshtasticMapUrl)
+          .then((b) => compute(_parseMtInIsolate, (body: b, bounds: bounds)))
+          .catchError((Object e) {
+          errors.add('Meshtastic: $e');
+          return const <OnlineMapNode>[];
+        })
+      : Future.value(const <OnlineMapNode>[]);
 
   final results = await Future.wait([mcFuture, mtFuture]);
   final all = <OnlineMapNode>[...results[0], ...results[1]];
-  if (all.isNotEmpty) {
+  if (errors.isEmpty || all.isNotEmpty) {
     try {
       final f = await _cacheFile();
       final encoded = jsonEncode(all.map((n) => n.toJson()).toList());
