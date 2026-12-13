@@ -29,6 +29,15 @@ class MapGeoBounds {
   final double west;
   final double east;
 
+  /// Bounding box centered on ([lat], [lon]) with half-size [dLat] / [dLon] degrees.
+  factory MapGeoBounds.around(double lat, double lon, {required double dLat, required double dLon}) =>
+      MapGeoBounds(
+        south: (lat - dLat).clamp(-90.0, 90.0),
+        north: (lat + dLat).clamp(-90.0, 90.0),
+        west: (lon - dLon).clamp(-180.0, 180.0),
+        east: (lon + dLon).clamp(-180.0, 180.0),
+      );
+
   bool contains(double lat, double lon) =>
       lat >= south && lat <= north && lon >= west && lon <= east;
 
@@ -43,6 +52,70 @@ class MapGeoBounds {
       east: (east + dLon).clamp(-180.0, 180.0),
     );
   }
+}
+
+/// Online map loading scope: City (~30 km / city bbox) -> Region (~180 km) -> Screen viewport.
+enum OnlineMapScope { city, region, viewport }
+
+/// Detected city & administrative region (oblast/state) for online map loading.
+class OnlinePlaceInfo {
+  const OnlinePlaceInfo({
+    required this.lat,
+    required this.lon,
+    this.city = '',
+    this.region = '',
+    this.cityBounds,
+    this.regionBounds,
+  });
+
+  final double lat;
+  final double lon;
+  final String city;
+  final String region;
+  final MapGeoBounds? cityBounds;
+  final MapGeoBounds? regionBounds;
+
+  MapGeoBounds boundsForCity() =>
+      (cityBounds ?? MapGeoBounds.around(lat, lon, dLat: 0.28, dLon: 0.45)).padded(0.25);
+
+  MapGeoBounds boundsForRegion() =>
+      regionBounds ?? MapGeoBounds.around(lat, lon, dLat: 2.5, dLon: 3.5);
+}
+
+/// Cooperative cancel token that forcefully closes in-flight HTTP clients
+/// so the user can abort an online map download immediately.
+class OnlineFetchCancelToken {
+  bool _cancelled = false;
+  final List<HttpClient> _clients = [];
+
+  bool get cancelled => _cancelled;
+
+  void attach(HttpClient c) {
+    if (_cancelled) {
+      c.close(force: true);
+    } else {
+      _clients.add(c);
+    }
+  }
+
+  void detach(HttpClient c) {
+    _clients.remove(c);
+  }
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    for (final c in List<HttpClient>.from(_clients)) {
+      try {
+        c.close(force: true);
+      } catch (_) {}
+    }
+    _clients.clear();
+  }
+}
+
+class _CancelledException implements Exception {
+  const _CancelledException();
 }
 
 class OnlineMapNode {
@@ -205,20 +278,77 @@ List<OnlineMapNode> parseMeshtasticNodesJson(String body, {MapGeoBounds? bounds}
   return out;
 }
 
-Future<String> _httpGet(String url) async {
+Future<String> _httpGet(String url, {OnlineFetchCancelToken? cancel, Duration timeout = const Duration(seconds: 25)}) async {
+  if (cancel?.cancelled == true) throw const _CancelledException();
   final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  cancel?.attach(client);
   try {
     final req = await client.getUrl(Uri.parse(url));
     req.headers.set(HttpHeaders.userAgentHeader, 'EveryMesh/$appVersion');
     req.headers.set(HttpHeaders.acceptEncodingHeader, 'gzip');
-    final resp = await req.close().timeout(const Duration(seconds: 25));
+    final resp = await req.close().timeout(timeout);
+    if (cancel?.cancelled == true) throw const _CancelledException();
     if (resp.statusCode != 200) {
       throw HttpException('HTTP ${resp.statusCode} ($url)');
     }
-    return await resp.transform(utf8.decoder).join();
+    final buf = StringBuffer();
+    await for (final chunk in resp.transform(utf8.decoder)) {
+      if (cancel?.cancelled == true) throw const _CancelledException();
+      buf.write(chunk);
+    }
+    return buf.toString();
+  } catch (e) {
+    if (cancel?.cancelled == true) throw const _CancelledException();
+    rethrow;
   } finally {
-    client.close();
+    cancel?.detach(client);
+    client.close(force: true);
   }
+}
+
+/// Detect the city and administrative region (oblast/state) for ([lat], [lon])
+/// using a lightweight ~1 KB OSM Nominatim reverse-geocode request.
+Future<OnlinePlaceInfo> detectPlaceForCoords(
+  double lat,
+  double lon, {
+  String lang = 'ru',
+  OnlineFetchCancelToken? cancel,
+}) async {
+  try {
+    final url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat.toStringAsFixed(4)}&lon=${lon.toStringAsFixed(4)}&zoom=12&accept-language=$lang';
+    final body = await _httpGet(url, cancel: cancel, timeout: const Duration(seconds: 8));
+    final j = jsonDecode(body);
+    if (j is Map<String, dynamic>) {
+      final addr = j['address'];
+      var city = '';
+      var region = '';
+      if (addr is Map<String, dynamic>) {
+        city = (addr['city'] ?? addr['town'] ?? addr['village'] ?? addr['municipality'] ?? addr['county'] ?? '').toString().trim();
+        region = (addr['state'] ?? addr['region'] ?? addr['province'] ?? '').toString().trim();
+      }
+      MapGeoBounds? cityBbox;
+      final bb = j['boundingbox'];
+      if (bb is List && bb.length == 4) {
+        final s = double.tryParse('${bb[0]}');
+        final n = double.tryParse('${bb[1]}');
+        final w = double.tryParse('${bb[2]}');
+        final e = double.tryParse('${bb[3]}');
+        if (s != null && n != null && w != null && e != null) {
+          cityBbox = MapGeoBounds(south: s, north: n, west: w, east: e);
+        }
+      }
+      return OnlinePlaceInfo(
+        lat: lat,
+        lon: lon,
+        city: city,
+        region: region,
+        cityBounds: cityBbox,
+      );
+    }
+  } on _CancelledException {
+    rethrow;
+  } catch (_) {}
+  return OnlinePlaceInfo(lat: lat, lon: lon);
 }
 
 Future<File> _cacheFile() async {
@@ -254,32 +384,40 @@ List<OnlineMapNode> _parseMtInIsolate(({String body, MapGeoBounds? bounds}) args
     parseMeshtasticNodesJson(args.body, bounds: args.bounds);
 
 /// Fetch MeshCore and/or Meshtastic online maps on demand, filter to [bounds]
-/// on background isolates so only the viewed area is kept in RAM/cache, and
-/// cache the filtered result to disk.
-Future<({List<OnlineMapNode> nodes, List<String> errors})> fetchOnlineMapNodes({
+/// on background isolates so only the selected city/region/viewport is kept in
+/// RAM/cache, and support immediate cancellation via [cancel].
+Future<({List<OnlineMapNode> nodes, List<String> errors, bool cancelled})> fetchOnlineMapNodes({
   MapGeoBounds? bounds,
   bool fetchMeshCore = true,
   bool fetchMeshtastic = true,
+  OnlineFetchCancelToken? cancel,
 }) async {
   final errors = <String>[];
-  final mcFuture = fetchMeshCore
-      ? _httpGet(meshCoreMapUrl)
-          .then((b) => compute(_parseMcInIsolate, (body: b, bounds: bounds)))
-          .catchError((Object e) {
-          errors.add('MeshCore: $e');
-          return const <OnlineMapNode>[];
-        })
-      : Future.value(const <OnlineMapNode>[]);
-  final mtFuture = fetchMeshtastic
-      ? _httpGet(meshtasticMapUrl)
-          .then((b) => compute(_parseMtInIsolate, (body: b, bounds: bounds)))
-          .catchError((Object e) {
-          errors.add('Meshtastic: $e');
-          return const <OnlineMapNode>[];
-        })
-      : Future.value(const <OnlineMapNode>[]);
+  Future<List<OnlineMapNode>> fetchOne(
+    String label,
+    String url,
+    List<OnlineMapNode> Function(({String body, MapGeoBounds? bounds})) parser,
+  ) async {
+    try {
+      final b = await _httpGet(url, cancel: cancel);
+      if (cancel?.cancelled == true) return const [];
+      return await compute(parser, (body: b, bounds: bounds));
+    } on _CancelledException {
+      return const [];
+    } catch (e) {
+      if (cancel?.cancelled == true) return const [];
+      errors.add('$label: $e');
+      return const [];
+    }
+  }
 
-  final results = await Future.wait([mcFuture, mtFuture]);
+  final results = await Future.wait([
+    if (fetchMeshCore) fetchOne('MeshCore', meshCoreMapUrl, _parseMcInIsolate) else Future.value(const <OnlineMapNode>[]),
+    if (fetchMeshtastic) fetchOne('Meshtastic', meshtasticMapUrl, _parseMtInIsolate) else Future.value(const <OnlineMapNode>[]),
+  ]);
+  if (cancel?.cancelled == true) {
+    return (nodes: const <OnlineMapNode>[], errors: const <String>[], cancelled: true);
+  }
   final all = <OnlineMapNode>[...results[0], ...results[1]];
   if (errors.isEmpty || all.isNotEmpty) {
     try {
@@ -288,5 +426,5 @@ Future<({List<OnlineMapNode> nodes, List<String> errors})> fetchOnlineMapNodes({
       await f.writeAsString(encoded, flush: false);
     } catch (_) {}
   }
-  return (nodes: all, errors: errors);
+  return (nodes: all, errors: errors, cancelled: false);
 }

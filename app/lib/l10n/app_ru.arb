@@ -596,5 +596,11 @@
   "presetExportListBtn": "Экспортировать список",
   "presetImportedCount": "Загружено пресетов: MeshCore {mc}, Meshtastic {mt}",
   "presetExportedPath": "Список скопирован и сохранён в {path}",
-  "presetListEmpty": "Сохранённых пресетов городов и частот пока нет. Добавьте их вручную или загрузите JSON-список выше."
+  "presetListEmpty": "Сохранённых пресетов городов и частот пока нет. Добавьте их вручную или загрузите JSON-список выше.",
+  "mapScopeCity": "Город",
+  "mapScopeRegion": "Область",
+  "mapScopeViewport": "Экран",
+  "mapCancelLoading": "Остановить загрузку",
+  "mapLoadingCancelled": "Загрузка карты остановлена",
+  "mapLoadedArea": "Загружено узлов: {count} ({area})"
 }
