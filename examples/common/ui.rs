@@ -647,6 +647,8 @@ pub struct UiModel {
     pub screen_timeout_s: u32,
     /// Messages ever pushed (for the popup trigger).
     pub total_msgs: u32,
+    /// Active Wi-Fi pairing PIN (6-digit code, expires_at_ms).
+    pub pair_pin: Option<(u32, u64)>,
 }
 
 impl UiModel {
@@ -658,7 +660,7 @@ impl UiModel {
         let mut nets = heapless::Vec::new();
         let _ = nets.push(UiNet { proto: Proto::Meshtastic, name: Name::try_from("LongFast").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
         let _ = nets.push(UiNet { proto: Proto::MeshCore, name: Name::try_from("Public").unwrap_or_default(), nodes: 0, rssi: 0, frames: 0, last_seen: 0 });
-        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, battery_display_mode: 1, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0 }
+        Self { name: fit(name, 16), short_id, role, nodes: heapless::Vec::new(), msgs: alloc::vec::Vec::new(), nets, compat: None, scan: false, bridge: false, battery_mv: None, battery_display_mode: 1, rssi_hist: [0; 56], hist_len: 0, last_rx_frames: 0, screen_on: true, last_activity: 0, screen_timeout_s: 0, total_msgs: 0, pair_pin: None }
     }
 
     pub fn unread(&self) -> usize {
@@ -1042,6 +1044,14 @@ impl Ui {
         self.frame = self.frame.wrapping_add(1);
         d.clear();
         self.header(d, m);
+        // Active Wi-Fi pairing PIN takes over the screen until confirmed or expired.
+        if let Some((pin, until)) = m.pair_pin {
+            if now < until {
+                self.pair_pin_overlay(d, pin, (until - now + 999) / 1000);
+                let _ = d.flush_pages(0);
+                return;
+            }
+        }
         // A message that arrived since the last frame pops up for 30 s.
         if m.total_msgs != self.seen_msgs {
             self.seen_msgs = m.total_msgs;
@@ -1254,6 +1264,17 @@ impl Ui {
 
     /// Meshtastic-style incoming message screen: sender and network on top,
     /// the text below, security and signal at the bottom.
+    fn pair_pin_overlay<I: I2c>(&self, d: &mut Ssd1306<I>, pin: u32, rem_s: u64) {
+        d.rect(2, 13, 124, 49);
+        d.text(40, 16, "WIFI PIN");
+        let mut code: heapless::String<8> = heapless::String::new();
+        let _ = write!(code, "{:03} {:03}", pin / 1000, pin % 1000);
+        d.text_2x(22, 28, &code);
+        let mut sub: heapless::String<16> = heapless::String::new();
+        let _ = write!(sub, "{}s", rem_s);
+        d.text(55, 50, &sub);
+    }
+
     fn popup<I: I2c>(&self, d: &mut Ssd1306<I>, m: &UiModel, now: u64) {
         let Some(msg) = m.msgs.first() else { return };
         d.fill_rect(0, 12, WIDTH as i32, 11, true);

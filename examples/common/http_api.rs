@@ -64,6 +64,26 @@ pub trait Backend {
         Err("OTA not supported on this board")
     }
     fn ota_abort(&mut self) {}
+    /// Start first-time Wi-Fi companion pairing (shows 6-digit PIN on OLED).
+    fn wifi_pair_start(&mut self, _now_ms: u64) -> Result<(), &'static str> {
+        Err("Wi-Fi pairing not supported")
+    }
+    /// Confirm 6-digit OLED PIN; returns (token_hex, node_name).
+    fn wifi_pair_confirm(&mut self, _code: &str, _now_ms: u64) -> Result<(String, String), &'static str> {
+        Err("Wi-Fi pairing not supported")
+    }
+    /// Check whether `X-EveryMesh-Token` matches this node's persistent token.
+    fn wifi_auth_ok(&self, _token: &str) -> bool {
+        false
+    }
+    /// Execute one raw companion Request frame over HTTP.
+    fn wifi_companion_send(&mut self, _now_ms: u64, _raw: &[u8]) -> Result<Vec<u8>, &'static str> {
+        Err("Wi-Fi companion not supported")
+    }
+    /// Drain queued unsolicited/deferred companion Response frames.
+    fn wifi_companion_poll(&mut self, _now_ms: u64) -> Vec<u8> {
+        Vec::new()
+    }
 }
 
 /// The firmware-side backend: the BLE path's `Companion` plus the state its
@@ -147,6 +167,39 @@ impl<F: embedded_storage::ReadStorage + embedded_storage::Storage> Backend for C
         if self.ota.take().is_some() {
             println!("ota: aborted");
         }
+    }
+
+    fn wifi_pair_start(&mut self, now_ms: u64) -> Result<(), &'static str> {
+        let pin = self.companion.wifi_pair_start(self.node, now_ms);
+        println!("wifi-pair: PIN generated (shown on OLED, {:06})", pin);
+        Ok(())
+    }
+
+    fn wifi_pair_confirm(&mut self, code: &str, now_ms: u64) -> Result<(String, String), &'static str> {
+        let token = self.companion.wifi_pair_confirm(self.node, code, now_ms)?;
+        println!("wifi-pair: paired successfully");
+        Ok((token, String::from(self.model.name.as_str())))
+    }
+
+    fn wifi_auth_ok(&self, token: &str) -> bool {
+        let expected = self.companion.wifi_token_hex(self.node);
+        !token.is_empty() && token.len() == expected.len() && token.eq_ignore_ascii_case(&expected)
+    }
+
+    fn wifi_companion_send(&mut self, now_ms: u64, raw: &[u8]) -> Result<Vec<u8>, &'static str> {
+        let (bytes, action, send) = self.companion.dispatch_wifi_raw(raw, now_ms, self.node, self.model, self.radio, self.battery_mv, self.uptime_s, 3072)?;
+        if action != CompanionAction::None {
+            self.actions.push(action);
+        }
+        if let Some(s) = send {
+            self.sends.push(s);
+        }
+        Ok(bytes)
+    }
+
+    fn wifi_companion_poll(&mut self, now_ms: u64) -> Vec<u8> {
+        self.companion.wifi_touch(now_ms);
+        self.companion.take_wifi_outgoing(3072)
     }
 }
 
@@ -283,7 +336,7 @@ impl HttpServer {
                             continue;
                         }
                         Parse::Bad => c.resp = reply(400, "application/json", br#"{"error":"bad request"}"#),
-                        Parse::Done(r) => c.resp = route(&r, wifi, backend),
+                        Parse::Done(r) => c.resp = route(&r, now, wifi, backend),
                     }
                     c.req = Vec::new();
                     c.phase = Phase::Writing;
@@ -366,6 +419,7 @@ struct HttpRequest<'a> {
     method: &'a str,
     path: &'a str,
     query: &'a str,
+    token: &'a str,
     body: &'a [u8],
 }
 
@@ -432,13 +486,17 @@ fn parse(buf: &[u8]) -> Parse<'_> {
         return Parse::Bad;
     };
     let mut content_length = 0usize;
+    let mut token: &str = "";
     for l in lines {
         if let Some((k, v)) = l.split_once(':') {
-            if k.trim().eq_ignore_ascii_case("content-length") {
+            let kt = k.trim();
+            if kt.eq_ignore_ascii_case("content-length") {
                 match v.trim().parse() {
                     Ok(n) => content_length = n,
                     Err(_) => return Parse::Bad,
                 }
+            } else if kt.eq_ignore_ascii_case("x-everymesh-token") {
+                token = v.trim();
             }
         }
     }
@@ -450,7 +508,7 @@ fn parse(buf: &[u8]) -> Parse<'_> {
         return Parse::Incomplete;
     }
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    Parse::Done(HttpRequest { method, path, query, body: &buf[body_start..body_start + content_length] })
+    Parse::Done(HttpRequest { method, path, query, token, body: &buf[body_start..body_start + content_length] })
 }
 
 fn query_param<'a>(q: &'a str, key: &str) -> Option<&'a str> {
@@ -467,6 +525,8 @@ fn reason(code: u16) -> &'static str {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
@@ -477,10 +537,10 @@ fn reason(code: u16) -> &'static str {
 }
 
 fn reply(code: u16, ctype: &str, body: &[u8]) -> Vec<u8> {
-    let mut h = String::with_capacity(220 + body.len());
+    let mut h = String::with_capacity(240 + body.len());
     let _ = write!(
         h,
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-EveryMesh-Token\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         code,
         reason(code),
         ctype,
@@ -495,22 +555,74 @@ fn json(code: u16, body: String) -> Vec<u8> {
     reply(code, "application/json; charset=utf-8", body.as_bytes())
 }
 
-fn route(r: &HttpRequest, wifi: &WifiStatus, b: &mut dyn Backend) -> Vec<u8> {
-    println!("http: {} {}", r.method, r.path);
+fn route(r: &HttpRequest, now_ms: u64, wifi: &WifiStatus, b: &mut dyn Backend) -> Vec<u8> {
+    if r.path != "/api/companion/poll" {
+        println!("http: {} {}", r.method, r.path);
+    }
     if r.method == "OPTIONS" {
         return reply(204, "text/plain", b"");
     }
     let get = r.method == "GET";
+    let post = r.method == "POST";
     match r.path {
         "/" | "/index.html" if get => reply(200, "text/html; charset=utf-8", INDEX_HTML.as_bytes()),
         "/api/status" if get => api_status(wifi, b),
         "/api/identities" if get => api_identities(b),
         "/api/messages" if get => api_messages(query_param(r.query, "after").and_then(|v| v.parse().ok()).unwrap_or(0), b),
         "/api/nodes" if get => api_nodes(b),
-        "/api/send" if r.method == "POST" => api_send(r.body, b),
-        "/" | "/index.html" | "/api/status" | "/api/identities" | "/api/messages" | "/api/nodes" | "/api/send" | "/api/ota" => json(405, String::from(r#"{"error":"method not allowed"}"#)),
+        "/api/send" if post => api_send(r.body, b),
+        "/api/pair/start" if post => api_pair_start(now_ms, b),
+        "/api/pair/confirm" if post => api_pair_confirm(r.body, now_ms, b),
+        "/api/companion" if post => api_companion_send(r.token, r.body, now_ms, b),
+        "/api/companion/poll" if get => api_companion_poll(r.token, now_ms, b),
+        "/" | "/index.html" | "/api/status" | "/api/identities" | "/api/messages" | "/api/nodes" | "/api/send" | "/api/ota" | "/api/pair/start" | "/api/pair/confirm" | "/api/companion" | "/api/companion/poll" => json(405, String::from(r#"{"error":"method not allowed"}"#)),
         _ => json(404, String::from(r#"{"error":"not found"}"#)),
     }
+}
+
+fn api_pair_start(now_ms: u64, b: &mut dyn Backend) -> Vec<u8> {
+    match b.wifi_pair_start(now_ms) {
+        Ok(()) => json(200, String::from(r#"{"ok":true,"expires_s":60}"#)),
+        Err(e) => ota_error(501, e),
+    }
+}
+
+fn api_pair_confirm(body: &[u8], now_ms: u64, b: &mut dyn Backend) -> Vec<u8> {
+    let Ok(text) = core::str::from_utf8(body) else {
+        return ota_error(400, "body is not UTF-8");
+    };
+    let Some(Json::Str(code)) = json_field(text, "code") else {
+        return ota_error(400, "missing code");
+    };
+    match b.wifi_pair_confirm(&code, now_ms) {
+        Ok((token, name)) => {
+            let mut o = String::from(r#"{"ok":true,"token":"#);
+            jstr(&mut o, &token);
+            o.push_str(r#","name":"#);
+            jstr(&mut o, &name);
+            o.push('}');
+            json(200, o)
+        }
+        Err(e) => ota_error(403, e),
+    }
+}
+
+fn api_companion_send(token: &str, body: &[u8], now_ms: u64, b: &mut dyn Backend) -> Vec<u8> {
+    if !b.wifi_auth_ok(token) {
+        return ota_error(401, "pairing required");
+    }
+    match b.wifi_companion_send(now_ms, body) {
+        Ok(bytes) => reply(200, "application/octet-stream", &bytes),
+        Err(e) => ota_error(400, e),
+    }
+}
+
+fn api_companion_poll(token: &str, now_ms: u64, b: &mut dyn Backend) -> Vec<u8> {
+    if !b.wifi_auth_ok(token) {
+        return ota_error(401, "pairing required");
+    }
+    let bytes = b.wifi_companion_poll(now_ms);
+    reply(200, "application/octet-stream", &bytes)
 }
 
 fn mode_name(m: Mode) -> &'static str {
