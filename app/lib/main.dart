@@ -12,7 +12,6 @@ import 'ui/connect_page.dart';
 import 'ui/device_page.dart';
 import 'ui/map_page.dart';
 import 'ui/nodes_page.dart';
-import 'ui/update_page.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
@@ -127,18 +126,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               padding: const EdgeInsets.only(right: 8),
               child: _BatteryBadge(mv: store.status!.batteryMv),
             ),
-          if (!connected) ...[
-            IconButton(
-              tooltip: l.updates,
-              icon: const Icon(Icons.system_update_alt),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
-            ),
-            IconButton(
-              tooltip: l.settingsApp,
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage())),
-            ),
-          ] else
+          if (connected)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Row(children: [
