@@ -15,6 +15,7 @@ import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/radio_tables.dart' as rt;
 import '../protocol/share_links.dart' as sl;
+import '../protocol/updater.dart' as upd;
 import '../protocol/trace_path.dart' as tp;
 
 /// A chat line, ours or theirs.
@@ -129,6 +130,13 @@ class Store extends ChangeNotifier {
   String? lastDeviceId;
   bool _synced = false;
   Timer? _poll;
+  Timer? _updateTimer;
+  upd.ReleaseInfo? latestRelease;
+
+  bool get hasAppUpdate => latestRelease != null && upd.compareVersions(upd.appVersion, latestRelease!.tagName) < 0;
+  bool get hasFirmwareUpdate =>
+      latestRelease != null && (info?.firmware.isNotEmpty ?? false) && upd.compareVersions(info!.firmware, latestRelease!.tagName) < 0;
+  bool get hasAnyUpdate => hasAppUpdate || hasFirmwareUpdate;
 
   List<Thread> get sortedThreads {
     // EveryMesh native is gone: old EveryMesh threads stay stored but hidden.
@@ -192,6 +200,9 @@ class Store extends ChangeNotifier {
       debugPrint('load: $e');
     }
     notifyListeners();
+    Future.delayed(const Duration(seconds: 4), checkForUpdates);
+    _updateTimer?.cancel();
+    _updateTimer = Timer.periodic(const Duration(hours: 6), (_) => checkForUpdates());
     if (lastDeviceId != null) {
       debugPrint('auto-reconnect to $lastDeviceId');
       link.connectById(lastDeviceId!);
@@ -269,6 +280,38 @@ class Store extends ChangeNotifier {
       await _notifications.show(m.seq ?? DateTime.now().millisecondsSinceEpoch & 0x7FFFFFFF, '${t.title} · ${t.proto.label}', t.channel != null ? '${m.fromName}: ${m.text}' : m.text, details);
     } catch (e) {
       debugPrint('notify: $e');
+    }
+  }
+
+  /// Check GitHub Releases in the background and show a system notification
+  /// once per new release tag when a newer app or firmware version is available.
+  Future<void> checkForUpdates({bool forceNotify = false}) async {
+    try {
+      final rel = await upd.fetchLatestRelease();
+      latestRelease = rel;
+      notifyListeners();
+      if (!hasAnyUpdate) return;
+      final prefs = await SharedPreferences.getInstance();
+      final lastTag = prefs.getString('lastNotifiedReleaseTag') ?? '';
+      if (!forceNotify && lastTag == rel.tagName) return;
+      await prefs.setString('lastNotifiedReleaseTag', rel.tagName);
+      if (!_notificationsReady) return;
+      final details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'updates',
+          l10n.notifUpdateChannel,
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+      );
+      await _notifications.show(
+        900001,
+        l10n.notifUpdateTitle(rel.tagName),
+        l10n.notifUpdateBody,
+        details,
+      );
+    } catch (e) {
+      debugPrint('update check: $e');
     }
   }
 
@@ -921,6 +964,7 @@ class Store extends ChangeNotifier {
   void dispose() {
     _sub?.cancel();
     _poll?.cancel();
+    _updateTimer?.cancel();
     _posSub?.cancel();
     _posTimer?.cancel();
     link.removeListener(_onLinkChanged);

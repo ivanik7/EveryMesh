@@ -572,5 +572,9 @@
   "appSystemSettingsSub": "Разрешения и каналы уведомлений",
   "appLicenses": "Подтверждения и лицензии",
   "appVersionTitle": "Версия",
-  "updateBoardDetected": "Плата"
+  "updateBoardDetected": "Плата",
+  "notifUpdateChannel": "Обновления приложения и прошивки",
+  "notifUpdateTitle": "Доступно обновление EveryMesh {version}",
+  "notifUpdateBody": "Откройте Настройки → Обновления для установки",
+  "updateBannerAction": "Обновить"
 }

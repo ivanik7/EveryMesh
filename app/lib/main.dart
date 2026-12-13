@@ -11,6 +11,7 @@ import 'ui/chats_page.dart';
 import 'ui/map_page.dart';
 import 'ui/networks_page.dart';
 import 'ui/nodes_page.dart';
+import 'ui/update_page.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
@@ -64,9 +65,10 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
-  // Start on the Connections / Device tab when disconnected so users can
-  // connect immediately while still having full access to Map, Chats, Settings.
+  // Start on the Settings tab when disconnected so users can connect or check
+  // updates immediately while having full access to Chats, Nodes, Map, Networks.
   int _tab = 4;
+  String? _shownUpdateSnackTag;
 
   @override
   void initState() {
@@ -90,6 +92,23 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final link = context.watch<BleLink>();
     final store = context.watch<Store>();
     final connected = link.state == LinkState.connected;
+    final l = context.l10n;
+    final updTag = store.hasAnyUpdate ? store.latestRelease?.tagName : null;
+    if (updTag != null && _shownUpdateSnackTag != updTag) {
+      _shownUpdateSnackTag = updTag;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l.notifUpdateTitle(updTag)),
+            action: SnackBarAction(
+              label: l.updateBannerAction,
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
+            ),
+          ),
+        );
+      });
+    }
     final pages = const [
       ChatsPage(),
       NodesPage(),
@@ -97,7 +116,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       NetworksPage(),
       SettingsHubPage(),
     ];
-    final l = context.l10n;
     final titles = [
       l.tabChats,
       l.tabNodes,
@@ -144,7 +162,11 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           NavigationDestination(icon: Badge(isLabelVisible: store.nodes.isNotEmpty, label: Text('${store.nodes.length}'), child: const Icon(Icons.hub_outlined)), selectedIcon: const Icon(Icons.hub), label: l.tabNodes),
           NavigationDestination(icon: const Icon(Icons.map_outlined), selectedIcon: const Icon(Icons.map), label: l.tabMap),
           NavigationDestination(icon: const Icon(Icons.radar_outlined), selectedIcon: const Icon(Icons.radar), label: l.tabNetworks),
-          NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings), label: l.settings),
+          NavigationDestination(
+            icon: Badge(isLabelVisible: store.hasAnyUpdate, child: const Icon(Icons.settings_outlined)),
+            selectedIcon: Badge(isLabelVisible: store.hasAnyUpdate, child: const Icon(Icons.settings)),
+            label: l.settings,
+          ),
         ],
       ),
     );
