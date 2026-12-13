@@ -103,7 +103,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось подключиться к узлу. Он включён и рядом?';
 
   @override
-  String get connectTagline => 'Один mesh-клиент. Три сети.';
+  String get connectTagline => 'Один mesh-клиент. Две сети.';
 
   @override
   String get connectScanning => 'Поиск…';

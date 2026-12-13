@@ -275,7 +275,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectTagline.
   ///
   /// In en, this message translates to:
-  /// **'One mesh client. Three networks.'**
+  /// **'One mesh client. Two networks.'**
   String get connectTagline;
 
   /// No description provided for @connectScanning.
