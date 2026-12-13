@@ -1456,5 +1456,27 @@
   "connectWifiNoneFound": "No EveryMesh nodes found on this Wi-Fi network",
   "connectBlePermDenied": "Allow Nearby devices / Bluetooth permission in app settings to scan for nodes.",
   "connectBleFoundTitle": "Found Bluetooth devices",
-  "connectBleSavedTitle": "Recent Bluetooth devices"
+  "connectBleSavedTitle": "Recent Bluetooth devices",
+  "presetListTitle": "City & frequency preset lists",
+  "presetListSub": "Import a list by URL or JSON, or share your presets",
+  "presetListBtn": "Lists / cities",
+  "presetImportUrlTitle": "Load preset list from URL",
+  "presetImportUrlHint": "https://.../cities.json",
+  "presetImportUrlBtn": "Load from URL",
+  "presetImportJsonBtn": "Paste JSON list",
+  "presetExportListBtn": "Export & copy list",
+  "presetImportedCount": "Imported presets: MeshCore {mc}, Meshtastic {mt}",
+  "@presetImportedCount": {
+    "placeholders": {
+      "mc": { "type": "String" },
+      "mt": { "type": "String" }
+    }
+  },
+  "presetExportedPath": "Preset list copied & saved to {path}",
+  "@presetExportedPath": {
+    "placeholders": {
+      "path": { "type": "String" }
+    }
+  },
+  "presetListEmpty": "No saved city/frequency presets yet. Add them manually or load a JSON list above."
 }

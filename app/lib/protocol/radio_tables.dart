@@ -250,15 +250,42 @@ class McCustomPreset {
         if (txPowerDbm != null) 'txPowerDbm': txPowerDbm,
       };
 
-  factory McCustomPreset.fromJson(Map<String, dynamic> j) => McCustomPreset(
-        id: j['id'] as String? ?? '${j['title']}_${j['freqKhz']}',
-        title: j['title'] as String,
-        freqKhz: j['freqKhz'] as int,
-        bandwidthHz: j['bandwidthHz'] as int,
-        sf: j['sf'] as int,
-        cr: j['cr'] as int,
-        txPowerDbm: j['txPowerDbm'] as int?,
-      );
+  factory McCustomPreset.fromJson(Map<String, dynamic> j) {
+    final title = ((j['title'] ?? j['name']) as String? ?? '').trim();
+    if (title.isEmpty) throw const FormatException('Missing preset title');
+    final int freqKhz;
+    if (j['freqKhz'] is num) {
+      freqKhz = (j['freqKhz'] as num).round();
+    } else if (j['freqMhz'] is num) {
+      freqKhz = ((j['freqMhz'] as num).toDouble() * 1000).round();
+    } else if (j['freq_mhz'] is num) {
+      freqKhz = ((j['freq_mhz'] as num).toDouble() * 1000).round();
+    } else {
+      throw const FormatException('Missing freqKhz/freqMhz');
+    }
+    final int bwHz;
+    if (j['bandwidthHz'] is num) {
+      bwHz = (j['bandwidthHz'] as num).round();
+    } else if (j['bwKhz'] is num) {
+      bwHz = ((j['bwKhz'] as num).toDouble() * 1000).round();
+    } else if (j['bw_khz'] is num) {
+      bwHz = ((j['bw_khz'] as num).toDouble() * 1000).round();
+    } else {
+      bwHz = 62500;
+    }
+    final sf = (j['sf'] as num?)?.toInt() ?? 8;
+    final cr = (j['cr'] as num?)?.toInt() ?? 8;
+    final tx = (j['txPowerDbm'] ?? j['tx_dbm']) as num?;
+    return McCustomPreset(
+      id: (j['id'] as String?)?.trim().isNotEmpty == true ? j['id'] as String : 'mc_${title}_$freqKhz',
+      title: title,
+      freqKhz: freqKhz,
+      bandwidthHz: bwHz,
+      sf: sf,
+      cr: cr,
+      txPowerDbm: tx?.toInt(),
+    );
+  }
 }
 
 /// User-saved Meshtastic frequency & radio settings preset.
@@ -343,20 +370,138 @@ class MtCustomPreset {
         'okToMqtt': okToMqtt,
       };
 
-  factory MtCustomPreset.fromJson(Map<String, dynamic> j) => MtCustomPreset(
-        id: j['id'] as String? ?? '${j['title']}_${j['region']}',
-        title: j['title'] as String,
-        region: j['region'] as int,
-        usePreset: j['usePreset'] as bool? ?? true,
-        preset: j['preset'] as int? ?? 0,
-        bandwidthHz: j['bandwidthHz'] as int? ?? 250000,
-        sf: j['sf'] as int? ?? 11,
-        cr: j['cr'] as int? ?? 5,
-        channelNum: j['channelNum'] as int? ?? 0,
-        overrideFreqKhz: j['overrideFreqKhz'] as int? ?? 0,
-        txPowerDbm: j['txPowerDbm'] as int? ?? 0,
-        hopLimit: j['hopLimit'] as int? ?? 3,
-        channelName: j['channelName'] as String? ?? '',
-        okToMqtt: j['okToMqtt'] as bool? ?? false,
-      );
+  static int _parseRegion(Object? raw) {
+    if (raw is num) return raw.toInt();
+    if (raw is String) {
+      final norm = raw.trim().toUpperCase();
+      for (final r in mtRegions) {
+        if (r.id.toUpperCase() == norm) return r.code;
+      }
+      final parsed = int.tryParse(norm);
+      if (parsed != null) return parsed;
+    }
+    return 9; // RU default
+  }
+
+  static int _parsePreset(Object? raw) {
+    if (raw is num) return raw.toInt();
+    if (raw is String) {
+      final norm = raw.trim().toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+      for (final p in mtPresets) {
+        if (p.name.toLowerCase() == norm) return p.code;
+      }
+      final parsed = int.tryParse(norm);
+      if (parsed != null) return parsed;
+    }
+    return 0; // LongFast default
+  }
+
+  factory MtCustomPreset.fromJson(Map<String, dynamic> j) {
+    final title = ((j['title'] ?? j['name']) as String? ?? '').trim();
+    if (title.isEmpty) throw const FormatException('Missing preset title');
+    final region = _parseRegion(j['region']);
+    final preset = _parsePreset(j['preset']);
+    final usePreset = j['usePreset'] as bool? ?? true;
+    final int bwHz;
+    if (j['bandwidthHz'] is num) {
+      bwHz = (j['bandwidthHz'] as num).round();
+    } else if (j['bwKhz'] is num) {
+      bwHz = ((j['bwKhz'] as num).toDouble() * 1000).round();
+    } else {
+      bwHz = mtPresetOf(preset)?.bandwidthHz ?? 250000;
+    }
+    final int overrideKhz;
+    if (j['overrideFreqKhz'] is num) {
+      overrideKhz = (j['overrideFreqKhz'] as num).round();
+    } else if (j['overrideFreqMhz'] is num) {
+      overrideKhz = ((j['overrideFreqMhz'] as num).toDouble() * 1000).round();
+    } else if (j['freqMhz'] is num) {
+      overrideKhz = ((j['freqMhz'] as num).toDouble() * 1000).round();
+    } else {
+      overrideKhz = 0;
+    }
+    final slot = ((j['channelNum'] ?? j['slot']) as num?)?.toInt() ?? 0;
+    return MtCustomPreset(
+      id: (j['id'] as String?)?.trim().isNotEmpty == true ? j['id'] as String : 'mt_${title}_${region}_$slot',
+      title: title,
+      region: region,
+      usePreset: usePreset,
+      preset: preset,
+      bandwidthHz: bwHz,
+      sf: (j['sf'] as num?)?.toInt() ?? mtPresetOf(preset)?.sf ?? 11,
+      cr: (j['cr'] as num?)?.toInt() ?? mtPresetOf(preset)?.cr ?? 5,
+      channelNum: slot,
+      overrideFreqKhz: overrideKhz,
+      txPowerDbm: ((j['txPowerDbm'] ?? j['tx_dbm']) as num?)?.toInt() ?? 0,
+      hopLimit: (j['hopLimit'] as num?)?.toInt() ?? 3,
+      channelName: (j['channelName'] as String? ?? '').trim(),
+      okToMqtt: j['okToMqtt'] as bool? ?? false,
+    );
+  }
+}
+
+/// Default community/starter city & regional presets JSON hosted in the repo.
+const String defaultCityPresetsUrl =
+    'https://raw.githubusercontent.com/ivanik7/EveryMesh/main/presets/cities.json';
+
+/// Encode user presets into a shareable JSON preset pack.
+String encodePresetPack(List<McCustomPreset> mc, List<MtCustomPreset> mt) {
+  const encoder = JsonEncoder.withIndent('  ');
+  return encoder.convert({
+    'format': 'everymesh-presets',
+    'version': 1,
+    'meshcore': [for (final p in mc) p.toJson()],
+    'meshtastic': [for (final p in mt) p.toJson()],
+  });
+}
+
+/// Parse a shareable preset pack JSON (`everymesh-presets`, `everymesh-backup`,
+/// or a plain JSON array of MeshCore / Meshtastic presets).
+({List<McCustomPreset> mc, List<MtCustomPreset> mt}) parsePresetPack(String raw) {
+  final decoded = jsonDecode(raw.trim());
+  final mc = <McCustomPreset>[];
+  final mt = <MtCustomPreset>[];
+
+  void tryAddMc(dynamic item) {
+    if (item is! Map<String, dynamic>) return;
+    try {
+      mc.add(McCustomPreset.fromJson(item));
+    } catch (_) {}
+  }
+
+  void tryAddMt(dynamic item) {
+    if (item is! Map<String, dynamic>) return;
+    try {
+      mt.add(MtCustomPreset.fromJson(item));
+    } catch (_) {}
+  }
+
+  if (decoded is Map<String, dynamic>) {
+    final mcRaw = decoded['meshcore'] ?? decoded['customMcPresets'];
+    final mtRaw = decoded['meshtastic'] ?? decoded['customMtPresets'];
+    if (mcRaw is List) {
+      for (final item in mcRaw) {
+        tryAddMc(item);
+      }
+    }
+    if (mtRaw is List) {
+      for (final item in mtRaw) {
+        tryAddMt(item);
+      }
+    }
+  } else if (decoded is List) {
+    for (final item in decoded) {
+      if (item is! Map<String, dynamic>) continue;
+      final net = (item['network'] ?? item['proto'] ?? '').toString().toLowerCase();
+      if (net == 'meshtastic' || item.containsKey('region') || item.containsKey('preset') || item.containsKey('slot')) {
+        tryAddMt(item);
+      } else {
+        tryAddMc(item);
+      }
+    }
+  } else {
+    throw const FormatException('Expected JSON object or array');
+  }
+
+  return (mc: mc, mt: mt);
 }

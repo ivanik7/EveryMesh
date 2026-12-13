@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
 import '../protocol/radio_tables.dart';
 import '../state/store.dart';
+import 'preset_list_page.dart';
 import 'radio_common.dart';
 
 enum PskKind { defaultKey, none, custom }
@@ -374,6 +375,11 @@ class _MeshtasticRadioPageState extends RadioPageState<MeshtasticRadioPage> {
           onPressed: _addCustomPreset,
           icon: const Icon(Icons.add),
           label: Text(l.presetAdd),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PresetListPage())),
+          icon: const Icon(Icons.playlist_add),
+          label: Text(l.presetListBtn),
         ),
         if (selectedCustom != null)
           OutlinedButton.icon(

@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
@@ -911,6 +912,60 @@ class Store extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('customMtPresets', jsonEncode(customMtPresets.map((x) => x.toJson()).toList()));
     notifyListeners();
+  }
+
+  /// Export all user-defined MeshCore & Meshtastic presets as a shareable JSON pack.
+  String exportPresetPackJson() => rt.encodePresetPack(customMcPresets, customMtPresets);
+
+  /// Parse and merge a JSON preset pack (cities / frequency lists) with deduplication.
+  Future<({int mcAdded, int mtAdded})> importPresetPackJson(String raw) async {
+    final parsed = rt.parsePresetPack(raw);
+    var mcAdded = 0;
+    var mtAdded = 0;
+    for (final p in parsed.mc) {
+      final idx = customMcPresets.indexWhere((x) => x.id == p.id || (x.title == p.title && x.freqKhz == p.freqKhz));
+      if (idx >= 0) {
+        customMcPresets[idx] = p;
+      } else {
+        customMcPresets.add(p);
+        mcAdded++;
+      }
+    }
+    for (final p in parsed.mt) {
+      final idx = customMtPresets.indexWhere((x) => x.id == p.id || (x.title == p.title && x.region == p.region));
+      if (idx >= 0) {
+        customMtPresets[idx] = p;
+      } else {
+        customMtPresets.add(p);
+        mtAdded++;
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('customMcPresets', jsonEncode(customMcPresets.map((x) => x.toJson()).toList()));
+    await prefs.setString('customMtPresets', jsonEncode(customMtPresets.map((x) => x.toJson()).toList()));
+    notifyListeners();
+    return (mcAdded: mcAdded, mtAdded: mtAdded);
+  }
+
+  /// Download a JSON preset pack from an HTTP(S) URL and merge it into local presets.
+  Future<({int mcAdded, int mtAdded})> importPresetPackFromUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
+      throw const FormatException('Invalid HTTP(S) URL');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.getUrl(uri);
+      req.headers.set(HttpHeaders.userAgentHeader, 'EveryMesh/${upd.appVersion}');
+      final resp = await req.close().timeout(const Duration(seconds: 20));
+      if (resp.statusCode != 200) {
+        throw HttpException('HTTP ${resp.statusCode}');
+      }
+      final body = await resp.transform(utf8.decoder).join();
+      return await importPresetPackJson(body);
+    } finally {
+      client.close(force: true);
+    }
   }
 
   List<sl.SharedContact> contactsOf(p.Proto proto) => contacts.where((c) => c.proto == proto).toList();
