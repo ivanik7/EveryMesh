@@ -129,7 +129,9 @@ class Store extends ChangeNotifier {
   int lastSeq = 0;
   String? lastDeviceId;
   bool _synced = false;
+  bool _disposed = false;
   Timer? _poll;
+  Timer? _initialUpdateTimer;
   Timer? _updateTimer;
   upd.ReleaseInfo? latestRelease;
 
@@ -199,10 +201,16 @@ class Store extends ChangeNotifier {
     } catch (e) {
       debugPrint('load: $e');
     }
+    if (_disposed) return;
     notifyListeners();
-    Future.delayed(const Duration(seconds: 4), checkForUpdates);
+    _initialUpdateTimer?.cancel();
+    _initialUpdateTimer = Timer(const Duration(seconds: 4), () {
+      if (!_disposed) checkForUpdates();
+    });
     _updateTimer?.cancel();
-    _updateTimer = Timer.periodic(const Duration(hours: 6), (_) => checkForUpdates());
+    _updateTimer = Timer.periodic(const Duration(hours: 6), (_) {
+      if (!_disposed) checkForUpdates();
+    });
     if (lastDeviceId != null) {
       debugPrint('auto-reconnect to $lastDeviceId');
       link.connectById(lastDeviceId!);
@@ -962,8 +970,10 @@ class Store extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _sub?.cancel();
     _poll?.cancel();
+    _initialUpdateTimer?.cancel();
     _updateTimer?.cancel();
     _posSub?.cancel();
     _posTimer?.cancel();
