@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../ble/link.dart';
 import '../l10n/l10n.dart';
+import '../protocol/companion.dart' as p;
 import '../protocol/updater.dart' as upd;
 import '../state/store.dart';
 import 'settings_page.dart';
@@ -21,11 +22,12 @@ const String _repoUrl = 'https://github.com/ivanik7/EveryMesh';
 const String _issuesUrl = 'https://github.com/ivanik7/EveryMesh/issues';
 const String _webFlasherUrl = 'https://ivanik7.github.io/EveryMesh/';
 
-const List<String> _backupKeys = [
+const List<String> _backupStringKeys = [
   'locale',
   'everymesh_wifi_nodes_v1',
-  'mc_custom_presets_v1',
-  'mt_custom_presets_v1',
+  'customMcPresets',
+  'customMtPresets',
+  'contacts',
   'device',
 ];
 
@@ -51,19 +53,221 @@ void showEveryMeshAboutDialog(BuildContext context) {
   );
 }
 
+Map<String, dynamic> _encodeNodeConfig(Store store, p.BatteryCalResponse? batCal) {
+  final node = <String, dynamic>{};
+  final st = store.settings;
+  if (st != null) {
+    node['settings'] = {
+      'name': st.name,
+      'role': st.role,
+      'profile': st.profile,
+      'txPowerDbm': st.txPowerDbm,
+      'mode': st.mode.code,
+      'beaconIntervalS': st.beaconIntervalS,
+    };
+  }
+  final radio = store.radio;
+  if (radio != null) {
+    final mt = radio.meshtastic;
+    final mc = radio.meshCore;
+    node['radio'] = {
+      'meshtastic': {
+        'region': mt.region,
+        'usePreset': mt.usePreset,
+        'preset': mt.preset,
+        'bandwidthHz': mt.bandwidthHz,
+        'spreadingFactor': mt.spreadingFactor,
+        'codingRate': mt.codingRate,
+        'channelNum': mt.channelNum,
+        'overrideFreqKhz': mt.overrideFreqKhz,
+        'txPowerDbm': mt.txPowerDbm,
+        'hopLimit': mt.hopLimit,
+        'channelName': mt.channelName,
+        'psk': base64Encode(mt.psk),
+        'okToMqtt': mt.okToMqtt,
+      },
+      'meshCore': {
+        'freqKhz': mc.freqKhz,
+        'bandwidthHz': mc.bandwidthHz,
+        'spreadingFactor': mc.spreadingFactor,
+        'codingRate': mc.codingRate,
+        'txPowerDbm': mc.txPowerDbm,
+        'role': mc.role,
+        'repeater': mc.repeater,
+        'repeaterName': mc.repeaterName,
+        'repeaterId': mc.repeaterId,
+        'channels': [
+          for (final ch in mc.channels) {'name': ch.name, 'secret': base64Encode(ch.secret)},
+        ],
+      },
+    };
+  }
+  final rep = store.repeat?.config;
+  if (rep != null) {
+    node['repeat'] = {
+      'meshtastic': rep.meshtastic,
+      'meshCore': rep.meshCore,
+      'mcTxDelayX100': rep.mcTxDelayX100,
+      'mcDirectTxDelayX100': rep.mcDirectTxDelayX100,
+      'mtDelayX100': rep.mtDelayX100,
+    };
+  }
+  final pos = store.positionCfg;
+  if (pos != null) {
+    node['position'] = {
+      'mtBroadcast': pos.mtBroadcast,
+      'mcShare': pos.mcShare,
+      'mtIntervalS': pos.mtIntervalS,
+      'mtPrecisionBits': pos.mtPrecisionBits,
+    };
+  }
+  if (batCal != null) {
+    node['batteryCal'] = {
+      'permille': batCal.permille,
+      'displayMode': batCal.displayMode,
+    };
+  }
+  return node;
+}
+
+Future<int> _applyNodeConfig(Store store, Map<String, dynamic> node) async {
+  var applied = 0;
+
+  final rMap = node['radio'];
+  if (rMap is Map<String, dynamic>) {
+    final mtMap = rMap['meshtastic'] as Map<String, dynamic>?;
+    final mcMap = rMap['meshCore'] as Map<String, dynamic>?;
+    if (mtMap != null && mcMap != null) {
+      final mt = p.MeshtasticRadio(
+        region: (mtMap['region'] as num?)?.toInt() ?? 0,
+        usePreset: (mtMap['usePreset'] as bool?) ?? true,
+        preset: (mtMap['preset'] as num?)?.toInt() ?? 0,
+        bandwidthHz: (mtMap['bandwidthHz'] as num?)?.toInt() ?? 0,
+        spreadingFactor: (mtMap['spreadingFactor'] as num?)?.toInt() ?? 0,
+        codingRate: (mtMap['codingRate'] as num?)?.toInt() ?? 0,
+        channelNum: (mtMap['channelNum'] as num?)?.toInt() ?? 0,
+        overrideFreqKhz: (mtMap['overrideFreqKhz'] as num?)?.toInt() ?? 0,
+        txPowerDbm: (mtMap['txPowerDbm'] as num?)?.toInt() ?? 0,
+        hopLimit: (mtMap['hopLimit'] as num?)?.toInt() ?? 3,
+        channelName: (mtMap['channelName'] as String?) ?? '',
+        psk: mtMap['psk'] is String ? base64Decode(mtMap['psk'] as String) : const [1],
+        okToMqtt: (mtMap['okToMqtt'] as bool?) ?? false,
+      );
+      final chList = (mcMap['channels'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((c) => p.MeshCoreChannel(
+                (c['name'] as String?) ?? '',
+                c['secret'] is String ? base64Decode(c['secret'] as String) : p.MeshCoreChannel.publicSecret,
+              ))
+          .toList();
+      final mc = p.MeshCoreRadio(
+        freqKhz: (mcMap['freqKhz'] as num?)?.toInt() ?? 869618,
+        bandwidthHz: (mcMap['bandwidthHz'] as num?)?.toInt() ?? 62500,
+        spreadingFactor: (mcMap['spreadingFactor'] as num?)?.toInt() ?? 8,
+        codingRate: (mcMap['codingRate'] as num?)?.toInt() ?? 8,
+        txPowerDbm: (mcMap['txPowerDbm'] as num?)?.toInt() ?? 14,
+        channels: chList.isEmpty ? [p.MeshCoreChannel.public()] : chList,
+        role: (mcMap['role'] as num?)?.toInt() ?? p.mcRoleChat,
+        repeater: (mcMap['repeater'] as bool?) ?? false,
+        repeaterName: (mcMap['repeaterName'] as String?) ?? '',
+        repeaterId: (mcMap['repeaterId'] as num?)?.toInt(),
+      );
+      await store.saveRadio(p.RadioConfig(meshtastic: mt, meshCore: mc));
+      applied++;
+    }
+  }
+
+  final repMap = node['repeat'];
+  if (repMap is Map<String, dynamic>) {
+    await store.saveRepeat(p.RepeatConfig(
+      meshtastic: (repMap['meshtastic'] as bool?) ?? true,
+      meshCore: (repMap['meshCore'] as bool?) ?? true,
+      mcTxDelayX100: (repMap['mcTxDelayX100'] as num?)?.toInt() ?? 50,
+      mcDirectTxDelayX100: (repMap['mcDirectTxDelayX100'] as num?)?.toInt() ?? 20,
+      mtDelayX100: (repMap['mtDelayX100'] as num?)?.toInt() ?? 100,
+    ));
+    applied++;
+  }
+
+  final posMap = node['position'];
+  if (posMap is Map<String, dynamic>) {
+    await store.savePositionCfg(p.PositionConfig(
+      mtBroadcast: (posMap['mtBroadcast'] as bool?) ?? false,
+      mcShare: (posMap['mcShare'] as bool?) ?? false,
+      mtIntervalS: (posMap['mtIntervalS'] as num?)?.toInt() ?? p.PositionConfig.defaultIntervalS,
+      mtPrecisionBits: (posMap['mtPrecisionBits'] as num?)?.toInt() ?? p.PositionConfig.defaultPrecisionBits,
+    ));
+    applied++;
+  }
+
+  final batMap = node['batteryCal'];
+  if (batMap is Map<String, dynamic>) {
+    final pm = (batMap['permille'] as num?)?.toInt();
+    final dm = (batMap['displayMode'] as num?)?.toInt() ?? 1;
+    if (pm != null && pm >= 700 && pm <= 1300) {
+      await store.setBatteryCal(pm, displayMode: dm);
+      applied++;
+    }
+  }
+
+  // Apply SetSettings last because it persists and reboots the node.
+  final stMap = node['settings'];
+  if (stMap is Map<String, dynamic>) {
+    await store.saveSettings(p.Settings(
+      name: (stMap['name'] as String?) ?? '',
+      role: (stMap['role'] as num?)?.toInt() ?? 0,
+      profile: (stMap['profile'] as num?)?.toInt() ?? 0,
+      txPowerDbm: (stMap['txPowerDbm'] as num?)?.toInt() ?? 14,
+      mode: p.Mode.fromCode((stMap['mode'] as num?)?.toInt() ?? p.Mode.scan.code),
+      beaconIntervalS: (stMap['beaconIntervalS'] as num?)?.toInt() ?? 120,
+    ));
+    applied++;
+  }
+
+  return applied;
+}
+
 Future<void> _exportSettingsBackup(BuildContext context) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
+  final store = context.read<Store>();
   try {
+    p.BatteryCalResponse? batCal;
+    if (store.link.state == LinkState.connected) {
+      // Pull fresh node settings before exporting so backup is complete.
+      if (store.radio == null) {
+        try {
+          await store.loadRadio();
+        } catch (_) {}
+      }
+      if (store.positionCfg == null) {
+        try {
+          await store.loadPositionCfg();
+        } catch (_) {}
+      }
+      if (store.repeat == null) {
+        try {
+          await store.requestRepeat();
+          await Future.delayed(const Duration(milliseconds: 250));
+        } catch (_) {}
+      }
+      try {
+        batCal = await store.loadBatteryCal();
+      } catch (_) {}
+    }
+
     final prefs = await SharedPreferences.getInstance();
+    final nodeMap = _encodeNodeConfig(store, batCal);
     final data = <String, dynamic>{
       'app': 'EveryMesh',
       'version': upd.appVersion,
       'exportedAt': DateTime.now().toIso8601String(),
       'prefs': <String, dynamic>{
-        for (final k in _backupKeys)
-          if (prefs.containsKey(k)) k: prefs.get(k),
+        for (final k in _backupStringKeys)
+          if (prefs.containsKey(k)) k: prefs.getString(k),
+        if (prefs.containsKey('sharePosition')) 'sharePosition': prefs.getBool('sharePosition'),
       },
+      if (nodeMap.isNotEmpty) 'node': nodeMap,
     };
     final pretty = const JsonEncoder.withIndent('  ').convert(data);
     await Clipboard.setData(ClipboardData(text: pretty));
@@ -71,7 +275,8 @@ Future<void> _exportSettingsBackup(BuildContext context) async {
     final file = File('${dir.path}/everymesh-backup.json');
     await file.writeAsString(pretty);
     if (context.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(l.backupExported(file.path))));
+      final msg = nodeMap.isNotEmpty ? l.backupExportedWithNode(file.path) : l.backupExported(file.path);
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
     }
   } catch (e) {
     if (context.mounted) {
@@ -84,10 +289,10 @@ Future<void> _importSettingsBackup(BuildContext context) async {
   final l = context.l10n;
   final messenger = ScaffoldMessenger.of(context);
   final link = context.read<BleLink>();
+  final store = context.read<Store>();
   final locale = context.read<LocaleController>();
   final ctrl = TextEditingController();
 
-  // Pre-fill from clipboard if it looks like an EveryMesh backup JSON.
   try {
     final clip = await Clipboard.getData(Clipboard.kTextPlain);
     if (clip?.text != null && clip!.text!.contains('"EveryMesh"')) {
@@ -106,26 +311,42 @@ Future<void> _importSettingsBackup(BuildContext context) async {
     return;
   }
 
+  var applyToNode = link.state == LinkState.connected;
   final confirmed = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(l.backupImportTitle),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: TextField(
-          controller: ctrl,
-          maxLines: 8,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          decoration: InputDecoration(
-            hintText: '{"app": "EveryMesh", ...}',
-            border: const OutlineInputBorder(),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDlgState) => AlertDialog(
+        title: Text(l.backupImportTitle),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: ctrl,
+                maxLines: 7,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                decoration: const InputDecoration(
+                  hintText: '{"app": "EveryMesh", ...}',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (link.state == LinkState.connected)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: applyToNode,
+                  title: Text(l.backupApplyNode),
+                  onChanged: (v) => setDlgState(() => applyToNode = v ?? false),
+                ),
+            ],
           ),
         ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.backupImportBtn)),
+        ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.cancel)),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.backupImportBtn)),
-      ],
     ),
   );
 
@@ -136,32 +357,49 @@ Future<void> _importSettingsBackup(BuildContext context) async {
   try {
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     final pMap = decoded['prefs'] as Map<String, dynamic>?;
-    if (pMap == null) throw const FormatException('Missing prefs');
-    final prefs = await SharedPreferences.getInstance();
-    var count = 0;
-    for (final k in _backupKeys) {
-      if (!pMap.containsKey(k)) continue;
-      final v = pMap[k];
-      if (v is String) {
-        await prefs.setString(k, v);
-        count++;
+    final nodeMap = decoded['node'] as Map<String, dynamic>?;
+    if (pMap == null && nodeMap == null) throw const FormatException('Empty backup');
+
+    var appCount = 0;
+    if (pMap != null) {
+      final prefs = await SharedPreferences.getInstance();
+      for (final k in _backupStringKeys) {
+        if (!pMap.containsKey(k)) continue;
+        final v = pMap[k];
+        if (v is String) {
+          await prefs.setString(k, v);
+          appCount++;
+        }
       }
-    }
-    // Reload live state for Wi-Fi nodes and locale.
-    final wifiRaw = prefs.getString('everymesh_wifi_nodes_v1');
-    if (wifiRaw != null) {
-      final list = jsonDecode(wifiRaw) as List<dynamic>;
-      for (final item in list.whereType<Map<String, dynamic>>()) {
-        final node = SavedWifiNode.fromJson(item);
-        if (node != null) await link.saveWifiNode(node);
+      if (pMap['sharePosition'] is bool) {
+        await prefs.setBool('sharePosition', pMap['sharePosition'] as bool);
+        appCount++;
       }
+      final wifiRaw = prefs.getString('everymesh_wifi_nodes_v1');
+      if (wifiRaw != null) {
+        final list = jsonDecode(wifiRaw) as List<dynamic>;
+        for (final item in list.whereType<Map<String, dynamic>>()) {
+          final node = SavedWifiNode.fromJson(item);
+          if (node != null) await link.saveWifiNode(node);
+        }
+      }
+      final loc = prefs.getString('locale');
+      if (loc != null && loc.isNotEmpty) {
+        await locale.setLocale(Locale(loc));
+      }
+      await store.reloadLocalPrefs();
     }
-    final loc = prefs.getString('locale');
-    if (loc != null && loc.isNotEmpty) {
-      await locale.setLocale(Locale(loc));
+
+    var nodeCount = 0;
+    if (applyToNode && nodeMap != null && link.state == LinkState.connected) {
+      nodeCount = await _applyNodeConfig(store, nodeMap);
     }
+
     if (context.mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(l.backupImported('$count'))));
+      final msg = nodeCount > 0
+          ? l.backupImportedWithNode('$appCount', '$nodeCount')
+          : l.backupImported('$appCount');
+      messenger.showSnackBar(SnackBar(content: Text(msg)));
     }
   } catch (e) {
     if (context.mounted) {
@@ -205,7 +443,7 @@ Widget _sectionHeader(BuildContext context, String title) => Padding(
       ),
     );
 
-/// Card-grouped Backup & Restore, App tools, and Information/About tiles.
+/// Card-grouped Backup & Restore (App + Node), App tools, and Information/About tiles.
 /// Works both offline (from ConnectPage / AppBar) and when connected (from SettingsPage).
 class AppInfoTiles extends StatelessWidget {
   const AppInfoTiles({super.key, this.includeUpdates = true});
@@ -214,6 +452,7 @@ class AppInfoTiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final connected = context.watch<BleLink>().state == LinkState.connected;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _sectionHeader(context, l.sectionBackup),
       Card(
@@ -222,6 +461,7 @@ class AppInfoTiles extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.download_outlined),
             title: Text(l.backupImportTitle),
+            subtitle: Text(connected ? l.backupSubWithNode : l.backupSubAppOnly),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _importSettingsBackup(context),
           ),
@@ -229,6 +469,7 @@ class AppInfoTiles extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.upload_outlined),
             title: Text(l.backupExportTitle),
+            subtitle: Text(connected ? l.backupSubWithNode : l.backupSubAppOnly),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _exportSettingsBackup(context),
           ),
