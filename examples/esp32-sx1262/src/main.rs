@@ -238,7 +238,7 @@ impl<L: CompanionLink> Platform for Esp<'_, '_, L> {
             // GET_WIFI reports this snapshot.
             let s = w.status();
             ctx.companion.wifi = companion::WifiInfo { state: s.state, ssid: alloc::string::String::from(s.ssid.as_str()), ip: s.ip, rssi: s.rssi };
-            let mut be = http_api::CompanionBackend::new(ctx.companion, ctx.node, ctx.model, ctx.stats, ctx.model.battery_mv, ctx.uptime_s, &mut b.flash, &mut b.ota);
+            let mut be = http_api::CompanionBackend::new(ctx.companion, ctx.node, ctx.model, ctx.stats, ctx.model.battery_mv, ctx.uptime_s, &mut b.flash, &mut b.ota, "heltec-v3-esp32s3-sx1262");
             w.poll_http(now, &mut be);
             let ota_reboot = be.ota_reboot;
             ctx.actions.append(&mut be.actions);

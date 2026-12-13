@@ -571,5 +571,6 @@
   "appSystemSettings": "Уведомления и настройки системы",
   "appSystemSettingsSub": "Разрешения и каналы уведомлений",
   "appLicenses": "Подтверждения и лицензии",
-  "appVersionTitle": "Версия"
+  "appVersionTitle": "Версия",
+  "updateBoardDetected": "Плата"
 }

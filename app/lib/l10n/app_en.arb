@@ -1439,5 +1439,6 @@
   "appSystemSettings": "Notifications & system settings",
   "appSystemSettingsSub": "Permissions and notification channels",
   "appLicenses": "Acknowledgements & Licenses",
-  "appVersionTitle": "Version"
+  "appVersionTitle": "Version",
+  "updateBoardDetected": "Board"
 }

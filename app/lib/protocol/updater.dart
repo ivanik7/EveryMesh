@@ -43,12 +43,23 @@ class ReleaseInfo {
     if (list.isEmpty) return null;
     return list.where((a) => a.name.contains('heltec-v3')).firstOrNull ?? list.first;
   }
+  /// Match the OTA image for [board] (from `/api/status`), falling back to [defaultEspOtaAsset].
+  ReleaseAsset? matchEspOtaAsset(String board) {
+    final b = board.trim().toLowerCase();
+    if (b.isNotEmpty) {
+      for (final a in espOtaAssets) {
+        if (a.name.toLowerCase().contains(b)) return a;
+      }
+    }
+    return defaultEspOtaAsset;
+  }
 }
 
 class NodeOtaStatus {
-  const NodeOtaStatus({required this.firmware, required this.otaSupported});
+  const NodeOtaStatus({required this.firmware, required this.otaSupported, this.board = ''});
   final String firmware;
   final bool otaSupported;
+  final String board;
 }
 
 class OtaUploadResult {
@@ -159,6 +170,7 @@ Future<NodeOtaStatus> checkNodeOtaStatus(String apiBase) async {
     return NodeOtaStatus(
       firmware: j['firmware'] as String? ?? '',
       otaSupported: j['ota'] == true,
+      board: j['board'] as String? ?? '',
     );
   } finally {
     client.close();

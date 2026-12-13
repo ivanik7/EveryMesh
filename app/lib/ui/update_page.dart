@@ -58,7 +58,7 @@ class _UpdatePageState extends State<UpdatePage> {
       if (!mounted) return;
       setState(() {
         _release = rel;
-        _selectedFw = rel.defaultEspOtaAsset;
+        _selectedFw = rel.matchEspOtaAsset(nodeOta?.board ?? '');
         _nodeOta = nodeOta;
       });
     } catch (e) {
@@ -240,6 +240,8 @@ class _UpdatePageState extends State<UpdatePage> {
               const SizedBox(height: 8),
               Text('${l.updateInstalled}: ${nodeFw.isEmpty ? '-' : nodeFw}'),
               Text('${l.updateLatest}: ${rel?.tagName ?? (_checking ? '...' : '-')}'),
+              if (_nodeOta != null && _nodeOta!.board.isNotEmpty)
+                Text('${l.updateBoardDetected}: ${_nodeOta!.board}'),
               Text('${l.wifi}: ${api ?? l.updateWifiRequired}'),
               if (_nodeOta != null && !_nodeOta!.otaSupported)
                 Padding(
