@@ -6,9 +6,6 @@ import 'package:provider/provider.dart';
 import '../ble/link.dart';
 import '../l10n/l10n.dart';
 import '../protocol/companion.dart' as p;
-import 'app_settings_page.dart';
-import 'settings_page.dart';
-import 'update_page.dart';
 import 'widgets.dart';
 
 class ConnectPage extends StatefulWidget {
@@ -167,23 +164,6 @@ class _ConnectPageState extends State<ConnectPage> {
     final link = context.watch<BleLink>();
     final l = context.l10n;
     final body = Column(children: [
-      if (!widget.embedded)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            IconButton(
-              tooltip: l.updates,
-              icon: const Icon(Icons.system_update_alt),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
-            ),
-            IconButton(
-              tooltip: l.settingsApp,
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage())),
-            ),
-            const LanguageMenuButton(),
-          ],
-        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
         child: Card(
@@ -241,7 +221,10 @@ class _ConnectPageState extends State<ConnectPage> {
     ]);
 
     if (widget.embedded) return body;
-    return Scaffold(body: SafeArea(child: body));
+    return Scaffold(
+      appBar: AppBar(title: Text(l.tabConnections)),
+      body: SafeArea(child: body),
+    );
   }
 
   Widget _buildBleTab(BuildContext context, BleLink link) {

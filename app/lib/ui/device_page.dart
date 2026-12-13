@@ -5,11 +5,7 @@ import 'package:provider/provider.dart';
 import '../ble/link.dart';
 import '../l10n/l10n.dart';
 import '../state/store.dart';
-import 'contacts_page.dart';
 import 'qr_page.dart';
-import 'settings_page.dart';
-import 'update_page.dart';
-import 'wifi_page.dart';
 import 'widgets.dart';
 
 class DevicePage extends StatelessWidget {
@@ -67,11 +63,7 @@ class DevicePage extends StatelessWidget {
       ),
       const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 4, children: [
-        FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage())), icon: const Icon(Icons.tune), label: Text(l.settings)),
         FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())), icon: const Icon(Icons.qr_code_2), label: Text(l.myQr)),
-        FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ContactsPage())), icon: const Icon(Icons.contacts_outlined), label: Text(l.contacts)),
-        FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WifiPage())), icon: const Icon(Icons.wifi), label: Text(l.wifi)),
-        FilledButton.tonalIcon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())), icon: const Icon(Icons.system_update_alt), label: Text(l.updates)),
         OutlinedButton.icon(onPressed: link.state == LinkState.connected ? () => _calibrateBattery(context, store) : null, icon: const Icon(Icons.battery_std), label: Text(l.batteryCalButton)),
         OutlinedButton.icon(onPressed: () => _rename(context, store), icon: const Icon(Icons.edit_outlined), label: Text(l.rename)),
         OutlinedButton.icon(onPressed: store.refresh, icon: const Icon(Icons.refresh), label: Text(l.refresh)),

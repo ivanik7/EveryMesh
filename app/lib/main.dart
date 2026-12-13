@@ -8,11 +8,9 @@ import 'protocol/battery.dart';
 import 'state/store.dart';
 import 'ui/app_settings_page.dart';
 import 'ui/chats_page.dart';
-import 'ui/connect_page.dart';
-import 'ui/device_page.dart';
 import 'ui/map_page.dart';
+import 'ui/networks_page.dart';
 import 'ui/nodes_page.dart';
-import 'ui/update_page.dart';
 import 'ui/widgets.dart';
 
 Future<void> main() async {
@@ -92,21 +90,20 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final link = context.watch<BleLink>();
     final store = context.watch<Store>();
     final connected = link.state == LinkState.connected;
-    final hasNode = connected || store.info != null;
-    final pages = [
-      const ChatsPage(),
-      const NodesPage(),
-      const MapPage(),
-      const SettingsHubPage(),
-      hasNode ? const DevicePage() : const ConnectPage(embedded: true),
+    final pages = const [
+      ChatsPage(),
+      NodesPage(),
+      MapPage(),
+      NetworksPage(),
+      SettingsHubPage(),
     ];
     final l = context.l10n;
     final titles = [
       l.tabChats,
       l.tabNodes,
       l.tabMap,
+      l.tabNetworks,
       l.settings,
-      hasNode ? (store.info?.name ?? l.tabConnections) : l.tabConnections,
     ];
     final linkIcon = connected
         ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected)
@@ -127,18 +124,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               padding: const EdgeInsets.only(right: 8),
               child: _BatteryBadge(mv: store.status!.batteryMv),
             ),
-          if (!connected) ...[
-            IconButton(
-              tooltip: l.updates,
-              icon: const Icon(Icons.system_update_alt),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UpdatePage())),
-            ),
-            IconButton(
-              tooltip: l.settingsApp,
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsPage())),
-            ),
-          ] else
+          if (connected)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Row(children: [
@@ -157,12 +143,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           NavigationDestination(icon: Badge(isLabelVisible: store.unreadTotal > 0, label: Text('${store.unreadTotal}'), child: const Icon(Icons.forum_outlined)), selectedIcon: const Icon(Icons.forum), label: l.tabChats),
           NavigationDestination(icon: Badge(isLabelVisible: store.nodes.isNotEmpty, label: Text('${store.nodes.length}'), child: const Icon(Icons.hub_outlined)), selectedIcon: const Icon(Icons.hub), label: l.tabNodes),
           NavigationDestination(icon: const Icon(Icons.map_outlined), selectedIcon: const Icon(Icons.map), label: l.tabMap),
+          NavigationDestination(icon: const Icon(Icons.radar_outlined), selectedIcon: const Icon(Icons.radar), label: l.tabNetworks),
           NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings), label: l.settings),
-          NavigationDestination(
-            icon: Icon(connected ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected) : Icons.portable_wifi_off, color: connected ? kStar : Colors.redAccent),
-            selectedIcon: Icon(connected ? (link.transport == LinkTransport.wifi ? Icons.wifi : Icons.bluetooth_connected) : Icons.portable_wifi_off, color: connected ? kStar : Colors.redAccent),
-            label: l.tabConnections,
-          ),
         ],
       ),
     );
