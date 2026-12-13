@@ -266,8 +266,10 @@ class _ConnectPageState extends State<ConnectPage> {
 
   Widget _buildBleTab(BuildContext context, BleLink link) {
     final l = context.l10n;
-    return Column(children: [
-      Wrap(alignment: WrapAlignment.center, children: [
+    final hasAny = link.found.isNotEmpty || link.savedBleNodes.isNotEmpty;
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      children: [
         FilledButton.icon(
           onPressed: link.state == LinkState.scanning ? null : () => _permissionsOk ? link.startScan() : _requestPermissions(),
           icon: link.state == LinkState.scanning
@@ -275,47 +277,70 @@ class _ConnectPageState extends State<ConnectPage> {
               : const Icon(Icons.bluetooth_searching),
           label: Text(link.state == LinkState.scanning ? l.connectScanning : l.connectScan),
         ),
-      ]),
-      if (_permissionsChecked && !_permissionsOk)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Text(l.connectBlePermDenied, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
-              OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
-              OutlinedButton.icon(onPressed: _requestPermissions, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
-            ]),
-          ]),
-        )
-      else if (link.error != null && link.state == LinkState.off && link.transport == LinkTransport.ble)
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Text(linkErrorText(l, link.error!, link.errorDetail), textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
-              OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
-              OutlinedButton.icon(onPressed: link.startScan, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
-            ]),
-          ]),
-        ),
-      const SizedBox(height: 8),
-      Expanded(
-        child: link.found.isEmpty
-            ? EmptyHint(Icons.radar, l.connectEmptyTitle, l.connectEmptyBody)
-            : ListView(children: [
-                for (final d in link.found)
-                  ListTile(
-                    leading: const ProtoBadge(p.Proto.everyMesh),
-                    title: Text(d.name.isEmpty ? d.id : 'EveryMesh ${d.name.replaceFirst('MS-', '')}'),
-                    subtitle: Text('${d.id} · ${l.dbm('${d.rssi}')}'),
-                    trailing: SignalBars(d.rssi),
-                    onTap: () => link.connect(d.device),
-                  ),
+        if (_permissionsChecked && !_permissionsOk)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(children: [
+              Text(l.connectBlePermDenied, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+                OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
+                OutlinedButton.icon(onPressed: _requestPermissions, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
               ]),
-      ),
-    ]);
+            ]),
+          )
+        else if (link.error != null && link.state == LinkState.off && link.transport == LinkTransport.ble)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(children: [
+              Text(linkErrorText(l, link.error!, link.errorDetail), textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 4, alignment: WrapAlignment.center, children: [
+                OutlinedButton.icon(onPressed: openAppSettings, icon: const Icon(Icons.settings_outlined, size: 18), label: Text(l.openSettings)),
+                OutlinedButton.icon(onPressed: link.startScan, icon: const Icon(Icons.refresh, size: 18), label: Text(l.tryAgain)),
+              ]),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        if (link.found.isNotEmpty) ...[
+          Text(l.connectBleFoundTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final d in link.found)
+            Card(
+              child: ListTile(
+                leading: const ProtoBadge(p.Proto.everyMesh),
+                title: Text(d.name.isEmpty ? d.id : (d.name.startsWith('MS-') ? 'EveryMesh ${d.name.replaceFirst('MS-', '')}' : d.name)),
+                subtitle: Text('${d.id} · ${l.dbm('${d.rssi}')}'),
+                trailing: SignalBars(d.rssi),
+                onTap: () => link.connect(d.device),
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+        if (link.savedBleNodes.isNotEmpty) ...[
+          Text(l.connectBleSavedTitle, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          for (final n in link.savedBleNodes)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.bluetooth, color: kStar),
+                title: Text(n.name.isNotEmpty ? (n.name.startsWith('MS-') ? 'EveryMesh ${n.name.replaceFirst('MS-', '')}' : n.name) : n.id),
+                subtitle: Text(n.id),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => link.removeSavedBleNode(n.id),
+                ),
+                onTap: () => link.connectById(n.id),
+              ),
+            ),
+        ],
+        if (!hasAny)
+          Padding(
+            padding: const EdgeInsets.only(top: 24),
+            child: EmptyHint(Icons.radar, l.connectEmptyTitle, l.connectEmptyBody),
+          ),
+      ],
+    );
   }
 
   Widget _buildWifiTab(BuildContext context, BleLink link) {

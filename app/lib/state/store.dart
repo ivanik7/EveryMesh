@@ -580,6 +580,7 @@ class Store extends ChangeNotifier {
     switch (r) {
       case p.InfoResponse(:final info):
         this.info = info;
+        unawaited(link.updateCurrentNodeName(info.name));
       case p.SettingsResponse(:final settings):
         this.settings = settings;
       case p.IdentitiesResponse(:final identities):

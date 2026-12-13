@@ -537,7 +537,7 @@
   "connectWifiHostLabel": "IP-адрес узла",
   "connectWifiHostHint": "например 192.168.1.62",
   "connectWifiBtn": "Подключиться по Wi-Fi",
-  "connectWifiSavedTitle": "Сохранённые Wi-Fi узлы",
+  "connectWifiSavedTitle": "Недавние сетевые устройства",
   "connectWifiEmptyBody": "Введите IP-адрес узла из настроек Wi-Fi. При первом подключении на OLED-экране ноды появится 6-значный код подтверждения.",
   "wifiPairTitle": "Введите код с экрана ноды",
   "wifiPairBody": "Посмотрите на OLED-экран узла EveryMesh и введите показанный там 6-значный код.",
@@ -583,5 +583,7 @@
   "connectWifiScanning": "Поиск узлов в сети...",
   "connectWifiFoundTitle": "Найдено в Wi-Fi сети",
   "connectWifiNoneFound": "Узлы EveryMesh в этой Wi-Fi сети не найдены",
-  "connectBlePermDenied": "Разрешите доступ к «Устройствам поблизости» (Bluetooth) в настройках приложения для поиска нод."
+  "connectBlePermDenied": "Разрешите доступ к «Устройствам поблизости» (Bluetooth) в настройках приложения для поиска нод.",
+  "connectBleFoundTitle": "Найденные Bluetooth-устройства",
+  "connectBleSavedTitle": "Недавние Bluetooth-устройства"
 }

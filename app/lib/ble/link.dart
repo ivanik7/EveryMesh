@@ -30,6 +30,20 @@ class FoundDevice {
   String get id => device.remoteId.str;
 }
 
+class SavedBleNode {
+  const SavedBleNode({required this.id, this.name = ''});
+  final String id;
+  final String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+
+  static SavedBleNode? fromJson(Map<String, dynamic> j) {
+    final id = j['id'] as String?;
+    if (id == null || id.isEmpty) return null;
+    return SavedBleNode(id: id, name: (j['name'] as String?) ?? '');
+  }
+}
+
 class DiscoveredWifiNode {
   const DiscoveredWifiNode({required this.host, this.name = '', this.board = '', this.firmware = ''});
   final String host;
@@ -57,9 +71,11 @@ class SavedWifiNode {
 class BleLink extends ChangeNotifier {
   BleLink() {
     _loadSavedWifiNodes();
+    _loadSavedBleNodes();
   }
 
   static const _savedWifiKey = 'everymesh_wifi_nodes_v1';
+  static const _savedBleKey = 'everymesh_ble_nodes_v1';
 
   LinkState state = LinkState.off;
   LinkTransport transport = LinkTransport.ble;
@@ -67,6 +83,7 @@ class BleLink extends ChangeNotifier {
   /// Raw plugin or HTTP error detail.
   String errorDetail = '';
   final List<FoundDevice> found = [];
+  final List<SavedBleNode> savedBleNodes = [];
   final List<SavedWifiNode> savedWifiNodes = [];
   final List<DiscoveredWifiNode> discoveredWifiNodes = [];
   bool wifiScanning = false;
@@ -146,6 +163,72 @@ class BleLink extends ChangeNotifier {
     savedWifiNodes.removeWhere((n) => n.host == host);
     await _persistSavedWifiNodes();
     notifyListeners();
+  }
+
+  Future<void> _loadSavedBleNodes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_savedBleKey);
+      if (raw != null && raw.isNotEmpty) {
+        final list = jsonDecode(raw) as List<dynamic>;
+        savedBleNodes
+          ..clear()
+          ..addAll(list.whereType<Map<String, dynamic>>().map(SavedBleNode.fromJson).whereType<SavedBleNode>());
+      } else {
+        // Migrate last connected BLE device from legacy prefs key if present.
+        final legacy = prefs.getString('device');
+        if (legacy != null && legacy.isNotEmpty && !legacy.startsWith('wifi:')) {
+          savedBleNodes.add(SavedBleNode(id: legacy));
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistSavedBleNodes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_savedBleKey, jsonEncode(savedBleNodes.map((n) => n.toJson()).toList()));
+    } catch (_) {}
+  }
+
+  Future<void> saveBleNode(SavedBleNode node) async {
+    final existingIdx = savedBleNodes.indexWhere((n) => n.id == node.id);
+    final keepName = node.name.isNotEmpty
+        ? node.name
+        : (existingIdx >= 0 ? savedBleNodes[existingIdx].name : '');
+    savedBleNodes.removeWhere((n) => n.id == node.id);
+    savedBleNodes.insert(0, SavedBleNode(id: node.id, name: keepName));
+    await _persistSavedBleNodes();
+    notifyListeners();
+  }
+
+  Future<void> removeSavedBleNode(String id) async {
+    savedBleNodes.removeWhere((n) => n.id == id);
+    await _persistSavedBleNodes();
+    notifyListeners();
+  }
+
+  /// Update the display name of the currently connected BLE or Wi-Fi node
+  /// once NodeInfo arrives from the firmware.
+  Future<void> updateCurrentNodeName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    if (transport == LinkTransport.wifi) {
+      final host = _wifiHost;
+      if (host == null) return;
+      _wifiName = trimmed;
+      final existing = savedWifiFor(host);
+      if (existing != null && existing.name != trimmed) {
+        await saveWifiNode(SavedWifiNode(host: host, token: existing.token, name: trimmed));
+      } else {
+        notifyListeners();
+      }
+    } else {
+      final dev = _device;
+      if (dev == null) return;
+      await saveBleNode(SavedBleNode(id: dev.remoteId.str, name: trimmed));
+    }
   }
 
   // ------------------------------------------------------------------ BLE
@@ -294,6 +377,16 @@ class BleLink extends ChangeNotifier {
       await tx.setNotifyValue(true);
       state = LinkState.connected;
       _backoffS = 1;
+      String advName = device.platformName;
+      if (advName.isEmpty) {
+        for (final f in found) {
+          if (f.id == device.remoteId.str && f.name.isNotEmpty) {
+            advName = f.name;
+            break;
+          }
+        }
+      }
+      unawaited(saveBleNode(SavedBleNode(id: device.remoteId.str, name: advName)));
       notifyListeners();
     } catch (e) {
       debugPrint('connect failed: $e');
