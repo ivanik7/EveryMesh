@@ -58,6 +58,7 @@ cd app && flutter test && cd android && ./gradlew assembleRelease
 
 ## Документация
 
+- `docs/APP_MAP.md` — карта Android-приложения (все вкладки, экраны, функции, офлайн/онлайн матрица и структура кода).
 - `docs/COMPANION_EXTENSIONS.md` — протокол приложения ↔ нода ↔ Wi-Fi API в этом форке.
 - `docs/research/` — заметки о протоколах Meshtastic и MeshCore.
 - Остальные документы в `docs/` описывают исходную архитектуру MeshStar.
