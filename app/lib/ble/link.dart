@@ -1,18 +1,26 @@
-/// BLE transport to a EveryMesh node: scan, connect, subscribe, write, and
-/// reassemble companion frames. Reconnects with backoff while enabled.
+/// Transport to an EveryMesh node over BLE or Wi-Fi HTTP companion bridge:
+/// scan/connect, first-time 6-digit OLED PIN pairing for Wi-Fi, send/poll
+/// companion frames, and reconnect with backoff while enabled.
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../protocol/companion.dart' as p;
 
 enum LinkState { off, scanning, connecting, connected, reconnecting }
 
+enum LinkTransport { ble, wifi }
+
 /// Why scanning/connecting failed; the UI turns it into localized text.
 enum LinkError { unsupported, locationOff, bluetoothOff, scanFailed, connectFailed }
+
+enum WifiConnectResult { connected, pairingRequired, failed }
 
 class FoundDevice {
   FoundDevice(this.device, this.name, this.rssi);
@@ -22,15 +30,48 @@ class FoundDevice {
   String get id => device.remoteId.str;
 }
 
+class SavedWifiNode {
+  const SavedWifiNode({required this.host, required this.token, this.name = ''});
+  final String host;
+  final String token;
+  final String name;
+
+  Map<String, dynamic> toJson() => {'host': host, 'token': token, 'name': name};
+
+  static SavedWifiNode? fromJson(Map<String, dynamic> j) {
+    final host = j['host'] as String?;
+    final token = j['token'] as String?;
+    if (host == null || host.isEmpty || token == null || token.isEmpty) return null;
+    return SavedWifiNode(host: host, token: token, name: (j['name'] as String?) ?? '');
+  }
+}
+
 class BleLink extends ChangeNotifier {
+  BleLink() {
+    _loadSavedWifiNodes();
+  }
+
+  static const _savedWifiKey = 'everymesh_wifi_nodes_v1';
+
   LinkState state = LinkState.off;
+  LinkTransport transport = LinkTransport.ble;
   LinkError? error;
-  /// Raw plugin text for [LinkError.scanFailed].
+  /// Raw plugin or HTTP error detail.
   String errorDetail = '';
   final List<FoundDevice> found = [];
+  final List<SavedWifiNode> savedWifiNodes = [];
+
   BluetoothDevice? _device;
   BluetoothCharacteristic? _rx;
   StreamSubscription? _scanSub, _notifySub, _connSub;
+
+  String? _wifiHost;
+  String? _wifiToken;
+  String _wifiName = '';
+  Timer? _wifiPollTimer;
+  Future<void> _wifiQueue = Future<void>.value();
+  int _wifiFailCount = 0;
+
   final p.Framer _framer = p.Framer();
   final StreamController<p.Response> _responses = StreamController.broadcast();
   bool _wantConnected = false;
@@ -38,12 +79,70 @@ class BleLink extends ChangeNotifier {
   int mtu = 23;
 
   Stream<p.Response> get responses => _responses.stream;
-  String? get deviceId => _device?.remoteId.str;
-  String get deviceName => _device?.platformName ?? '';
+  String? get deviceId => transport == LinkTransport.wifi
+      ? (_wifiHost != null ? 'wifi:$_wifiHost' : null)
+      : _device?.remoteId.str;
+  String get deviceName => transport == LinkTransport.wifi
+      ? (_wifiName.isNotEmpty ? _wifiName : (_wifiHost ?? ''))
+      : (_device?.platformName ?? '');
+  String? get wifiHost => _wifiHost;
+
+  static String normalizeHost(String raw) {
+    var s = raw.trim();
+    if (s.startsWith('http://')) s = s.substring(7);
+    if (s.startsWith('https://')) s = s.substring(8);
+    final slash = s.indexOf('/');
+    if (slash >= 0) s = s.substring(0, slash);
+    return s.trim();
+  }
+
+  Future<void> _loadSavedWifiNodes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_savedWifiKey);
+      if (raw == null || raw.isEmpty) return;
+      final list = jsonDecode(raw) as List<dynamic>;
+      savedWifiNodes
+        ..clear()
+        ..addAll(list.whereType<Map<String, dynamic>>().map(SavedWifiNode.fromJson).whereType<SavedWifiNode>());
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _persistSavedWifiNodes() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_savedWifiKey, jsonEncode(savedWifiNodes.map((n) => n.toJson()).toList()));
+    } catch (_) {}
+  }
+
+  SavedWifiNode? savedWifiFor(String host) {
+    final norm = normalizeHost(host);
+    for (final n in savedWifiNodes) {
+      if (n.host == norm) return n;
+    }
+    return null;
+  }
+
+  Future<void> saveWifiNode(SavedWifiNode node) async {
+    savedWifiNodes.removeWhere((n) => n.host == node.host);
+    savedWifiNodes.insert(0, node);
+    await _persistSavedWifiNodes();
+    notifyListeners();
+  }
+
+  Future<void> removeSavedWifiNode(String host) async {
+    savedWifiNodes.removeWhere((n) => n.host == host);
+    await _persistSavedWifiNodes();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ BLE
 
   Future<void> startScan() async {
     found.clear();
     error = null;
+    errorDetail = '';
     state = LinkState.scanning;
     notifyListeners();
     try {
@@ -99,6 +198,8 @@ class BleLink extends ChangeNotifier {
   }
 
   Future<void> connect(BluetoothDevice device) async {
+    _stopWifiLoop();
+    transport = LinkTransport.ble;
     _wantConnected = true;
     _device = device;
     _backoffS = 1;
@@ -106,13 +207,20 @@ class BleLink extends ChangeNotifier {
     await _connectOnce();
   }
 
-  Future<void> connectById(String id) => connect(BluetoothDevice.fromId(id));
+  Future<void> connectById(String id) async {
+    if (id.startsWith('wifi:')) {
+      await connectWifi(id.substring(5));
+      return;
+    }
+    await connect(BluetoothDevice.fromId(id));
+  }
 
   Future<void> _connectOnce() async {
     final device = _device;
     if (device == null) return;
     state = state == LinkState.off ? LinkState.connecting : LinkState.reconnecting;
     error = null;
+    errorDetail = '';
     notifyListeners();
     try {
       await device.connect(timeout: const Duration(seconds: 15), autoConnect: false);
@@ -137,10 +245,6 @@ class BleLink extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint('connect failed: $e');
-      // A failed attempt just retries with backoff (the node may be out of
-      // range or still booting), never surface a raw plugin exception like
-      // "FlutterBluePlus..." on screen. Only show a gentle note once we have
-      // given up scanning would be needed.
       error = _wantConnected ? null : LinkError.connectFailed;
       try {
         await device.disconnect();
@@ -148,6 +252,207 @@ class BleLink extends ChangeNotifier {
       _onDisconnected();
     }
   }
+
+  // ------------------------------------------------------------------ Wi-Fi
+
+  Future<({int status, Uint8List body})> _httpRequest(
+    String host,
+    String method,
+    String path, {
+    Uint8List? body,
+    String? contentType,
+    String? token,
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    final client = HttpClient()..connectionTimeout = timeout;
+    try {
+      final uri = Uri.parse('http://$host$path');
+      final req = await client.openUrl(method, uri).timeout(timeout);
+      req.persistentConnection = false;
+      req.headers.set(HttpHeaders.connectionHeader, 'close');
+      if (contentType != null) req.headers.set(HttpHeaders.contentTypeHeader, contentType);
+      if (token != null && token.isNotEmpty) req.headers.set('X-EveryMesh-Token', token);
+      if (body != null) {
+        req.contentLength = body.length;
+        req.add(body);
+      }
+      final resp = await req.close().timeout(timeout);
+      final chunks = <int>[];
+      await for (final c in resp.timeout(timeout)) {
+        chunks.addAll(c);
+      }
+      return (status: resp.statusCode, body: Uint8List.fromList(chunks));
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Serialize all HTTP requests to the ESP32's 2-socket server.
+  Future<T> _enqueueWifi<T>(Future<T> Function() fn) {
+    final completer = Completer<T>();
+    _wifiQueue = _wifiQueue.then((_) async {
+      try {
+        completer.complete(await fn());
+      } catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  /// Request the node to show a 6-digit pairing PIN on its OLED screen.
+  Future<String?> startWifiPair(String rawHost) async {
+    final host = normalizeHost(rawHost);
+    if (host.isEmpty) return 'Empty IP';
+    try {
+      final res = await _enqueueWifi(() => _httpRequest(host, 'POST', '/api/pair/start', body: Uint8List(0), contentType: 'application/json'));
+      if (res.status == 200) return null;
+      final txt = utf8.decode(res.body, allowMalformed: true);
+      try {
+        final j = jsonDecode(txt) as Map<String, dynamic>;
+        return (j['error'] as String?) ?? 'HTTP ${res.status}';
+      } catch (_) {
+        return 'HTTP ${res.status}';
+      }
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Confirm the 6-digit PIN from the OLED screen, save token, and connect.
+  Future<String?> confirmWifiPair(String rawHost, String code) async {
+    final host = normalizeHost(rawHost);
+    try {
+      final payload = Uint8List.fromList(utf8.encode(jsonEncode({'code': code.trim()})));
+      final res = await _enqueueWifi(() => _httpRequest(host, 'POST', '/api/pair/confirm', body: payload, contentType: 'application/json'));
+      final txt = utf8.decode(res.body, allowMalformed: true);
+      final j = jsonDecode(txt) as Map<String, dynamic>;
+      if (res.status == 200 && j['ok'] == true && j['token'] is String) {
+        final token = j['token'] as String;
+        final name = (j['name'] as String?) ?? '';
+        await saveWifiNode(SavedWifiNode(host: host, token: token, name: name));
+        final conn = await connectWifi(host, token: token, name: name);
+        return conn == WifiConnectResult.connected ? null : (errorDetail.isNotEmpty ? errorDetail : 'Connection failed');
+      }
+      return (j['error'] as String?) ?? 'Invalid code';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Connect to an EveryMesh node over Wi-Fi. Returns [WifiConnectResult.pairingRequired]
+  /// if this node has not been paired with a 6-digit OLED code yet.
+  Future<WifiConnectResult> connectWifi(String rawHost, {String? token, String? name}) async {
+    final host = normalizeHost(rawHost);
+    if (host.isEmpty) return WifiConnectResult.failed;
+
+    await stopScan();
+    try {
+      await _device?.disconnect();
+    } catch (_) {}
+    _stopWifiLoop();
+
+    if (savedWifiNodes.isEmpty) {
+      await _loadSavedWifiNodes();
+    }
+    final saved = savedWifiFor(host);
+    final effectiveToken = token ?? saved?.token ?? '';
+    final effectiveName = name ?? saved?.name ?? '';
+
+    transport = LinkTransport.wifi;
+    _wifiHost = host;
+    _wifiToken = effectiveToken;
+    _wifiName = effectiveName;
+    _wantConnected = true;
+    error = null;
+    errorDetail = '';
+    state = LinkState.connecting;
+    notifyListeners();
+
+    if (effectiveToken.isEmpty) {
+      _wantConnected = false;
+      state = LinkState.off;
+      notifyListeners();
+      return WifiConnectResult.pairingRequired;
+    }
+
+    try {
+      final res = await _enqueueWifi(() => _httpRequest(host, 'GET', '/api/companion/poll', token: effectiveToken));
+      if (res.status == 401) {
+        await removeSavedWifiNode(host);
+        _wifiToken = '';
+        _wantConnected = false;
+        state = LinkState.off;
+        notifyListeners();
+        return WifiConnectResult.pairingRequired;
+      }
+      if (res.status != 200) {
+        throw Exception('HTTP ${res.status}');
+      }
+      _wifiFailCount = 0;
+      state = LinkState.connected;
+      notifyListeners();
+      if (res.body.isNotEmpty) _onBytes(res.body);
+      _startWifiLoop();
+      return WifiConnectResult.connected;
+    } catch (e) {
+      debugPrint('wifi connect failed: $e');
+      _wantConnected = false;
+      error = LinkError.connectFailed;
+      errorDetail = e.toString();
+      state = LinkState.off;
+      notifyListeners();
+      return WifiConnectResult.failed;
+    }
+  }
+
+  void _startWifiLoop() {
+    _wifiPollTimer?.cancel();
+    _wifiPollTimer = Timer.periodic(const Duration(milliseconds: 900), (_) {
+      if (transport == LinkTransport.wifi && _wantConnected && state == LinkState.connected) {
+        _pollWifiOnce();
+      }
+    });
+  }
+
+  void _stopWifiLoop() {
+    _wifiPollTimer?.cancel();
+    _wifiPollTimer = null;
+  }
+
+  Future<void> _pollWifiOnce() async {
+    final host = _wifiHost;
+    final token = _wifiToken;
+    if (host == null || token == null || token.isEmpty) return;
+    try {
+      final res = await _enqueueWifi(() => _httpRequest(host, 'GET', '/api/companion/poll', token: token));
+      if (res.status == 401) {
+        await disconnect();
+        return;
+      }
+      if (res.status == 200) {
+        _wifiFailCount = 0;
+        if (state == LinkState.reconnecting) {
+          state = LinkState.connected;
+          notifyListeners();
+        }
+        if (res.body.isNotEmpty) {
+          _onBytes(res.body);
+          // Drain immediately if more queued frames remain.
+          unawaited(_pollWifiOnce());
+        }
+      }
+    } catch (e) {
+      _wifiFailCount++;
+      if (_wifiFailCount >= 4 && state == LinkState.connected) {
+        debugPrint('wifi poll lost connection: $e');
+        state = LinkState.reconnecting;
+        notifyListeners();
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ Common
 
   void _onBytes(List<int> bytes) {
     for (final f in _framer.push(bytes)) {
@@ -160,12 +465,12 @@ class BleLink extends ChangeNotifier {
   }
 
   void _onDisconnected() {
-    if (state == LinkState.off) return;
+    if (transport != LinkTransport.ble || state == LinkState.off) return;
     state = _wantConnected ? LinkState.reconnecting : LinkState.off;
     notifyListeners();
     if (_wantConnected) {
       Future.delayed(Duration(seconds: _backoffS), () {
-        if (_wantConnected && state != LinkState.connected) _connectOnce();
+        if (_wantConnected && transport == LinkTransport.ble && state != LinkState.connected) _connectOnce();
       });
       _backoffS = (_backoffS * 2).clamp(1, 6);
     }
@@ -173,6 +478,7 @@ class BleLink extends ChangeNotifier {
 
   Future<void> disconnect() async {
     _wantConnected = false;
+    _stopWifiLoop();
     state = LinkState.off;
     notifyListeners();
     try {
@@ -180,11 +486,42 @@ class BleLink extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Send one request (chunked to the MTU).
+  /// Send one companion request (BLE chunked write or Wi-Fi HTTP POST).
   Future<void> send(p.Request req) async {
-    final rx = _rx;
-    if (rx == null || state != LinkState.connected) throw Exception('not connected');
+    if (state != LinkState.connected) throw Exception('not connected');
     final bytes = req.encode();
+    if (transport == LinkTransport.wifi) {
+      final host = _wifiHost;
+      final token = _wifiToken;
+      if (host == null || token == null || token.isEmpty) throw Exception('not connected');
+      final res = await _enqueueWifi(() => _httpRequest(
+            host,
+            'POST',
+            '/api/companion',
+            body: bytes,
+            contentType: 'application/octet-stream',
+            token: token,
+          ));
+      if (res.status == 401) {
+        await disconnect();
+        throw Exception('pairing required');
+      }
+      if (res.status != 200) {
+        throw Exception('HTTP ${res.status}');
+      }
+      _wifiFailCount = 0;
+      if (res.body.isNotEmpty) _onBytes(res.body);
+      // Schedule a quick poll to pick up deferred CompanionAction responses.
+      Future.delayed(const Duration(milliseconds: 140), () {
+        if (transport == LinkTransport.wifi && state == LinkState.connected) {
+          _pollWifiOnce();
+        }
+      });
+      return;
+    }
+
+    final rx = _rx;
+    if (rx == null) throw Exception('not connected');
     final chunk = (mtu - 3).clamp(20, 244);
     for (var i = 0; i < bytes.length; i += chunk) {
       final end = (i + chunk) > bytes.length ? bytes.length : i + chunk;
@@ -194,6 +531,7 @@ class BleLink extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopWifiLoop();
     _scanSub?.cancel();
     _notifySub?.cancel();
     _connSub?.cancel();

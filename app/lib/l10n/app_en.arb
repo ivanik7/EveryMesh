@@ -1377,5 +1377,17 @@
   },
   "batteryDisplayLabel": "Node OLED battery indicator",
   "batteryDisplayPercent": "Percent",
-  "batteryDisplayIcon": "Icon"
+  "batteryDisplayIcon": "Icon",
+  "connectTabBle": "Bluetooth",
+  "connectTabWifi": "Wi-Fi",
+  "connectWifiHostLabel": "Node IP address",
+  "connectWifiHostHint": "e.g. 192.168.1.62",
+  "connectWifiBtn": "Connect via Wi-Fi",
+  "connectWifiSavedTitle": "Saved Wi-Fi nodes",
+  "connectWifiEmptyBody": "Enter the IP address shown on the node's Wi-Fi settings page. On the first connection, the node will show a 6-digit PIN code on its OLED screen.",
+  "wifiPairTitle": "Enter PIN from node screen",
+  "wifiPairBody": "Look at the node's OLED display and enter the 6-digit Wi-Fi PIN code shown there.",
+  "wifiPairCodeLabel": "6-digit code",
+  "wifiPairConfirm": "Pair & Connect",
+  "wifiPairInvalid": "Invalid or expired code"
 }

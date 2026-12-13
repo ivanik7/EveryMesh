@@ -84,6 +84,14 @@ pub struct Companion {
     identities: Option<Identities>,
     framer: Framer,
     out: Vec<u8>,
+    /// Outgoing companion frames mirrored for an active Wi-Fi companion client.
+    wifi_out: Vec<u8>,
+    /// Epoch ms until which a Wi-Fi companion client is considered active.
+    wifi_active_until_ms: u64,
+    /// Active Wi-Fi first-time pairing code (pin, expires_at_ms), mirrored to OLED.
+    pub pair_pin: Option<(u32, u64)>,
+    pair_attempts: u8,
+    wifi_nonce: u32,
     pub firmware: &'static str,
     pub mode: Mode,
     /// Messages already pushed to the app (by seq), so history and live
@@ -98,7 +106,7 @@ pub struct Companion {
 
 impl Companion {
     pub fn new(firmware: &'static str) -> Self {
-        Self { wifi: WifiInfo::default(), pending_wifi: None, pending_wifi_scan: false, identities: None, framer: Framer::new(600), out: Vec::new(), firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [everymesh_core::radio::LoRaProfile::EVERYMESH_EU868; 2] }
+        Self { wifi: WifiInfo::default(), pending_wifi: None, pending_wifi_scan: false, identities: None, framer: Framer::new(600), out: Vec::new(), wifi_out: Vec::new(), wifi_active_until_ms: 0, pair_pin: None, pair_attempts: 0, wifi_nonce: 0, firmware, mode: Mode::Scan, last_pushed_seq: 0, next_foreign_handle: 0x8000_0000, radio: crate::compat::default_radio(), profiles: [everymesh_core::radio::LoRaProfile::EVERYMESH_EU868; 2] }
     }
 
     /// Refresh the identities GET_IDENTITIES reports (call at boot and
@@ -143,7 +151,153 @@ impl Companion {
     }
 
     fn push(&mut self, r: Response) {
-        self.out.extend_from_slice(&r.encode());
+        let encoded = r.encode();
+        self.out.extend_from_slice(&encoded);
+        if self.wifi_active_until_ms > 0 && self.wifi_out.len() + encoded.len() <= 4096 {
+            self.wifi_out.extend_from_slice(&encoded);
+        }
+    }
+
+    /// Mark a Wi-Fi companion client as active for the next 15 seconds.
+    #[allow(dead_code)]
+    pub fn wifi_touch(&mut self, now_ms: u64) {
+        self.wifi_active_until_ms = now_ms.saturating_add(15_000);
+    }
+
+    /// Expire inactive Wi-Fi companion queues and stale OLED pairing codes.
+    pub fn wifi_expire(&mut self, now_ms: u64) {
+        if self.wifi_active_until_ms > 0 && now_ms > self.wifi_active_until_ms {
+            self.wifi_active_until_ms = 0;
+            self.wifi_out.clear();
+        }
+        if let Some((_, until)) = self.pair_pin {
+            if now_ms >= until {
+                self.pair_pin = None;
+                self.pair_attempts = 0;
+            }
+        }
+    }
+
+    /// Persistent 32-hex-char Wi-Fi auth token derived from the node's private key.
+    #[allow(dead_code)]
+    pub fn wifi_token_hex(&self, node: &Node) -> String {
+        use core::fmt::Write as _;
+        let sig = node.identity().sign(b"everymesh-wifi-auth-v1");
+        let mut s = String::with_capacity(32);
+        for b in &sig[..16] {
+            let _ = write!(s, "{:02x}", b);
+        }
+        s
+    }
+
+    /// Start first-time Wi-Fi pairing: generate a 6-digit PIN shown on the OLED for 60s.
+    #[allow(dead_code)]
+    pub fn wifi_pair_start(&mut self, node: &Node, now_ms: u64) -> u32 {
+        self.wifi_nonce = self.wifi_nonce.wrapping_add(1);
+        let mut seed = [0u8; 16];
+        seed[..8].copy_from_slice(&now_ms.to_le_bytes());
+        seed[8..12].copy_from_slice(&self.wifi_nonce.to_le_bytes());
+        seed[12..16].copy_from_slice(&self.last_pushed_seq.to_le_bytes());
+        let sig = node.identity().sign(&seed);
+        let pin = u32::from_le_bytes([sig[0], sig[1], sig[2], sig[3]]) % 1_000_000;
+        self.pair_pin = Some((pin, now_ms.saturating_add(60_000)));
+        self.pair_attempts = 0;
+        pin
+    }
+
+    /// Verify a 6-digit PIN entered in the app. On success clears OLED PIN and returns token.
+    #[allow(dead_code)]
+    pub fn wifi_pair_confirm(&mut self, node: &Node, code: &str, now_ms: u64) -> Result<String, &'static str> {
+        let Some((pin, until)) = self.pair_pin else {
+            return Err("no active pairing");
+        };
+        if now_ms >= until {
+            self.pair_pin = None;
+            return Err("pairing expired");
+        }
+        let cleaned: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
+        let parsed: Option<u32> = if cleaned.len() == 6 { cleaned.parse().ok() } else { None };
+        if parsed == Some(pin) {
+            self.pair_pin = None;
+            self.pair_attempts = 0;
+            self.wifi_touch(now_ms);
+            Ok(self.wifi_token_hex(node))
+        } else {
+            self.pair_attempts = self.pair_attempts.saturating_add(1);
+            if self.pair_attempts >= 5 {
+                self.pair_pin = None;
+                return Err("too many attempts");
+            }
+            Err("invalid code")
+        }
+    }
+
+    /// Drain complete companion frames up to `max_bytes` from the Wi-Fi queue.
+    #[allow(dead_code)]
+    pub fn take_wifi_outgoing(&mut self, max_bytes: usize) -> Vec<u8> {
+        let mut cut = 0usize;
+        while cut + 3 <= self.wifi_out.len() && self.wifi_out[cut] == 0xAA {
+            let flen = 3 + u16::from_le_bytes([self.wifi_out[cut + 1], self.wifi_out[cut + 2]]) as usize;
+            if cut + flen > self.wifi_out.len() {
+                break;
+            }
+            if cut > 0 && cut + flen > max_bytes {
+                break;
+            }
+            cut += flen;
+            if cut >= max_bytes {
+                break;
+            }
+        }
+        if cut == 0 {
+            if !self.wifi_out.is_empty() && self.wifi_out[0] != 0xAA {
+                self.wifi_out.clear();
+            }
+            return Vec::new();
+        }
+        self.wifi_out.drain(..cut).collect()
+    }
+
+    /// Run one raw framed companion request for the Wi-Fi HTTP bridge, returning
+    /// encoded response frames (overflow queued in `wifi_out` for the next poll).
+    #[allow(dead_code)]
+    pub fn dispatch_wifi_raw(&mut self, bytes: &[u8], now_ms: u64, node: &mut Node, model: &UiModel, radio: &RadioStats, battery_mv: Option<u32>, uptime_s: u64, max_bytes: usize) -> Result<(Vec<u8>, CompanionAction, Option<ForeignSend>), &'static str> {
+        let payload = if bytes.len() >= 3 && bytes[0] == 0xAA {
+            let len = u16::from_le_bytes([bytes[1], bytes[2]]) as usize;
+            if bytes.len() < 3 + len {
+                return Err("truncated frame");
+            }
+            &bytes[3..3 + len]
+        } else {
+            bytes
+        };
+        let req = Request::decode(payload).map_err(|_| "bad companion request")?;
+        let saved_out = core::mem::take(&mut self.out);
+        let saved_wifi_until = self.wifi_active_until_ms;
+        self.wifi_active_until_ms = 0; // avoid double-enqueueing direct reply
+        let (action, send) = self.handle(req, node, model, radio, battery_mv, uptime_s);
+        let resp_bytes = core::mem::replace(&mut self.out, saved_out);
+        self.wifi_active_until_ms = saved_wifi_until;
+        self.wifi_touch(now_ms);
+        // Split on a complete frame boundary if larger than max_bytes.
+        let mut cut = 0usize;
+        while cut + 3 <= resp_bytes.len() && resp_bytes[cut] == 0xAA {
+            let flen = 3 + u16::from_le_bytes([resp_bytes[cut + 1], resp_bytes[cut + 2]]) as usize;
+            if cut + flen > resp_bytes.len() {
+                break;
+            }
+            if cut > 0 && cut + flen > max_bytes {
+                break;
+            }
+            cut += flen;
+        }
+        if cut < resp_bytes.len() {
+            let rem = &resp_bytes[cut..];
+            if self.wifi_out.len() + rem.len() <= 4096 {
+                self.wifi_out.extend_from_slice(rem);
+            }
+        }
+        Ok((resp_bytes[..cut].to_vec(), action, send))
     }
 
     /// Feed received bytes; handles every complete request. Returns actions

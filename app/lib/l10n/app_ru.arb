@@ -530,5 +530,17 @@
   "batteryCalSaved": "Калибровка АКБ сохранена ({factor}×)",
   "batteryDisplayLabel": "Индикатор АКБ на экране узла",
   "batteryDisplayPercent": "Проценты",
-  "batteryDisplayIcon": "Значок"
+  "batteryDisplayIcon": "Значок",
+  "connectTabBle": "Bluetooth",
+  "connectTabWifi": "Wi-Fi",
+  "connectWifiHostLabel": "IP-адрес узла",
+  "connectWifiHostHint": "например 192.168.1.62",
+  "connectWifiBtn": "Подключиться по Wi-Fi",
+  "connectWifiSavedTitle": "Сохранённые Wi-Fi узлы",
+  "connectWifiEmptyBody": "Введите IP-адрес узла из настроек Wi-Fi. При первом подключении на OLED-экране ноды появится 6-значный код подтверждения.",
+  "wifiPairTitle": "Введите код с экрана ноды",
+  "wifiPairBody": "Посмотрите на OLED-экран узла EveryMesh и введите показанный там 6-значный код.",
+  "wifiPairCodeLabel": "6-значный код",
+  "wifiPairConfirm": "Подтвердить",
+  "wifiPairInvalid": "Неверный или истёкший код"
 }

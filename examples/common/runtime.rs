@@ -1348,6 +1348,18 @@ where
                 self.companion.pending_wifi_scan = false;
                 self.companion.wifi_scan_error("wifi not available");
             }
+            self.companion.wifi_expire(now);
+            let had_pin = self.model.pair_pin.is_some();
+            self.model.pair_pin = self.companion.pair_pin;
+            if self.model.pair_pin.is_some() {
+                if !self.model.screen_on {
+                    let _ = self.oled.power(true);
+                }
+                self.model.screen_on = true;
+                self.model.last_activity = now;
+            } else if had_pin {
+                self.model.last_activity = now;
+            }
         }
         // Companion link: requests in, frames out (one chunk per pass).
         {
