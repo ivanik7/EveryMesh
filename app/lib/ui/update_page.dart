@@ -26,14 +26,34 @@ class _UpdatePageState extends State<UpdatePage> {
   bool _updatingFw = false;
   double? _progress;
   String? _stageText;
+  String? _actionError;
+
+  /// Resolve the node's HTTP API base URL from live BLE Wi-Fi status,
+  /// active Wi-Fi companion host, saved Wi-Fi nodes, or LAN scan results.
+  String? _resolveApiBase(Store store) {
+    final fromNode = store.wifi?.apiBase;
+    if (fromNode != null && fromNode.isNotEmpty) return fromNode;
+    final link = store.link;
+    if (link.wifiHost != null && link.wifiHost!.isNotEmpty) {
+      return 'http://${link.wifiHost}/';
+    }
+    if (link.savedWifiNodes.isNotEmpty) {
+      return 'http://${link.savedWifiNodes.first.host}/';
+    }
+    if (link.discoveredWifiNodes.isNotEmpty) {
+      return 'http://${link.discoveredWifiNodes.first.host}/';
+    }
+    return null;
+  }
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.read<Store>();
       if (store.link.state == LinkState.connected) store.requestWifi();
-      _check();
+      await store.link.ready;
+      if (mounted) _check();
     });
   }
 
@@ -41,12 +61,19 @@ class _UpdatePageState extends State<UpdatePage> {
     setState(() {
       _checking = true;
       _checkError = null;
+      _actionError = null;
     });
     try {
       final rel = await upd.fetchLatestRelease();
       upd.NodeOtaStatus? nodeOta;
       if (mounted) {
-        final api = context.read<Store>().wifi?.apiBase;
+        final store = context.read<Store>();
+        var api = _resolveApiBase(store);
+        if (api == null && store.link.state == LinkState.connected) {
+          // Give GET_WIFI a brief moment to arrive over BLE.
+          await Future<void>.delayed(const Duration(milliseconds: 600));
+          if (mounted) api = _resolveApiBase(store);
+        }
         if (api != null) {
           try {
             nodeOta = await upd.checkNodeOtaStatus(api);
@@ -75,6 +102,7 @@ class _UpdatePageState extends State<UpdatePage> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _updatingApp = true;
+      _actionError = null;
       _progress = 0;
       _stageText = l.updateDownloading;
     });
@@ -87,6 +115,7 @@ class _UpdatePageState extends State<UpdatePage> {
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _actionError = '$e');
         messenger.showSnackBar(SnackBar(content: Text(l.failedWithError('$e'))));
       }
     } finally {
@@ -102,7 +131,8 @@ class _UpdatePageState extends State<UpdatePage> {
 
   Future<void> _updateFirmware() async {
     final asset = _selectedFw;
-    final api = context.read<Store>().wifi?.apiBase;
+    final store = context.read<Store>();
+    final api = _resolveApiBase(store);
     if (asset == null || api == null) return;
     final l = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
@@ -121,9 +151,11 @@ class _UpdatePageState extends State<UpdatePage> {
 
     setState(() {
       _updatingFw = true;
+      _actionError = null;
       _progress = 0;
       _stageText = l.updateDownloading;
     });
+    store.link.setWifiPollingPaused(true);
     try {
       final bytes = await upd.downloadBytes(asset.downloadUrl, expectedSize: asset.size, onProgress: (p) {
         if (mounted) setState(() => _progress = p == null ? null : p * 0.5);
@@ -141,9 +173,11 @@ class _UpdatePageState extends State<UpdatePage> {
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _actionError = '$e');
         messenger.showSnackBar(SnackBar(content: Text(l.failedWithError('$e'))));
       }
     } finally {
+      store.link.setWifiPollingPaused(false);
       if (mounted) {
         setState(() {
           _updatingFw = false;
@@ -159,7 +193,7 @@ class _UpdatePageState extends State<UpdatePage> {
     final l = context.l10n;
     final store = context.watch<Store>();
     final rel = _release;
-    final api = store.wifi?.apiBase;
+    final api = _resolveApiBase(store);
     final nodeFw = store.info?.firmware ?? _nodeOta?.firmware ?? '';
     final appHasUpdate = rel != null && upd.compareVersions(upd.appVersion, rel.tagName) < 0;
     final fwHasUpdate = rel != null && nodeFw.isNotEmpty && upd.compareVersions(nodeFw, rel.tagName) < 0;
@@ -187,6 +221,15 @@ class _UpdatePageState extends State<UpdatePage> {
               leading: const Icon(Icons.error_outline),
               title: Text(l.updateCheckFailed),
               subtitle: Text(_checkError!),
+            ),
+          ),
+        if (_actionError != null)
+          Card(
+            color: Theme.of(context).colorScheme.errorContainer,
+            child: ListTile(
+              leading: const Icon(Icons.error_outline),
+              title: Text(l.updateFwTitle),
+              subtitle: SelectableText(_actionError!),
             ),
           ),
         if (_stageText != null) ...[

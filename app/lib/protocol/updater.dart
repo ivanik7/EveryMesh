@@ -121,30 +121,46 @@ Future<ReleaseInfo> fetchLatestRelease() async {
   }
 }
 
-/// Download [url] into bytes, reporting progress in `0.0..1.0` when size is known.
+/// Download [url] into bytes, verifying [expectedSize] when known and retrying
+/// transient drops once so ISP hiccups don't leave truncated APK/firmware files.
 Future<Uint8List> downloadBytes(String url, {int expectedSize = 0, void Function(double? progress)? onProgress}) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
-  try {
-    final req = await client.getUrl(Uri.parse(url));
-    req.headers.set(HttpHeaders.userAgentHeader, 'EveryMesh/$appVersion');
-    final resp = await req.close().timeout(const Duration(seconds: 30));
-    if (resp.statusCode != 200) {
-      throw HttpException('HTTP ${resp.statusCode}');
-    }
-    final total = resp.contentLength > 0 ? resp.contentLength : expectedSize;
-    final builder = BytesBuilder(copy: false);
-    var received = 0;
-    await for (final chunk in resp) {
-      builder.add(chunk);
-      received += chunk.length;
-      if (onProgress != null) {
-        onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : null);
+  Object? lastErr;
+  for (var attempt = 0; attempt < 2; attempt++) {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    try {
+      final req = await client.getUrl(Uri.parse(url));
+      req.headers.set(HttpHeaders.userAgentHeader, 'EveryMesh/$appVersion');
+      final resp = await req.close().timeout(const Duration(seconds: 30));
+      if (resp.statusCode != 200) {
+        throw HttpException('HTTP ${resp.statusCode}');
       }
+      final total = resp.contentLength > 0 ? resp.contentLength : expectedSize;
+      final builder = BytesBuilder(copy: false);
+      var received = 0;
+      await for (final chunk in resp.timeout(const Duration(seconds: 30))) {
+        builder.add(chunk);
+        received += chunk.length;
+        if (onProgress != null) {
+          onProgress(total > 0 ? (received / total).clamp(0.0, 1.0) : null);
+        }
+      }
+      final bytes = builder.takeBytes();
+      if (total > 0 && bytes.length != total) {
+        throw HttpException('Incomplete download (${bytes.length}/$total bytes)');
+      }
+      return bytes;
+    } catch (e) {
+      lastErr = e;
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 800));
+        continue;
+      }
+      rethrow;
+    } finally {
+      client.close(force: true);
     }
-    return builder.takeBytes();
-  } finally {
-    client.close();
   }
+  throw lastErr ?? const HttpException('Download failed');
 }
 
 /// Download an APK to the app cache directory and trigger the Android installer.
@@ -182,12 +198,14 @@ Future<OtaUploadResult> uploadFirmwareOta(String apiBase, Uint8List image, {void
   if (image.isEmpty || image[0] != 0xE9) {
     throw const FormatException('Not a valid ESP32 firmware image (expected 0xE9 header)');
   }
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
   try {
     final req = await client.postUrl(Uri.parse('${apiBase}api/ota'));
+    req.persistentConnection = false;
+    req.headers.set(HttpHeaders.connectionHeader, 'close');
     req.headers.set(HttpHeaders.contentTypeHeader, 'application/octet-stream');
     req.contentLength = image.length;
-    const chunkSize = 4096;
+    const chunkSize = 8192;
     var sent = 0;
     while (sent < image.length) {
       final end = (sent + chunkSize).clamp(0, image.length);
@@ -196,8 +214,8 @@ Future<OtaUploadResult> uploadFirmwareOta(String apiBase, Uint8List image, {void
       sent = end;
       onProgress?.call(sent / image.length);
     }
-    final resp = await req.close().timeout(const Duration(seconds: 30));
-    final body = await resp.transform(utf8.decoder).join();
+    final resp = await req.close().timeout(const Duration(seconds: 45));
+    final body = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 15));
     final j = jsonDecode(body) as Map<String, dynamic>;
     if (resp.statusCode != 200 || j['ok'] != true) {
       throw HttpException(j['error'] as String? ?? 'OTA failed (HTTP ${resp.statusCode})');
@@ -207,6 +225,6 @@ Future<OtaUploadResult> uploadFirmwareOta(String apiBase, Uint8List image, {void
       bytes: (j['bytes'] as num?)?.toInt() ?? image.length,
     );
   } finally {
-    client.close();
+    client.close(force: true);
   }
 }
