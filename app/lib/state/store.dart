@@ -89,6 +89,11 @@ class Store extends ChangeNotifier {
   /// User-defined frequency & radio settings presets (stored locally on phone).
   final List<rt.McCustomPreset> customMcPresets = [];
   final List<rt.MtCustomPreset> customMtPresets = [];
+  /// Node battery voltage calibration (permille, 1000 = 1.000x), raw mV, and OLED display mode (0 icon, 1 percent).
+  int batteryCalPermille = 1000;
+  int batteryRawMv = 0;
+  int batteryDisplayMode = 1;
+  Completer<p.BatteryCalResponse>? _batCalWait;
   /// Contacts imported from QR codes / links, per network.
   final List<sl.SharedContact> contacts = [];
   /// Last trace per destination.
@@ -508,6 +513,12 @@ class Store extends ChangeNotifier {
         this.wifi = wifi;
       case p.WifiApResponse(:final ap):
         _wifiApsPending.add(ap);
+      case p.BatteryCalResponse():
+        batteryCalPermille = r.permille;
+        batteryRawMv = r.rawMv;
+        batteryDisplayMode = r.displayMode;
+        final w = _batCalWait;
+        if (w != null && !w.isCompleted) w.complete(r);
       case p.IgnoredResponse():
         break;
       case p.TraceResponse():
@@ -752,6 +763,32 @@ class Store extends ChangeNotifier {
       rethrow;
     } finally {
       if (identical(_wifiScanWait, c)) _wifiScanWait = null;
+    }
+  }
+
+  /// Load battery calibration factor and raw mV from the node.
+  Future<p.BatteryCalResponse> loadBatteryCal() async {
+    final c = Completer<p.BatteryCalResponse>();
+    _batCalWait = c;
+    try {
+      await link.send(p.GetBatteryCal());
+      return await c.future.timeout(const Duration(seconds: 6));
+    } finally {
+      if (identical(_batCalWait, c)) _batCalWait = null;
+    }
+  }
+
+  /// Set and persist battery calibration factor (700..=1300 permille) and OLED display mode (0 icon, 1 percent).
+  Future<p.BatteryCalResponse> setBatteryCal(int permille, {int displayMode = 1}) async {
+    final c = Completer<p.BatteryCalResponse>();
+    _batCalWait = c;
+    try {
+      await link.send(p.SetBatteryCal(permille, displayMode: displayMode));
+      final res = await c.future.timeout(const Duration(seconds: 6));
+      await refresh();
+      return res;
+    } finally {
+      if (identical(_batCalWait, c)) _batCalWait = null;
     }
   }
 

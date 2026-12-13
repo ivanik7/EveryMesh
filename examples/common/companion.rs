@@ -45,6 +45,10 @@ pub enum CompanionAction {
     TraceMeshtastic(u32),
     /// New (validated) radio settings: persist, apply, retune, answer RADIO.
     SetRadio(everymesh_companion::RadioConfig),
+    /// The app asks for battery calibration settings.
+    GetBatteryCal,
+    /// New battery calibration factor in permille (700..=1300) and OLED display mode (0 icon, 1 percent).
+    SetBatteryCal(u16, u8),
 }
 
 /// A text the app wants sent on a foreign network (the firmware encodes it
@@ -343,6 +347,14 @@ impl Companion {
             Request::ScanWifi => {
                 self.pending_wifi_scan = true;
             }
+            Request::GetBatteryCal => return (CompanionAction::GetBatteryCal, None),
+            Request::SetBatteryCal { permille, display_mode } => {
+                if !(700..=1300).contains(&permille) {
+                    self.push(Response::Error { code: err::BAD_FRAME, text: "battery cal: 700..=1300 permille".into() });
+                } else {
+                    return (CompanionAction::SetBatteryCal(permille, display_mode.min(1)), None);
+                }
+            }
         }
         (CompanionAction::None, None)
     }
@@ -483,6 +495,11 @@ impl Companion {
     /// Answer SCAN_WIFI with an error (e.g. board has no Wi-Fi or scan failed).
     pub fn wifi_scan_error(&mut self, msg: &str) {
         self.push(Response::Error { code: err::UNSUPPORTED, text: String::from(msg) });
+    }
+
+    /// Answer GET/SET_BATTERY_CAL.
+    pub fn battery_cal_info(&mut self, permille: u16, raw_mv: u16, display_mode: u8) {
+        self.push(Response::BatteryCal { permille, raw_mv, display_mode });
     }
 
     /// Answer GET_SETTINGS.

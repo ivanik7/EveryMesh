@@ -1355,5 +1355,27 @@
   "mapSourceLocal": "Local",
   "mapSourceInternet": "Internet",
   "mapLastSeen": "Last seen",
-  "mapRefreshOnline": "Refresh online map"
+  "mapRefreshOnline": "Refresh online map",
+  "batteryCalButton": "Calibrate battery",
+  "batteryCalTitle": "Battery calibration",
+  "batteryCalCurrent": "Raw: {raw} V · Calibrated: {cal} V ({pct})",
+  "@batteryCalCurrent": {
+    "placeholders": {
+      "raw": { "type": "String" },
+      "cal": { "type": "String" },
+      "pct": { "type": "String" }
+    }
+  },
+  "batteryCalActualV": "Actual voltage (V, from multimeter)",
+  "batteryCalFactor": "Correction factor",
+  "batteryCalReset": "Reset to 1.000×",
+  "batteryCalSaved": "Battery calibration saved ({factor}×)",
+  "@batteryCalSaved": {
+    "placeholders": {
+      "factor": { "type": "String" }
+    }
+  },
+  "batteryDisplayLabel": "Node OLED battery indicator",
+  "batteryDisplayPercent": "Percent",
+  "batteryDisplayIcon": "Icon"
 }

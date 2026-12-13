@@ -272,7 +272,11 @@ impl<'d> Wifi<'d> {
             }
             return;
         }
-        self.iface.poll(ts(now_ms), &mut self.device, &mut self.sockets);
+        for _ in 0..4 {
+            if matches!(self.iface.poll(ts(now_ms), &mut self.device, &mut self.sockets), smoltcp::iface::PollResult::None) {
+                break;
+            }
+        }
         let ev = self.sockets.get_mut::<dhcpv4::Socket>(self.dhcp).poll();
         match ev {
             Some(dhcpv4::Event::Configured(cfg)) => {
@@ -354,7 +358,11 @@ impl<'d> Wifi<'d> {
         let st = self.status();
         if self.http.serve(&mut self.sockets, now_ms, &st, backend) {
             // Push out what the handlers queued without waiting for the next loop.
-            self.iface.poll(ts(now_ms), &mut self.device, &mut self.sockets);
+            for _ in 0..4 {
+                if matches!(self.iface.poll(ts(now_ms), &mut self.device, &mut self.sockets), smoltcp::iface::PollResult::None) {
+                    break;
+                }
+            }
         }
     }
 }
